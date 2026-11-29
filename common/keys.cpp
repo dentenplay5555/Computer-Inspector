@@ -1,12 +1,18 @@
 #include "keys.hpp"
+#include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <vector>
 #include <mbedtls/md.h>
 #include <psa/crypto.h>
 #ifndef _WIN32
-#include <sys/stat.h>
+#include <cerrno>
+#include <unistd.h>
+#else
+#define NOMINMAX
+#include <windows.h>
 #endif
 
 static std::string to_hex(const unsigned char* p,size_t n) {
@@ -58,22 +64,40 @@ std::string norm_join_key(const std::string& k) {
 }
 
 bool write_secret_file(const std::string& path,const std::string& data) {
-  std::string tmp=path+".tmp";
-  {
-    std::ofstream f(tmp,std::ios::binary|std::ios::trunc);
-    f<<data;
-    f.close();
-    if (!f) return false;
-  }
+  std::filesystem::path dst(path);
 #ifndef _WIN32
-  chmod(tmp.c_str(),0600);
-#endif
-  std::error_code ec;
-  std::filesystem::rename(tmp,path,ec);
-  if (ec) {                                   // some windows libraries will not replace a file
-    std::filesystem::remove(path,ec);
-    std::filesystem::rename(tmp,path,ec);
+  std::string pattern=path+".tmp.XXXXXX";
+  std::vector<char> tmp(pattern.begin(),pattern.end());
+  tmp.push_back('\0');
+  int fd=mkstemp(tmp.data());             // creates the temporary file as 0600
+  if (fd<0) return false;
+  size_t off=0;
+  while (off<data.size()) {
+    ssize_t n=::write(fd,data.data()+off,data.size()-off);
+    if (n<0&&errno==EINTR) continue;
+    if (n<=0) {::close(fd);::unlink(tmp.data());return false;}
+    off+=static_cast<size_t>(n);
   }
-  if (ec) {std::filesystem::remove(tmp,ec); return false;}
+  bool ok=::fsync(fd)==0;
+  if (::close(fd)!=0) ok=false;
+  if (!ok||::rename(tmp.data(),dst.c_str())!=0) {::unlink(tmp.data());return false;}
+#else
+  std::filesystem::path tmp=dst;
+  tmp+=L".tmp";
+  HANDLE h=CreateFileW(tmp.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+  if (h==INVALID_HANDLE_VALUE) return false;
+  size_t off=0;
+  while (off<data.size()) {
+    DWORD count=static_cast<DWORD>(std::min<size_t>(data.size()-off,1u<<20)),written=0;
+    if (!WriteFile(h,data.data()+off,count,&written,nullptr)||written==0) {CloseHandle(h);DeleteFileW(tmp.c_str());return false;}
+    off+=written;
+  }
+  bool ok=FlushFileBuffers(h)!=0;
+  if (!CloseHandle(h)) ok=false;
+  if (!ok||!MoveFileExW(tmp.c_str(),dst.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) {
+    DeleteFileW(tmp.c_str());
+    return false;
+  }
+#endif
   return true;
 }

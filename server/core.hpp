@@ -23,6 +23,9 @@ namespace ix { class WebSocketServer; class HttpServer; class WebSocket; }
 struct mah {
   std::string id,ip,os;
   std::string name,desc;   // set by the teacher on the dashboard (machines.json); may be empty
+  std::string cpu_model;   // copied from specs_ when making a dashboard snapshot
+  int16_t cores=0;
+  uint64_t ram_tot_mb=0;
   double cpu=0,ram=0,disk=0,rx=0,tx=0;
   int64_t l_s=0;
 };
@@ -113,7 +116,9 @@ private:
 
   // names, descriptions and removed computers, kept in machines.json next to the executable
   struct meta {std::string name,desc;};
+  struct spec {std::string cpu_model; int16_t cores=0; uint64_t ram_tot_mb=0;};
   std::map<std::string,meta> meta_;  // guarded by mu_
+  std::map<std::string,spec> specs_; // hardware identity; kept when a machine is forgotten
   std::set<std::string> removed_;    // guarded by mu_
   bool meta_loaded_=false;
   std::mutex io_;                    // serializes writes of machines.json

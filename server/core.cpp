@@ -5,6 +5,7 @@
 #include <sstream>
 #include <cctype>
 #include <filesystem>
+#include <queue>
 #include <ixwebsocket/IXWebSocketServer.h>
 #include <ixwebsocket/IXHttpServer.h>
 #include "agent/json.hpp"
@@ -20,6 +21,16 @@ static std::string read_f(const std::string&pth) {
   std::stringstream ss;
   ss<<f.rdbuf();
   return ss.str();
+}
+static std::string find_dash(std::queue<std::string>& tried) {
+  const std::string base=exe_dir();
+  for (const char* rel : {"dashboard/index.html","../dashboard/index.html","../../dashboard/index.html","../../../dashboard/index.html"}) {
+    std::string path=base+"/"+rel;
+    tried.push(path);
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(path,ec)&&!ec) return path;
+  }
+  return {};
 }
 // Puts tmp in place of dst. Some Windows C++ libraries refuse to rename onto an
 // existing file, so if the first try fails, remove dst and try again.
@@ -125,7 +136,8 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
       {"age",n-m.l_s},
       {"abn",h.abnormal(m.id,n)},
       {"learn",h.learning(m.id,n)},
-      {"name",m.name},{"desc",m.desc}
+      {"name",m.name},{"desc",m.desc},
+      {"cpu_model",m.cpu_model},{"cores",m.cores},{"ram_tot_mb",m.ram_tot_mb}
     });
   }
   json ra=json::array();
@@ -228,6 +240,7 @@ bool core::start(std::string&err) {
   wsr_=std::make_unique<ix::WebSocketServer>(ws_port,"0.0.0.0",128);
   wsr_->setTLSOptions(tlso);
   wsr_->setOnClientMessageCallback([this](std::shared_ptr<ix::ConnectionState> state,ix::WebSocket&ws,const ix::WebSocketMessagePtr&msg){
+    try {
     switch (msg->type) {
       case ix::WebSocketMessageType::Open: {
         // every connection on this port is an agent and must sign in (the dashboard uses https)
@@ -248,6 +261,10 @@ bool core::start(std::string&err) {
         break;
       }
       default: break;
+    }
+    } catch (const std::exception&e) {
+      log(lvl::err,std::string("Agent callback error: ")+e.what());
+      ws.close();
     }
   });
   auto rc=wsr_->listen();
@@ -335,7 +352,7 @@ void core::stop() {
 std::string core::forget(const std::string&id) {
   {
     std::lock_guard<std::mutex> lock(mu_);
-    if (!mah_.count(id)&&!meta_.count(id)) return "unknown";
+    if (!mah_.count(id)&&!meta_.count(id)&&!specs_.count(id)) return "unknown";
     mah_.erase(id);
     removed_.insert(id);
   }
@@ -359,7 +376,7 @@ std::string core::set_meta(const std::string&id,const std::string&name,const std
   if (name.size()>120||desc.size()>600) return "too long";
   {
     std::lock_guard<std::mutex> lock(mu_);
-    if (!mah_.count(id)&&!meta_.count(id)&&!removed_.count(id)) return "unknown";
+    if (!mah_.count(id)&&!meta_.count(id)&&!specs_.count(id)&&!removed_.count(id)) return "unknown";
     if (name.empty()&&desc.empty()) meta_.erase(id);
     else meta_[id]={name,desc};
   }
@@ -421,14 +438,28 @@ void core::save_meta() {
 // ---------- agent sign-in (see README "Joining and keys") ----------
 void core::agent_open(ix::WebSocket&ws) {
   std::string nonce=rand_hex(16);
-  {std::lock_guard<std::mutex> lock(mu_); conns_[&ws]=conn{nonce,"",false,false,now_ms(),0};}
+  if (nonce.empty()) {
+    log(lvl::err,"Cannot create agent challenge: secure random generation failed");
+    ws.close();
+    return;
+  }
+  bool at_limit=false;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    at_limit=conns_.size()>=256;
+    if (!at_limit) conns_[&ws]=conn{nonce,"",false,false,now_ms(),0};
+  }
+  if (at_limit) {log(lvl::warn,"Agent connection limit reached"); ws.close(); return;}
   ws.send(json{{"type","hello"},{"nonce",nonce}}.dump());
 }
 
 void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt) {
+  try {
   json j=json::parse(txt,nullptr,false);
   if (j.is_discarded()||!j.is_object()) return;
-  std::string type=j.value("type","");
+  auto str=[&](const char*k){return j.contains(k)&&j[k].is_string()?j[k].get<std::string>():std::string();};
+  std::string type=str("type");
+  if (type.empty()) return;
   conn c;
   {
     std::lock_guard<std::mutex> lock(mu_);
@@ -436,9 +467,20 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
     if (it==conns_.end()) return;
     c=it->second;
   }
-  auto str=[&](const char*k){return j.contains(k)&&j[k].is_string()?j[k].get<std::string>():std::string();};
   if (c.authed) {
     if (type=="metrics") hmsg(ip,c.id,txt);
+    else if (type=="head") {
+      json cores=j.value("core",json());
+      json ram=j.value("ram_tot_mb",json());
+      std::string model=str("cpu_model");
+      if (model.size()>200||!cores.is_number_unsigned()||!ram.is_number_unsigned()) return;
+      uint64_t core_count=cores.get<uint64_t>();
+      uint64_t ram_mb=ram.get<uint64_t>();
+      if (core_count>32767||ram_mb>(uint64_t(1)<<40)) return;
+      std::lock_guard<std::mutex> lock(mu_);
+      if (removed_.count(c.id)) return;
+      specs_[c.id]={model,static_cast<int16_t>(core_count),ram_mb};
+    }
     else if (type=="rekeyed") {
       bool ok=keys_->finish_rotation(c.id,c.nonce,str("sig"),now_ms());
       {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()) it->second.rekeying=false;}
@@ -461,18 +503,20 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
     ws.send(json{{"type","denied"},{"why",why}}.dump());
   };
   std::string id=str("id");
-  if (id.empty()||id.size()>100) return deny("bad_id","An agent without a valid id was refused");
+  if (!history::safe_id(id)) return deny("bad_id","An agent without a valid id was refused");
   std::string key;
   if (type=="join") {
     auto v=keys_->join(id,c.nonce,str("proof"),key);
     if (v==agent_keys::verdict::already_joined)
       return deny("already_joined",id+" tried to join again. If it is the same pc (reinstalled), revoke its key on the dashboard first");
+    if (v==agent_keys::verdict::storage_error) return deny("storage_error","Could not save the new agent key for "+id);
     if (v!=agent_keys::verdict::ok) return deny("bad_join_key",id+" tried to join with a wrong join key");
     log(lvl::info,id+" joined and got its own key");
     if (auth_) auth_->audit(ip,"agent "+id+" joined");
   } else {
     auto v=keys_->auth(id,c.nonce,str("sig"));
     if (v==agent_keys::verdict::not_joined) return deny("not_joined",id+" is not joined (never joined, or its key was revoked)");
+    if (v==agent_keys::verdict::storage_error) return deny("storage_error","Could not save key rotation for "+id);
     if (v!=agent_keys::verdict::ok) return deny("bad_key",id+" signed in with a wrong key");
   }
   {
@@ -485,6 +529,9 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
   if (type=="join") ws.send(json{{"type","welcome"},{"id",id},{"key",key}}.dump());
   else ws.send(json{{"type","ok"},{"id",id}}.dump());
   offer_rotation(ws,id);
+  } catch (const std::exception&e) {
+    log(lvl::warn,std::string("Ignored invalid agent message from ")+ip+": "+e.what());
+  }
 }
 
 void core::offer_rotation(ix::WebSocket&ws,const std::string&id) {
@@ -504,6 +551,7 @@ std::string core::join_key() const {return keys_?keys_->join_key():std::string()
 std::string core::new_join_key() {
   if (!keys_) return std::string();
   std::string k=keys_->new_join_key();
+  if (k.empty()) {log(lvl::err,"Could not save a new join key");return std::string();}
   log(lvl::info,"New join key: "+k+" (the old one no longer works for new pcs)");
   if (auth_) auth_->audit("server","new join key made");
   return k;
@@ -571,7 +619,9 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
 
   // ---- open to everyone: the page, who am i, first set-up, login ----
   if (!post&&(u=="/"||u=="/index.html")) {
-    std::string by=read_f("dashboard/index.html");
+    std::queue<std::string> tried;
+    std::string path=find_dash(tried);
+    std::string by=path.empty()?std::string():read_f(path);
     if (by.empty()) return reply(404,"Not Found",{{"error","dashboard/index.html not found (run the server from the project folder)"}});
     head["Content-Type"]="text/html; charset=utf-8";
     return std::make_shared<ix::HttpResponse>(200,"OK",ix::HttpErrorCode::Ok,head,by);
@@ -707,6 +757,12 @@ std::vector<mah> core::machines() const {
     v.push_back(m);
     auto it=meta_.find(id);
     if (it!=meta_.end()) {v.back().name=it->second.name; v.back().desc=it->second.desc;}
+    auto sp=specs_.find(id);
+    if (sp!=specs_.end()) {
+      v.back().cpu_model=sp->second.cpu_model;
+      v.back().cores=sp->second.cores;
+      v.back().ram_tot_mb=sp->second.ram_tot_mb;
+    }
   }
   return v;
 }

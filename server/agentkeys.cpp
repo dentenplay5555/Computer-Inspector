@@ -58,13 +58,15 @@ std::string agent_keys::new_join_key() {
   std::lock_guard<std::mutex> lock(mu_);
   std::string k=make_join_key();
   if (k.empty()) return join_;
+  std::string old=join_;
   join_=k;
-  save();
+  if (!save()) {join_=std::move(old); return std::string();}
   return join_;
 }
 
 agent_keys::verdict agent_keys::join(const std::string& id,const std::string& nonce,const std::string& proof,std::string& key) {
   std::lock_guard<std::mutex> lock(mu_);
+  if (nonce.empty()) return verdict::bad_signature;
   if (!same_secret(proof,hmac_hex(norm_join_key(join_),msg_join(nonce,id)))) return verdict::bad_signature;
   // the join key alone must not take over a pc that already joined
   if (pcs_.count(id)) return verdict::already_joined;
@@ -73,23 +75,26 @@ agent_keys::verdict agent_keys::join(const std::string& id,const std::string& no
   p.since=now_ms_();
   if (p.key.empty()) return verdict::bad_signature;
   pcs_[id]=p;
-  save();
+  if (!save()) {pcs_.erase(id); return verdict::storage_error;}
   key=p.key;
   return verdict::ok;
 }
 
 agent_keys::verdict agent_keys::auth(const std::string& id,const std::string& nonce,const std::string& sig) {
   std::lock_guard<std::mutex> lock(mu_);
+  if (nonce.empty()) return verdict::bad_signature;
   auto it=pcs_.find(id);
   if (it==pcs_.end()) return verdict::not_joined;
   pc& p=it->second;
   if (same_secret(sig,hmac_hex(p.key,msg_auth(nonce,id)))) return verdict::ok;
   if (!p.pending.empty()&&same_secret(sig,hmac_hex(p.pending,msg_auth(nonce,id)))) {
     // the agent saved the rotated key but its confirmation never arrived: finish it now
+    std::string old_key=p.key,old_pending=p.pending;
+    int64_t old_since=p.since;
     p.key=p.pending;
     p.pending.clear();
     p.since=now_ms_();
-    save();
+    if (!save()) {p.key=std::move(old_key);p.pending=std::move(old_pending);p.since=old_since;return verdict::storage_error;}
     return verdict::ok;
   }
   return verdict::bad_signature;
@@ -108,28 +113,35 @@ std::string agent_keys::start_rotation(const std::string& id) {
   if (it->second.pending.empty()) {
     it->second.pending=rand_hex(32);
     if (it->second.pending.empty()) return std::string();
-    save();                          // saved first: a crash now still accepts either key
+    if (!save()) {it->second.pending.clear(); return std::string();} // save before offering it
   }
   return it->second.pending;
 }
 
 bool agent_keys::finish_rotation(const std::string& id,const std::string& nonce,const std::string& sig,int64_t now) {
   std::lock_guard<std::mutex> lock(mu_);
+  if (nonce.empty()) return false;
   auto it=pcs_.find(id);
   if (it==pcs_.end()||it->second.pending.empty()) return false;
   if (!same_secret(sig,hmac_hex(it->second.pending,msg_rekey(nonce,id)))) return false;
-  it->second.key=it->second.pending;
-  it->second.pending.clear();
-  it->second.since=now;
-  save();
-  return true;
+  pc&p=it->second;
+  std::string old_key=p.key,old_pending=p.pending;
+  int64_t old_since=p.since;
+  p.key=p.pending; p.pending.clear(); p.since=now;
+  if (save()) return true;
+  p.key=std::move(old_key);p.pending=std::move(old_pending);p.since=old_since;
+  return false;
 }
 
 bool agent_keys::revoke(const std::string& id) {
   std::lock_guard<std::mutex> lock(mu_);
-  if (!pcs_.erase(id)) return false;
-  save();
-  return true;
+  auto it=pcs_.find(id);
+  if (it==pcs_.end()) return false;
+  pc old=it->second;
+  pcs_.erase(it);
+  if (save()) return true;
+  pcs_[id]=std::move(old);
+  return false;
 }
 
 bool agent_keys::joined(const std::string& id) const {std::lock_guard<std::mutex> lock(mu_); return pcs_.count(id)>0;}
