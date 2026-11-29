@@ -36,7 +36,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Server window (`server_gui`): server status, connect addresses, live machine table, log (Thai / English, light / dark)
 - [x] Classroom seat map
 - [x] Stat history and per-machine baseline, to flag abnormal usage
-- [ ] Grouped alerts (e.g. a whole row goes offline → likely a switch problem)
+- [x] Grouped alerts (e.g. a whole row goes offline → likely a switch problem)
 - [ ] On-demand screen streaming with adaptive quality
 - [ ] Limited host control (send message, lock screen) with authentication
 ## How it works
