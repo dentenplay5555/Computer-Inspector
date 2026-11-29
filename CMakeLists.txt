@@ -107,6 +107,7 @@ endif()
 add_executable(server
   server/main.cpp
   server/core.cpp
+  server/alerts.cpp
   server/history.cpp
   common/exedir.cpp
   server/tlscert.cpp
