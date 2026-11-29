@@ -131,7 +131,7 @@ int main(int argc, char *argv[]) {
   if (!have_key) sk={pin,id,""};
   ws.setOnMessageCallback([&](const ix::WebSocketMessagePtr& msg){
     switch (msg->type) {
-      case ix::WebSocketMessageType::Open: 
+      case ix::WebSocketMessageType::Open:
         std::cout<<"Connected, signing in...\n";
         break;
       case ix::WebSocketMessageType::Close: 
@@ -153,6 +153,18 @@ int main(int argc, char *argv[]) {
           if (!save_key(keyfile,sk)) std::cerr<<"Error: joined, but cannot save the key to "<<keyfile<<"; the next start will fail\n";
           else std::cout<<"Joined. This pc's own key is saved in "<<keyfile<<" (--join-key is no longer needed)\n";
           authed=true;
+          json a;
+          uint64_t tot=0,av=0;
+          if(remem(tot,av)) tot=0;
+          a["type"]="head";
+          a["id"]=id;
+          a["os"]=osname;
+          a["cpu_model"]=cp_ne();
+          a["core"]=std::thread::hardware_concurrency();
+          a["ram_tot_mb"]=tot/1024;
+          try {
+            ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));
+          } catch (const json::exception&e) {std::cerr<<"JSON ERROR: "<<e.what()<<'\n';}
         } else if (type=="ok") {
           authed=true;
           std::cout<<"Signed in as "<<id<<'\n';
