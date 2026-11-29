@@ -204,7 +204,7 @@ bool core::start(std::string&err) {
     auth_=std::move(a);
   }
   if (!auth_->has_password()) log(lvl::warn,"No teacher password yet: set it in the server window, with server --set-password, or in the dashboard on this computer");
-  log(lvl::info,"Join key for new agents: "+keys_->join_key()+"  (agent --join-key ...; each pc then gets its own key)");
+  log(lvl::info,"Join key is available in the server window; each new PC gets its own key after joining");
   if (!hist_) {
     hist_=std::make_unique<history>(hist);
     size_t pts=hist_->load();
@@ -244,7 +244,7 @@ bool core::start(std::string&err) {
     switch (msg->type) {
       case ix::WebSocketMessageType::Open: {
         // every connection on this port is an agent and must sign in (the dashboard uses https)
-        agent_open(ws);
+        agent_open(ws,state->getRemoteIp());
         log(lvl::info,"agent connected: "+state->getRemoteIp());
         break;
       }
@@ -436,7 +436,7 @@ void core::save_meta() {
 }
 
 // ---------- agent sign-in (see README "Joining and keys") ----------
-void core::agent_open(ix::WebSocket&ws) {
+void core::agent_open(ix::WebSocket&ws,const std::string&ip) {
   std::string nonce=rand_hex(16);
   if (nonce.empty()) {
     log(lvl::err,"Cannot create agent challenge: secure random generation failed");
@@ -446,10 +446,12 @@ void core::agent_open(ix::WebSocket&ws) {
   bool at_limit=false;
   {
     std::lock_guard<std::mutex> lock(mu_);
-    at_limit=conns_.size()>=256;
-    if (!at_limit) conns_[&ws]=conn{nonce,"",false,false,now_ms(),0};
+    size_t unauth_ip=0;
+    for (const auto&entry:conns_) if (!entry.second.authed&&entry.second.ip==ip) ++unauth_ip;
+    at_limit=conns_.size()>=256||unauth_ip>=5;
+    if (!at_limit) conns_[&ws]=conn{nonce,"",ip,false,false,now_ms(),0};
   }
-  if (at_limit) {log(lvl::warn,"Agent connection limit reached"); ws.close(); return;}
+  if (at_limit) {log(lvl::warn,"Agent connection limit reached for "+ip); ws.close(); return;}
   ws.send(json{{"type","hello"},{"nonce",nonce}}.dump());
 }
 
@@ -515,9 +517,9 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
     if (auth_) auth_->audit(ip,"agent "+id+" joined");
   } else {
     auto v=keys_->auth(id,c.nonce,str("sig"));
-    if (v==agent_keys::verdict::not_joined) return deny("not_joined",id+" is not joined (never joined, or its key was revoked)");
     if (v==agent_keys::verdict::storage_error) return deny("storage_error","Could not save key rotation for "+id);
-    if (v!=agent_keys::verdict::ok) return deny("bad_key",id+" signed in with a wrong key");
+    if (v==agent_keys::verdict::not_joined) return deny("auth_failed",id+" is not joined (never joined, or its key was revoked)");
+    if (v!=agent_keys::verdict::ok) return deny("auth_failed",id+" signed in with a wrong key");
   }
   {
     std::lock_guard<std::mutex> lock(mu_);
@@ -552,7 +554,7 @@ std::string core::new_join_key() {
   if (!keys_) return std::string();
   std::string k=keys_->new_join_key();
   if (k.empty()) {log(lvl::err,"Could not save a new join key");return std::string();}
-  log(lvl::info,"New join key: "+k+" (the old one no longer works for new pcs)");
+  log(lvl::info,"A new join key was created; the old key no longer works for new PCs");
   if (auth_) auth_->audit("server","new join key made");
   return k;
 }

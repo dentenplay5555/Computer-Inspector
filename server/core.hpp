@@ -94,11 +94,11 @@ private:
   void log(lvl l,const std::string&s);
   void hmsg(const std::string&ip,const std::string&id,const std::string&txt);
   // an agent connection: hello / join / auth / rekey, then metrics (see README)
-  void agent_open(ix::WebSocket&ws);
+  void agent_open(ix::WebSocket&ws,const std::string&ip);
   void agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt);
   void offer_rotation(ix::WebSocket&ws,const std::string&id);   // call without mu_
   // tries: sign-in attempts on this connection; one that has not signed in after 10 s is closed
-  struct conn {std::string nonce,id; bool authed=false,rekeying=false; int64_t opened=0; int tries=0;};
+  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0;};
   std::map<const void*,conn> conns_;  // agent connections, guarded by mu_
   std::unique_ptr<agent_keys> keys_;  // agents.json; has its own lock
   std::unique_ptr<auth> auth_;        // auth.json, sessions, audit.log; has its own lock

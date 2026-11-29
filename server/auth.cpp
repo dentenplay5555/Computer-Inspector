@@ -2,6 +2,7 @@
 #include "common/keys.hpp"
 #include "agent/json.hpp"
 #include <chrono>
+#include <condition_variable>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
@@ -9,6 +10,24 @@
 #include <mbedtls/pkcs5.h>
 #include <mbedtls/sha256.h>
 using json=nlohmann::json;
+
+namespace {
+std::mutex pbkdf_mu;
+std::condition_variable pbkdf_cv;
+unsigned pbkdf_active=0;
+class pbkdf_slot {
+public:
+  pbkdf_slot() {
+    std::unique_lock<std::mutex> lock(pbkdf_mu);
+    pbkdf_cv.wait(lock,[]{return pbkdf_active<2;});
+    ++pbkdf_active;
+  }
+  ~pbkdf_slot() {
+    {std::lock_guard<std::mutex> lock(pbkdf_mu); --pbkdf_active;}
+    pbkdf_cv.notify_one();
+  }
+};
+}
 
 static int64_t now_ms_() {return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();}
 
@@ -19,6 +38,7 @@ static std::string hex(const unsigned char* p,size_t n) {
   return s;
 }
 static std::string pbkdf2(const std::string& pw,const std::string& salt,int iter) {
+  pbkdf_slot slot;
   unsigned char out[32];
   if (mbedtls_pkcs5_pbkdf2_hmac_ext(MBEDTLS_MD_SHA256,(const unsigned char*)pw.data(),pw.size(),
                                     (const unsigned char*)salt.data(),salt.size(),(unsigned)iter,sizeof out,out)!=0) return std::string();
