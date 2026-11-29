@@ -123,6 +123,20 @@ int main(int argc, char *argv[]) {
   ws.setTLSOptions(tlso);
   ws.setUrl(url);
   ws.setPingInterval(10);
+  auto send_head=[&ws,&id] {
+    json a;
+    uint64_t tot=0,av=0;
+    if(remem(tot,av)) tot=0;
+    a["type"]="head";
+    a["id"]=id;
+    a["os"]=osname;
+    a["cpu_model"]=cp_ne();
+    a["core"]=std::thread::hardware_concurrency();
+    a["ram_tot_mb"]=tot/1024;
+    try {
+      ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));
+    } catch (const json::exception&e) {std::cerr<<"JSON ERROR: "<<e.what()<<'\n';}
+  };
   // signing in (see README "Joining and keys"): the server says hello with a random nonce,
   // the agent answers with a signature, and metrics only count after "ok" / "welcome"
   std::atomic<bool> authed{false};
@@ -153,21 +167,11 @@ int main(int argc, char *argv[]) {
           if (!save_key(keyfile,sk)) std::cerr<<"Error: joined, but cannot save the key to "<<keyfile<<"; the next start will fail\n";
           else std::cout<<"Joined. This pc's own key is saved in "<<keyfile<<" (--join-key is no longer needed)\n";
           authed=true;
-          json a;
-          uint64_t tot=0,av=0;
-          if(remem(tot,av)) tot=0;
-          a["type"]="head";
-          a["id"]=id;
-          a["os"]=osname;
-          a["cpu_model"]=cp_ne();
-          a["core"]=std::thread::hardware_concurrency();
-          a["ram_tot_mb"]=tot/1024;
-          try {
-            ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));
-          } catch (const json::exception&e) {std::cerr<<"JSON ERROR: "<<e.what()<<'\n';}
+          send_head();
         } else if (type=="ok") {
           authed=true;
           std::cout<<"Signed in as "<<id<<'\n';
+          send_head();
         } else if (type=="rekey") {
           // save first, then confirm: until the server sees the confirmation it keeps the old key
           stored_key nk{pin,id,m.value("key","")};

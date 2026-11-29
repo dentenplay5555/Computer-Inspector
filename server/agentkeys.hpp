@@ -15,7 +15,7 @@
 
 class agent_keys {
 public:
-  enum class verdict {ok,bad_signature,not_joined,already_joined};
+  enum class verdict {ok,bad_signature,not_joined,already_joined,storage_error};
 
   explicit agent_keys(std::string path);
   // reads agents.json, or starts a new one with a fresh join key. false + err on failure.
