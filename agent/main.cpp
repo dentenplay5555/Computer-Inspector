@@ -182,15 +182,14 @@ int main(int argc, char *argv[]) {
         } else if (type=="denied") {
           authed=false;
           std::string why=m.value("why","");
-          if (why=="not_joined"&&have_key&&!joinkey.empty()) {
-            std::cerr<<"The server does not know this pc's key (revoked?); joining again with --join-key\n";
+          if (why=="auth_failed"&&have_key&&!joinkey.empty()) {
+            std::cerr<<"The saved key was refused; trying to join with the supplied join key\n";
             have_key=false;
             ws.send(json{{"type","join"},{"id",id},{"proof",hmac_hex(norm_join_key(joinkey),msg_join(nonce,id))}}.dump());
           } else {
-            if (why=="not_joined") std::cerr<<"Error: the server does not know this pc (its key was revoked, or the server was reset). Run with --join-key <key> to join again.\n";
+            if (why=="auth_failed") std::cerr<<"Error: agent authentication failed. Check the saved key, or ask the teacher to revoke this ID and join again with the join key.\n";
             else if (why=="bad_join_key") std::cerr<<"Error: the join key is wrong. Copy it again from the server window.\n";
             else if (why=="already_joined") std::cerr<<"Error: "<<id<<" already joined. If this pc was reinstalled, ask the teacher to revoke "<<id<<"'s key, then join again.\n";
-            else if (why=="bad_key") std::cerr<<"Error: the server rejected this pc's key. Ask the teacher to revoke "<<id<<"'s key, then join again with --join-key.\n";
             else std::cerr<<"Error: the server refused this agent ("<<why<<")\n";
             refused=true;
             r=0;

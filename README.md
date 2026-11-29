@@ -153,7 +153,7 @@ it stops once `server.crt` is trusted.)
 Only PCs that joined may send data. The server keeps who may join and each PC's key in
 `agents.json` next to the server executable (secret: owner-only on Mac / Linux).
 
-1. **Join key.** The server window and log show it (e.g. `5Y7X-J9FB-AZBX-THN9-W6JB-53TU-AZ`).
+1. **Join key.** The server window shows it (e.g. `5Y7X-J9FB-AZBX-THN9-W6JB-53TU-AZ`).
    Run each new PC once with it:
 
    ```
@@ -181,7 +181,18 @@ The join key alone cannot take over a PC that already joined: a second join with
 ID is refused until that ID's key is revoked. The agent stops with a clear message (exit
 code 3) when the server refuses it for good: wrong join key, ID already joined, key revoked.
 On the server PC, `--join-key-file build/agents.json` reads the join key from the server's
-file (`run.sh --agent` and `run.bat --agent` do this, like `--pin-file`).
+file (`run.sh --agent` and `run.bat --agent` do this, like `--pin-file`). For another PC,
+prefer a protected JSON file containing only `{"join_key":"..."}` and pass its path with
+`--join-key-file`. Avoid `--join-key <key>` when possible: command arguments can appear in
+process listings or shell history. The server window still displays the join key so a
+teacher can share it; treat it as a secret and only send it over a trusted channel. The
+server no longer writes the key itself to its log.
+
+Unauthenticated agent connections are limited to five per source IP, and the server closes
+them if they do not sign in within 10 seconds. Password hashing is limited to two concurrent
+PBKDF2 jobs. Failed agent authentication uses the same response for an unknown ID and a bad
+key, so an unauthenticated caller cannot distinguish those cases; the local server log may
+still record the specific reason.
 
 ## Teacher login and audit log
 
@@ -192,8 +203,9 @@ The dashboard only shows student PCs after logging in with the teacher password.
   with `server --set-password`, or in the dashboard opened on the server PC itself. Until then the
   dashboard on other PCs says to do that. At least 8 characters.
 - The password is stored only as a salted PBKDF2-SHA256 hash (600,000 rounds) in
-  `auth.json` next to the server (owner-only on Mac / Linux). Checking it takes a moment on
-  purpose. `server --set-password` replaces it (restart a running server afterwards).
+  `auth.json` next to the server (owner-only on Mac / Linux and restricted to the current
+  user on Windows). At most two password hashes run at once. `server --set-password`
+  replaces it (restart a running server afterwards).
 - **Sessions:** a random cookie (`HttpOnly`, `Secure`, `SameSite=Strict`), ended by
   **Log out**, 30 minutes without use, 12 hours in all, or a server restart. The person
   icon in the header changes the password, which logs out every other browser.

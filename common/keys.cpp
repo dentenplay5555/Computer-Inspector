@@ -13,6 +13,7 @@
 #else
 #define NOMINMAX
 #include <windows.h>
+#include <sddl.h>
 #endif
 
 static std::string to_hex(const unsigned char* p,size_t n) {
@@ -83,8 +84,26 @@ bool write_secret_file(const std::string& path,const std::string& data) {
   if (!ok||::rename(tmp.data(),dst.c_str())!=0) {::unlink(tmp.data());return false;}
 #else
   std::filesystem::path tmp=dst;
-  tmp+=L".tmp";
-  HANDLE h=CreateFileW(tmp.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+  std::string suffix=rand_hex(12);
+  if (suffix.empty()) return false;
+  tmp+=L".tmp."+std::wstring(suffix.begin(),suffix.end());
+  HANDLE token=nullptr;
+  if (!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token)) return false;
+  DWORD user_size=0;
+  GetTokenInformation(token,TokenUser,nullptr,0,&user_size);
+  std::vector<unsigned char> user_data(user_size);
+  bool got_user=user_size&&GetTokenInformation(token,TokenUser,user_data.data(),user_size,&user_size);
+  CloseHandle(token);
+  if (!got_user) return false;
+  LPWSTR sid_text=nullptr;
+  if (!ConvertSidToStringSidW(reinterpret_cast<TOKEN_USER*>(user_data.data())->User.Sid,&sid_text)) return false;
+  std::wstring sddl=L"D:P(A;;FA;;;"+std::wstring(sid_text)+L")";
+  LocalFree(sid_text);
+  PSECURITY_DESCRIPTOR descriptor=nullptr;
+  if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(),SDDL_REVISION_1,&descriptor,nullptr)) return false;
+  SECURITY_ATTRIBUTES sa{sizeof(sa),descriptor,FALSE};
+  HANDLE h=CreateFileW(tmp.c_str(),GENERIC_WRITE,0,&sa,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+  LocalFree(descriptor);
   if (h==INVALID_HANDLE_VALUE) return false;
   size_t off=0;
   while (off<data.size()) {
