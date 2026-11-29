@@ -1,4 +1,5 @@
 #include "core.hpp"
+#include "alerts.hpp"
 #include <chrono>
 #include <cmath>
 #include <fstream>
@@ -122,7 +123,7 @@ static std::string fmt_layout(const json&j) {
   }
   return o+"\n}\n";
 }
-static bool is_loopback(const std::string&ip) {
+static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>&rm,int64_t n,const history&h,const std::vector<alert>&al) {
   return ip=="::1"||ip.rfind("127.",0)==0||ip.rfind("::ffff:127.",0)==0;
 }
 static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>&rm,int64_t n,const history&h) {
@@ -142,7 +143,13 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
   }
   json ra=json::array();
   for (auto&r:rm) ra.push_back({{"id",r.id},{"name",r.name}});
-  return {{"type","snapshot"},{"ts",n},{"machines",arr},{"removed",ra}};
+
+  json aa=json::array();                                   
+  for (auto&a:al) {                                        
+    aa.push_back({{"kind",a.kind},{"group",a.group},{"n",a.n},{"total",a.total},
+                  {"since",a.since},{"ids",a.ids}});
+  }                                                        
+  return {{"type","snapshot"},{"ts",n},{"machines",arr},{"removed",ra},{"alerts",aa}};
 }
 
 core::core()=default;
@@ -303,6 +310,7 @@ bool core::start(std::string&err) {
 
 void core::loop() {
   int tick=0;
+  astate alert_st;          
   while (run_) {
     std::this_thread::sleep_for(std::chrono::seconds(1));
     if (!run_) break;
@@ -329,8 +337,21 @@ void core::loop() {
     }
     std::vector<mah> snp=machines();
     int64_t n=now_ms();
+        std::vector<mrow> rows;
+    rows.reserve(snp.size());
+    for (const auto&m:snp) {
+      mrow r;
+      r.id=m.id;
+      r.status=status_of(m,n);
+      r.rx=m.rx;
+      r.tx=m.tx;
+      rows.push_back(std::move(r));
+    }
+    std::vector<alert> al=eval_alerts(rows,alert_st,n);
+    for (const auto&a:al)
+      log(lvl::warn,"ALERT "+a.kind+" group="+a.group+" "+std::to_string(a.n)+"/"+std::to_string(a.total));
     try {
-      std::string pl=b_snp(snp,removed(),n,*hist_).dump(-1,' ',false,json::error_handler_t::replace);
+      std::string pl=b_snp(snp,removed(),n,*hist_,al).dump(-1,' ',false,json::error_handler_t::replace);
       std::lock_guard<std::mutex> lock(mu_);
       snap_=pl;
     } catch (const json::exception&e) {
