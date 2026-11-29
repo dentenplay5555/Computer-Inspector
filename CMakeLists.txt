@@ -186,6 +186,7 @@ if (SERVER_GUI)
   add_executable(server_gui
     server/gui/main.cpp
     server/core.cpp
+    server/alerts.cpp
     server/history.cpp
     common/exedir.cpp
     server/tlscert.cpp
