@@ -5,10 +5,12 @@
 #include <cfloat>
 #include <cstring>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
 #include <deque>
+#include <map>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -82,6 +84,7 @@ struct app {
   char find[64]={};
   std::string copied_key; double copied_at=-10;
   ImFont*body=nullptr,*bold=nullptr,*title=nullptr;
+  std::vector<alert> al;   // group alerts, read from the server once a frame
   float scale=1;
 };
 static const char* T(app&a,sid s) {return STR[a.lang][s];}
@@ -340,6 +343,57 @@ static void centered_note(const pal&p,const char*txt,ImVec4 col) {
   ImGui::PopStyleColor();
 }
 
+
+// group alerts: which texts and color belong to a kind ("group_offline", ...)
+struct al_txt {sid head,likely,check;};
+static bool al_kind(const std::string&k,al_txt&t) {
+  if (k=="group_offline") {t={S_AL_OFF_HEAD,S_AL_OFF_LIKELY,S_AL_OFF_CHECK}; return true;}
+  if (k=="group_net") {t={S_AL_NET_HEAD,S_AL_NET_LIKELY,S_AL_NET_CHECK}; return true;}
+  if (k=="group_load") {t={S_AL_LOAD_HEAD,S_AL_LOAD_LIKELY,S_AL_LOAD_CHECK}; return true;}
+  return false;
+}
+// offline together is critical (red); busy together is a warning
+static ImVec4 al_col(const pal&p,const std::string&k) {return k=="group_offline"?p.crit:p.warn;}
+static ImVec4 mix(ImVec4 a,ImVec4 b,float t) {return ImVec4(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t,1.f);}
+// "Group A: Offline together 5/6 computers since 10:42"
+static std::string al_head(app&a,const alert&x) {
+  al_txt t; if (!al_kind(x.kind,t)) return "";
+  char b[256];
+  std::snprintf(b,sizeof b,"%s %s: %s %d/%d %s",T(a,S_AL_GROUP),x.group.c_str(),T(a,t.head),x.n,x.total,T(a,S_AL_PCS));
+  std::string out=b;
+  if (x.since>0) {
+    std::time_t tt=(std::time_t)(x.since/1000);
+    char hm[16]; std::strftime(hm,sizeof hm,"%H:%M",std::localtime(&tt));
+    out+=std::string(" ")+T(a,S_AL_SINCE)+" "+hm;
+  }
+  return out;
+}
+
+// one box per group alert, above the computer table: what happened, the likely cause, what to check
+static void draw_alerts(app&a,const pal&p) {
+  int i=0;
+  for (const alert&x:a.al) {
+    al_txt t; if (!al_kind(x.kind,t)) continue;
+    ImVec4 col=al_col(p,x.kind);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg,mix(p.panel,col,a.dark?0.16f:0.09f));
+    ImGui::PushStyleColor(ImGuiCol_Border,col);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize,2*a.scale);
+    ImGui::BeginChild(ImGui::GetID((void*)(intptr_t)(i++)),ImVec2(0,0),ImGuiChildFlags_Borders|ImGuiChildFlags_AutoResizeY|ImGuiChildFlags_AlwaysUseWindowPadding|ImGuiChildFlags_NavFlattened);
+    ImGui::PushFont(a.bold); status_dot(col,al_head(a,x).c_str()); ImGui::PopFont();
+    ImGui::TextWrapped("%s: %s",T(a,S_AL_LIKELY),T(a,t.likely));
+    ImGui::TextWrapped("%s: %s",T(a,S_AL_CHECK),T(a,t.check));
+    if (!x.ids.empty()) {
+      std::string ids;
+      for (size_t k=0;k<x.ids.size();k++) ids+=(k?", ":"")+x.ids[k];
+      if (x.n>(int)x.ids.size()) ids+=" +"+std::to_string(x.n-(int)x.ids.size());
+      ImGui::PushStyleColor(ImGuiCol_Text,p.muted); ImGui::TextWrapped("%s",ids.c_str()); ImGui::PopStyleColor();
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor(2);
+  }
+}
+
 static void draw_machines(app&a,const pal&p,float height) {
   std::vector<mah> ms=a.srv.machines();
   int64_t now=now_ms();
@@ -439,14 +493,33 @@ static void draw_machines(app&a,const pal&p,float height) {
       });
     }
 
+    // computers named in a group alert (first alert wins when one is in two)
+    std::map<std::string,const alert*> in_al;
+    for (const alert&x:a.al) for (const auto&id:x.ids) in_al.emplace(id,&x);
     for (const mah*m:rows) {
       int si=status_idx(status_of(*m,now));
       bool off=si==3;
       ImGui::TableNextRow(ImGuiTableRowFlags_None,ImGui::GetTextLineHeight()+ImGui::GetStyle().CellPadding.y*2);
+      auto hit=in_al.find(m->id);
+      const alert*ga=hit==in_al.end()?nullptr:hit->second;
+      if (ga) {
+        ImVec4 col=al_col(p,ga->kind);
+        ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1,ImGui::GetColorU32(ImVec4(col.x,col.y,col.z,a.dark?0.20f:0.13f)));
+      }
       ImGui::PushStyleColor(ImGuiCol_Text,off?p.muted:p.text);
-      ImGui::TableNextColumn(); ImGui::PushFont(a.bold); ImGui::TextUnformatted((m->name.empty()?m->id:m->name).c_str()); ImGui::PopFont();
-      // name set on the dashboard: the id and description show on hover
-      if (!m->name.empty()||!m->desc.empty()) ImGui::SetItemTooltip("%s%s%s",m->id.c_str(),m->desc.empty()?"":"\n",m->desc.c_str());
+      ImGui::TableNextColumn();
+      if (ga) {   // a bar in the alert color at the row's left edge
+        ImVec2 o=ImGui::GetCursorScreenPos();
+        float pad=ImGui::GetStyle().CellPadding.x,h=ImGui::GetTextLineHeight();
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(o.x-pad,o.y-2*a.scale),ImVec2(o.x-pad+4*a.scale,o.y+h+2*a.scale),ImGui::GetColorU32(al_col(p,ga->kind)));
+      }
+      ImGui::PushFont(a.bold); ImGui::TextUnformatted((m->name.empty()?m->id:m->name).c_str()); ImGui::PopFont();
+      // name set on the dashboard: the id and description show on hover; an alert adds its cause
+      if (ga) {
+        al_txt t; al_kind(ga->kind,t);
+        ImGui::SetItemTooltip("%s%s%s\n\n%s\n%s: %s\n%s: %s",m->id.c_str(),m->desc.empty()?"":"\n",m->desc.c_str(),
+          al_head(a,*ga).c_str(),T(a,S_AL_LIKELY),T(a,t.likely),T(a,S_AL_CHECK),T(a,t.check));
+      } else if (!m->name.empty()||!m->desc.empty()) ImGui::SetItemTooltip("%s%s%s",m->id.c_str(),m->desc.empty()?"":"\n",m->desc.c_str());
       ImGui::TableNextColumn(); status_dot(status_col(p,si),T(a,(sid)(S_OK+si)));
       ImGui::TableNextColumn(); usage_bar(p,m->cpu,off?999:80,off?999:90,a.scale);
       ImGui::TableNextColumn(); usage_bar(p,m->ram,off?999:80,off?999:90,a.scale);
@@ -557,6 +630,8 @@ int main(int,char**) {
     ImGui::Spacing();
     draw_connect(a,p);
     ImGui::Spacing();
+    a.al=a.st==srvstate::running?a.srv.alerts():std::vector<alert>{};
+    if (!a.al.empty()) {draw_alerts(a,p); ImGui::Spacing();}
     float line=ImGui::GetFrameHeightWithSpacing();
     float log_h=std::max(90*a.scale,ImGui::GetContentRegionAvail().y*0.22f);
     float tbl_h=std::max(140*a.scale,ImGui::GetContentRegionAvail().y-log_h-line*2-ImGui::GetStyle().ItemSpacing.y*2);

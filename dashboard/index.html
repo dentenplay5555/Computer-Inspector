@@ -131,7 +131,16 @@
     .alert .at { font-weight: 700; display: flex; align-items: center; gap: 8px; }
     .alert .at .dot { background: currentColor; }
     .alert .why { margin: 2px 0 0; color: var(--text); font-size: 15px; }
+    .alert .why b { color: inherit; }
     .alert .ids { margin: 4px 0 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+    .alert .acts { margin: 8px 0 0; }
+    /* computers named in a group alert: a thick ring in the alert color and a badge.
+       no animation: the map and cards are redrawn every second, which would restart it */
+    .galert { --gcol: var(--warn-line); box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--gcol); }
+    .galert.group_offline { --gcol: var(--crit); }
+    .gtag { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: var(--gcol); }
+    .gtag svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .card .gtag { margin: 0 0 6px; }
     #grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
@@ -206,7 +215,8 @@
     }
 
     /* room map*/
-    #mapwrap, .mapwrap { overflow-x: auto; padding: 4px 2px 8px; }
+    /* padding leaves room for the group-alert ring around edge seats */
+    #mapwrap, .mapwrap { overflow-x: auto; padding: 8px 8px 10px; }
     .front {
       text-align: center;
       font-size: 14px;
@@ -518,7 +528,7 @@
       </div>
     </div>
     <p class="note" id="lnote" hidden></p>
-          <div id="alerts" role="status" hidden></div>
+    <div id="alerts" role="status" hidden></div>
     <div class="mapbar" id="mapbar" hidden>
       <span id="mapmsg" role="status" aria-live="polite"></span>
       <button type="button" class="btn ico" id="edopen"></button>
@@ -714,19 +724,27 @@
     },
   };
   const STATES = ["ok", "warn", "crit", "offline"];
-      // group alerts: texts per kind. Always "probably"/"may", never a certain cause.
+  // group alerts: texts per kind. Always "likely", never a certain cause.
   const alabel = {
     th: {
-      group: "กลุ่ม", pcs: "เครื่อง", since: "ตั้งแต่",
-      group_offline: { head: "ออฟไลน์พร้อมกัน", why: "น่าจะเป็นสวิตช์ สายแลน หรือปลั๊กของกลุ่มนี้ (หรืออาจกำลังรีสตาร์ต)" },
-      group_net:     { head: "ทราฟฟิกสูงพร้อมกัน", why: "อาจเป็นการดาวน์โหลดหรืออัปเดตพร้อมกัน" },
-      group_load:    { head: "โหลดสูงพร้อมกัน", why: "อาจเป็นกิจกรรมในคาบเรียน" },
+      group: "กลุ่ม", pcs: "เครื่อง", since: "ตั้งแต่", likely: "น่าจะเป็น", check: "ลองตรวจ",
+      showMap: "ดูในผังห้อง", tag: "แจ้งเตือนกลุ่ม",
+      group_offline: { head: "ออฟไลน์พร้อมกัน", likely: "ปัญหาที่สวิตช์เครือข่ายหรือไฟของกลุ่มนี้ (หรือทุกเครื่องกำลังรีสตาร์ต)",
+        check: "ไฟและสายแลนของสวิตช์กลุ่มนี้ แล้วดูปลั๊กพ่วงหรือเบรกเกอร์ของโต๊ะกลุ่มนี้" },
+      group_net:     { head: "ทราฟฟิกสูงพร้อมกัน", likely: "การดาวน์โหลดหรืออัปเดตที่ทำพร้อมกันหลายเครื่อง",
+        check: "Windows Update หรือการดาวน์โหลดบนเครื่องหนึ่งในกลุ่ม และดูว่าเปิดวิดีโอพร้อมกันอยู่หรือไม่" },
+      group_load:    { head: "โหลดสูงพร้อมกัน", likely: "โปรแกรมหนักที่เปิดอยู่ทุกเครื่อง (งานในคาบเรียน อัปเดต หรือโปรแกรมที่ไม่ต้องการ) หรือดิสก์ใกล้เต็ม",
+        check: "ตัวจัดการงาน (Ctrl+Shift+Esc) บนเครื่องหนึ่งในกลุ่ม ว่าโปรแกรมใดใช้ CPU, RAM หรือดิสก์มากที่สุด" },
     },
     en: {
-      group: "Group", pcs: "computers", since: "since",
-      group_offline: { head: "Offline together", why: "Probably the switch, network cable or power strip of this group (or they may be restarting)." },
-      group_net:     { head: "High traffic together", why: "Could be a download or update running on all of them." },
-      group_load:    { head: "High load together", why: "Could be activity in class." },
+      group: "Group", pcs: "computers", since: "since", likely: "Likely", check: "Check",
+      showMap: "Show on room map", tag: "Group alert",
+      group_offline: { head: "Offline together", likely: "a network switch or power problem for this group (or they are all restarting)",
+        check: "the power and network cables of this group's switch, then the power strip or breaker for these desks" },
+      group_net:     { head: "High traffic together", likely: "a download or update running on many of them at once",
+        check: "Windows Update or downloads on one of these PCs, and whether they are all streaming video" },
+      group_load:    { head: "High load together", likely: "a heavy program running on all of them (class work, an update, or something unwanted), or full disks",
+        check: "Task Manager (Ctrl+Shift+Esc) on one of these PCs, to see which program uses the most CPU, RAM or disk" },
     },
   };
   // one bar per alert. Every value from the server goes through esc().
@@ -743,12 +761,34 @@
     const shown = ids.slice(0, 12).map(esc).join(", ") + (ids.length > 12 ? ` +${ids.length - 12}` : "");
     return `<div class="alert ${k}">
       <div class="at"><span class="dot"></span><span>${esc(L.group)} ${esc(a.group)}: ${esc(L[k].head)} ${esc(n)}/${esc(total)} ${esc(L.pcs)}${time ? ` ${esc(L.since)} ${esc(time)}` : ""}</span></div>
-      <p class="why">${esc(L[k].why)}</p>
+      <p class="why"><b>${esc(L.likely)}:</b> ${esc(L[k].likely)}</p>
+      <p class="why"><b>${esc(L.check)}:</b> ${esc(L[k].check)}</p>
       ${ids.length ? `<p class="ids">${shown}</p>` : ""}
+      ${layout && view !== "map" ? `<div class="acts"><button type="button" class="btn" data-key="alert-map">${esc(L.showMap)}</button></div>` : ""}
     </div>`;
+  }
+  // computer id -> the group alert that names it (first one wins), from the newest snapshot
+  function alertsById() {
+    const by = new Map();
+    for (const a of (lastDt && Array.isArray(lastDt.alerts) ? lastDt.alerts : [])) {
+      if (!a || typeof a !== "object" || !Object.prototype.hasOwnProperty.call(alabel.en, a.kind) || typeof alabel.en[a.kind] !== "object") continue;
+      for (const id of Array.isArray(a.ids) ? a.ids : []) if (!by.has(String(id))) by.set(String(id), a);
+    }
+    return by;
+  }
+  // badge and hover text for a computer in a group alert ("" when it is in none)
+  function alertTag(a) {
+    if (!a) return { cls: "", tag: "", title: "" };
+    const L = alabel[lang], k = a.kind;
+    return {
+      cls: ` galert ${k}`,
+      tag: `<span class="gtag">${ICON.alert}${esc(L.tag)}: ${esc(L[k].head)}</span>`,
+      title: ` title="${esc(`${L.group} ${a.group}: ${L[k].head}\n${L.likely}: ${L[k].likely}\n${L.check}: ${L[k].check}`)}"`,
+    };
   }
   // simple stroke icons drawn for this page (24x24 grid)
   const ICON = {
+    alert: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5L2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></svg>`,
     globe: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>`,
     user: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>`,
     moon: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>`,
@@ -840,8 +880,8 @@
     if (h < 24) return m % 60 ? `${h} ${U.h} ${m % 60} ${U.m}` : `${h} ${U.h}`;
     return h % 24 ? `${d} ${U.d(d)} ${h % 24} ${U.h}` : `${d} ${U.d(d)}`;
   }
-  function card(m) {
-    const T = t(), st = STATES.includes(m.status) ? m.status : "offline";
+  function card(m, inAlert) {
+    const T = t(), st = STATES.includes(m.status) ? m.status : "offline", g = alertTag(inAlert && inAlert.get(m.id));
     const off = st === "offline";
     const meta = [m.name ? m.id : "", m.ip, m.os].filter(Boolean).map(esc).join(" · ");
     const cores = Number(m.cores) || 0, ram = Number(m.ram_tot_mb) || 0;
@@ -852,7 +892,8 @@
     ].map(esc).join(" · ");
     const edit = can ? `<button type="button" class="btn edit" data-key="edit:${esc(m.id)}"
       aria-label="${esc(T.editBtn(nm(m)))}" title="${esc(T.editBtn(nm(m)))}">${ICON.pencil}</button>` : "";
-    return `<article class="card ${st}">
+    return `<article class="card ${st}${g.cls}"${g.title}>
+      ${g.tag}
       <div class="head"><div class="name">${esc(nm(m))}</div>${edit}</div>
       <div class="sub"><span class="state ${st}"><span class="dot"></span>${esc(T[st])}</span><span class="meta">${meta}</span></div>
       <div class="spec">${spec}</div>
@@ -932,20 +973,21 @@
     const inLayout = new Set(layout.seats.map(s => s.id));
     const labels = layout.labels.map(x =>
       `<div class="tag" style="grid-column:${x.c + 1}/span ${x.w};grid-row:${x.r + 1}/span ${x.h}"${x.text ? "" : ' aria-hidden="true"'}>${esc(x.text)}</div>`).join("");
+    const inAlert = alertsById();
     const tiles = layout.seats.map(s => {
-      const m = byId.get(s.id);
+      const m = byId.get(s.id), g = alertTag(inAlert.get(s.id));
       const st = m && STATES.includes(m.status) ? m.status : "none";
       const info = m ? T[st] : T.seatNoData;
       const extra = !m || st === "offline" ? ""
         : (Array.isArray(m.abn) && m.abn.length) ? `<span class="flag">${esc(T.abn)}</span>`
         : `<span>CPU ${Number(m.cpu).toFixed(0)}%</span>`;
-      return `<div class="seat ${st}" style="grid-column:${s.c + 1};grid-row:${s.r + 1}">
-        <b>${esc(m && m.name ? m.name : s.id)}</b><span>${esc(info)}</span>${extra}</div>`;
+      return `<div class="seat ${st}${g.cls}" style="grid-column:${s.c + 1};grid-row:${s.r + 1}"${g.title}>
+        <b>${esc(m && m.name ? m.name : s.id)}</b><span>${esc(info)}</span>${extra}${g.tag}</div>`;
     }).join("");
     const out = ms.filter(m => !inLayout.has(m.id));
     const outside = out.length
       ? `<div class="outside"><h2>${esc(T.outside)} (${out.length})</h2><ul>${out.map(m =>
-          `<li class="${esc(m.status)}"><span class="dot"></span>${esc(nm(m))}: ${esc(T[m.status] || m.status)}</li>`).join("")}</ul></div>`
+          `<li class="${esc(m.status)}"><span class="dot"></span>${esc(nm(m))}: ${esc(T[m.status] || m.status)}${inAlert.has(m.id) ? ` <span class="galert ${esc(inAlert.get(m.id).kind)}" style="box-shadow:none"><span class="gtag">${ICON.alert}${esc(alabel[lang].tag)}</span></span>` : ""}</li>`).join("")}</ul></div>`
       : "";
     return `<div id="mapwrap" tabindex="0" role="region" aria-label="${esc(T.mapLabel)}"><div class="front">${esc(T.front)}</div>
       <div class="room" style="grid-template-columns:repeat(${layout.cols},minmax(84px,1fr));grid-template-rows:repeat(${layout.rows},minmax(64px,auto))">${labels}${tiles}</div></div>${outside}`;
@@ -1549,7 +1591,7 @@
     const rh = ed ? "" : removedHTML();
     $("removed").hidden = !rh;
     setHTML($("removed"), rh);
-        // group alerts; a server without the "alerts" key simply shows no bar
+    // group alerts; a server without the "alerts" key simply shows no bar
     const alh = !ed && lastDt && Array.isArray(lastDt.alerts) ? lastDt.alerts.map(alertHtml).join("") : "";
     $("alerts").hidden = !alh;
     setHTML($("alerts"), alh);
@@ -1587,7 +1629,7 @@
     }
     if (mapOn) setHTML($("map"), layout ? renderMap(ms)
       : `<div class="empty"><h2>${esc(T.noMap)}</h2><p>${esc(T.noMapHint)}</p></div>`);
-    else setHTML($("grid"), ms.map(card).join(""));
+    else { const inAlert = alertsById(); setHTML($("grid"), ms.map(m => card(m, inAlert)).join("")); }
   }
 
   for (const b of document.querySelectorAll("#views button"))
@@ -1606,6 +1648,11 @@
   $("grid").addEventListener("click", e => {
     const b = e.target.closest("button[data-key^='edit:']");
     if (b) openEdit(b.dataset.key.slice(5));
+  });
+  $("alerts").addEventListener("click", e => {
+    if (!e.target.closest("button[data-key='alert-map']")) return;
+    view = "map"; store.set("ci-view", view); render();
+    $("map").scrollIntoView({ block: "start", behavior: "smooth" });
   });
   $("removed").addEventListener("click", e => {
     if (e.target.closest("button[data-key='toggle-removed']")) { showRemoved = !showRemoved; render(); return; }

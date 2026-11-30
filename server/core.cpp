@@ -123,10 +123,10 @@ static std::string fmt_layout(const json&j) {
   }
   return o+"\n}\n";
 }
-static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>&rm,int64_t n,const history&h,const std::vector<alert>&al) {
+static bool is_loopback(const std::string&ip) {
   return ip=="::1"||ip.rfind("127.",0)==0||ip.rfind("::ffff:127.",0)==0;
 }
-static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>&rm,int64_t n,const history&h) {
+static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>&rm,int64_t n,const history&h,const std::vector<alert>&al) {
   json arr=json::array();
   for (auto&m:snp) {
     arr.push_back({
@@ -310,7 +310,8 @@ bool core::start(std::string&err) {
 
 void core::loop() {
   int tick=0;
-  astate alert_st;          
+  astate alert_st;
+  std::set<std::string> alerts_on;   // kind|group of the alerts already logged
   while (run_) {
     std::this_thread::sleep_for(std::chrono::seconds(1));
     if (!run_) break;
@@ -337,7 +338,7 @@ void core::loop() {
     }
     std::vector<mah> snp=machines();
     int64_t n=now_ms();
-        std::vector<mrow> rows;
+    std::vector<mrow> rows;
     rows.reserve(snp.size());
     for (const auto&m:snp) {
       mrow r;
@@ -348,8 +349,21 @@ void core::loop() {
       rows.push_back(std::move(r));
     }
     std::vector<alert> al=eval_alerts(rows,alert_st,n);
-    for (const auto&a:al)
-      log(lvl::warn,"ALERT "+a.kind+" group="+a.group+" "+std::to_string(a.n)+"/"+std::to_string(a.total));
+    // log when a group alert starts or clears, not on every tick while it lasts
+    std::set<std::string> now_on;
+    for (const auto&a:al) {
+      std::string k=a.kind+"|"+a.group;
+      now_on.insert(k);
+      if (!alerts_on.count(k))
+        log(lvl::warn,"Group alert: "+a.kind+" in group "+a.group+" ("+std::to_string(a.n)+"/"+std::to_string(a.total)+" computers)");
+    }
+    for (const auto&k:alerts_on)
+      if (!now_on.count(k)) {
+        size_t bar=k.find('|');
+        log(lvl::info,"Group alert cleared: "+k.substr(0,bar)+" in group "+k.substr(bar+1));
+      }
+    alerts_on=std::move(now_on);
+    {std::lock_guard<std::mutex> lock(mu_); alerts_=al;}
     try {
       std::string pl=b_snp(snp,removed(),n,*hist_,al).dump(-1,' ',false,json::error_handler_t::replace);
       std::lock_guard<std::mutex> lock(mu_);
@@ -365,6 +379,7 @@ void core::stop() {
   if (!run_) return;
   run_=false;
   if (th_.joinable()) th_.join();
+  {std::lock_guard<std::mutex> lock(mu_); alerts_.clear();}
   if (http_) {http_->stop(); http_.reset();}
   if (wsr_) {wsr_->stop(); wsr_.reset();}
   log(lvl::info,"Server stopped");
@@ -773,6 +788,10 @@ std::string core::pin() const {std::lock_guard<std::mutex> lock(mu_); return tls
 
 netif core::net() const {std::lock_guard<std::mutex> lock(mu_); return net_;}
 
+std::vector<alert> core::alerts() const {
+  std::lock_guard<std::mutex> lock(mu_);
+  return alerts_;
+}
 std::vector<mah> core::machines() const {
   std::lock_guard<std::mutex> lock(mu_);
   std::vector<mah> v;

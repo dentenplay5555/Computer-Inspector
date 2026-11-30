@@ -70,18 +70,25 @@ std::vector<alert> eval_alerts(const std::vector<mrow>& rows, astate& st,
                 c.since = 0;
             }
 
-            // 4) active -> ส่ง alert
+            // จำเครื่องที่เข้าเงื่อนไขไว้ ตอนเงื่อนไขยังจริง
+            if (cond) {
+                c.n = hit;
+                c.ids.clear();
+                for (const mrow* r : members) {
+                    if (c.ids.size() >= MAX_IDS) break;
+                    if (is_hit(kind, *r)) c.ids.push_back(r->id);
+                }
+            }
+
+            // 4) active -> ส่ง alert (ระหว่างรอเลิกเตือนใช้ชุดเครื่องล่าสุดที่จำไว้)
             if (c.active) {
                 alert a;
                 a.kind = kind;
                 a.group = name;
-                a.n = hit;
+                a.n = c.n;
                 a.total = total;
                 a.since = c.since;
-                for (const mrow* r : members) {
-                    if (a.ids.size() >= MAX_IDS) break;
-                    if (is_hit(kind, *r)) a.ids.push_back(r->id);
-                }
+                a.ids = c.ids;
                 out.push_back(a);
             }
         }

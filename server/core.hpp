@@ -15,6 +15,7 @@
 #include "tlscert.hpp"
 #include "agentkeys.hpp"
 #include "auth.hpp"
+#include "alerts.hpp"
 #include <ixwebsocket/IXHttp.h>
 
 namespace ix { class WebSocketServer; class HttpServer; class WebSocket; }
@@ -61,6 +62,8 @@ public:
   // sha-256, e.g. "3fa2-91bc-…" (empty before the first start())
   std::string pin() const;
   std::vector<mah> machines() const;
+  // group alerts from the newest tick (a whole group offline, busy, ...); empty before start()
+  std::vector<alert> alerts() const;
   int dash_count() const;
   int agent_count() const;
   // takes a computer off the list (dashboards, the window), online or not. its data is then
@@ -112,6 +115,7 @@ private:
   std::unique_ptr<ix::HttpServer> http_;
   tls_id tls_;                       // server.crt / server.key next to the executable
   std::string snap_;                 // newest snapshot JSON, for GET /snapshot; guarded by mu_
+  std::vector<alert> alerts_;        // newest group alerts; guarded by mu_
   std::unique_ptr<history> hist_;  // has its own lock; never call it while holding mu_
 
   // names, descriptions and removed computers, kept in machines.json next to the executable
