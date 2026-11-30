@@ -16,6 +16,11 @@ enum sid {
   S_LOG, S_CLEAR, S_LOG_EMPTY,
   S_JOIN_KEY, S_JOIN_KEY_HINT, S_NEW_JOIN, S_NEW_JOIN_Q, S_NEW_JOIN_BODY, S_CANCEL,
   S_PW_NOT_SET, S_PW_NEW, S_PW_AGAIN, S_PW_SET, S_PW_SHORT, S_PW_SAME, S_PW_DONE,
+  // group alerts: head, likely cause, what to check, per kind (same texts as the web dashboard)
+  S_AL_GROUP, S_AL_PCS, S_AL_SINCE, S_AL_LIKELY, S_AL_CHECK, S_AL_ROW,
+  S_AL_OFF_HEAD, S_AL_OFF_LIKELY, S_AL_OFF_CHECK,
+  S_AL_NET_HEAD, S_AL_NET_LIKELY, S_AL_NET_CHECK,
+  S_AL_LOAD_HEAD, S_AL_LOAD_LIKELY, S_AL_LOAD_CHECK,
   S_COUNT
 };
 inline const char* const STR[2][S_COUNT] = {
@@ -38,6 +43,13 @@ inline const char* const STR[2][S_COUNT] = {
     "เครื่องที่เข้าร่วมแล้วยังใช้งานได้ตามปกติ เครื่องใหม่ต้องใช้คีย์ใหม่ และคีย์เดิมจะใช้ไม่ได้อีก", "ยกเลิก",
     "ยังไม่ได้ตั้งรหัสผ่านครู: ต้องตั้งก่อนจึงจะเปิดแดชบอร์ดได้", "รหัสผ่านใหม่", "พิมพ์อีกครั้ง", "ตั้งรหัสผ่าน",
     "รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร", "รหัสผ่านสองช่องไม่ตรงกัน", "ตั้งรหัสผ่านครูแล้ว",
+    "กลุ่ม", "เครื่อง", "ตั้งแต่", "น่าจะเป็น", "ลองตรวจ", "อยู่ในการแจ้งเตือนกลุ่ม",
+    "ออฟไลน์พร้อมกัน", "ปัญหาที่สวิตช์เครือข่ายหรือไฟของกลุ่มนี้ (หรือทุกเครื่องกำลังรีสตาร์ต)",
+    "ไฟและสายแลนของสวิตช์กลุ่มนี้ แล้วดูปลั๊กพ่วงหรือเบรกเกอร์ของโต๊ะกลุ่มนี้",
+    "ทราฟฟิกสูงพร้อมกัน", "การดาวน์โหลดหรืออัปเดตที่ทำพร้อมกันหลายเครื่อง",
+    "Windows Update หรือการดาวน์โหลดบนเครื่องหนึ่งในกลุ่ม และดูว่าเปิดวิดีโอพร้อมกันอยู่หรือไม่",
+    "โหลดสูงพร้อมกัน", "โปรแกรมหนักที่เปิดอยู่ทุกเครื่อง (งานในคาบเรียน อัปเดต หรือโปรแกรมที่ไม่ต้องการ) หรือดิสก์ใกล้เต็ม",
+    "ตัวจัดการงาน (Ctrl+Shift+Esc) บนเครื่องหนึ่งในกลุ่ม ว่าโปรแกรมใดใช้ CPU, RAM หรือดิสก์มากที่สุด",
   },
   { // english
     "Computer Inspector", "Classroom server",
@@ -58,5 +70,12 @@ inline const char* const STR[2][S_COUNT] = {
     "PCs that already joined keep working. New PCs need the new key, and the old one stops working.", "Cancel",
     "No teacher password yet: set it to open the dashboard", "New password", "Type it again", "Set password",
     "The password needs at least 8 characters", "The two passwords are not the same", "Teacher password set",
+    "Group", "computers", "since", "Likely", "Check", "Part of a group alert",
+    "Offline together", "a network switch or power problem for this group (or they are all restarting)",
+    "the power and network cables of this group's switch, then the power strip or breaker for these desks",
+    "High traffic together", "a download or update running on many of them at once",
+    "Windows Update or downloads on one of these PCs, and whether they are all streaming video",
+    "High load together", "a heavy program running on all of them (class work, an update, or something unwanted), or full disks",
+    "Task Manager (Ctrl+Shift+Esc) on one of these PCs, to see which program uses the most CPU, RAM or disk",
   },
 };
