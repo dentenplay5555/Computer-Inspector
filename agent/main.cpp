@@ -10,6 +10,7 @@
 #include "metric.hpp"
 #include "pin.hpp"
 #include "keystore.hpp"
+#include "stream.hpp"
 #include "common/tlspin.hpp"
 #include "common/keys.hpp"
 #include "common/exedir.hpp"
@@ -39,6 +40,7 @@ int main(int argc, char *argv[]) {
   std::signal(SIGINT, hde);
   std::string id=hn,port="8080",host="127.0.0.1",surl,pin,joinkey,keyfile=exe_dir()+"/agent.key";
   bool id_given=false;
+  bool no_view=false;                    // --no-view: refuse screen viewing
   for (int i=1;i<argc;i++) {
     if (std::string(argv[i])=="--server"&&i+1<argc) surl=argv[++i];
     else if (std::string(argv[i])=="--id"&&i+1<argc) {
@@ -69,6 +71,7 @@ int main(int argc, char *argv[]) {
       joinkey=jf["join_key"].get<std::string>();
     }
     else if (std::string(argv[i])=="--key-file"&&i+1<argc) keyfile=argv[++i];
+    else if (std::string(argv[i])=="--no-view") no_view=true;
     else if (std::string(argv[i])=="--pin-file"&&i+1<argc) {
       // on the server pc itself: take the pin from the server's certificate file
       std::string err;
@@ -123,6 +126,13 @@ int main(int argc, char *argv[]) {
   ws.setTLSOptions(tlso);
   ws.setUrl(url);
   ws.setPingInterval(10);
+  // live screen viewing: idle until the server sends {"type":"stream","on":true,...}
+  Streamer streamer(
+    [&ws](const std::string&s){ ws.sendBinary(s); },
+    [&ws]()->size_t{ return (size_t)ws.bufferedAmount(); },
+    [&ws](const std::string&s){ ws.send(s); });
+  streamer.disabled=no_view;
+  streamer.start();
   auto send_head=[&ws,&id] {
     json a;
     uint64_t tot=0,av=0;
@@ -150,12 +160,15 @@ int main(int argc, char *argv[]) {
         break;
       case ix::WebSocketMessageType::Close: 
         authed=false;
+        streamer.off();                  // connection lost: stop streaming at once
         std::cout<<"Disconnected\n"; 
         break;
       case ix::WebSocketMessageType::Message: {
+        if (msg->binary) break;          // the server never sends binary
         json m=json::parse(msg->str,nullptr,false);
         if (m.is_discarded()||!m.is_object()) break;
-        std::string type=m.value("type","");
+        // check the type before reading: m.value("type","") throws if type is not a string
+        std::string type=m.contains("type")&&m["type"].is_string()?m["type"].get<std::string>():std::string();
         std::lock_guard<std::mutex> lock(km);
         if (type=="hello") {
           nonce=m.value("nonce","");
@@ -194,6 +207,9 @@ int main(int argc, char *argv[]) {
             refused=true;
             r=0;
           }
+        } else if (type=="stream") {
+          if (!authed) break;            // only a signed-in connection may start viewing
+          streamer.handle(m);            // checks every field itself
         }
         break;
       }
@@ -213,6 +229,7 @@ int main(int argc, char *argv[]) {
     auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(); 
     json j; 
     j=rev;
+    if (j.contains("cpu")&&j["cpu"].is_number()) streamer.cpu_pct=j["cpu"].get<double>();  // for the quality controller
     j["type"]="metrics"; j["id"]=id; j["os"]=osname; j["ts"]=ms;
     try {
       std::string jd=j.dump(-1,' ',false,json::error_handler_t::replace);
@@ -224,6 +241,8 @@ int main(int argc, char *argv[]) {
     }
   }
   std::cerr<<"Stopping agent...\n";
+  streamer.off();
+  streamer.stop();
   ws.stop();
   ix::uninitNetSystem();
   return refused?3:0;
