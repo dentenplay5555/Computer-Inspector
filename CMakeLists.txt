@@ -77,6 +77,17 @@ else()
   set(AGENT_PLATFORM  agent/linux.cpp)
   set(SERVER_PLATFORM server/netinfo_linux.cpp)
 endif()
+# screen capture for the agent (live viewing). Only X11 has a real implementation so far;
+# Windows and macOS use the stub (grab() returns false) until screen_win.cpp / screen_mac.cpp exist
+set(AGENT_SCREEN agent/screen_stub.cpp)
+if(NOT WIN32 AND NOT APPLE)
+  find_package(X11)
+  if(X11_FOUND)
+    set(AGENT_SCREEN agent/screen_x11.cpp)
+  else()
+    message(WARNING "X11 development files not found (Debian/Ubuntu: libx11-dev): screen viewing disabled")
+  endif()
+endif()
 # warning flags: GCC / Clang / MinGW use -Wall -Wextra, Visual Studio's cl.exe does not know them.
 # cl.exe also needs /utf-8 (the Thai strings are UTF-8) and NOMINMAX (windows.h defines
 # min/max macros that break std::min / std::max).
@@ -95,11 +106,15 @@ add_executable(agent
   common/tlspin.cpp
   common/keys.cpp
   common/exedir.cpp
+  agent/stream.cpp
   ${AGENT_PLATFORM}
 )
 target_link_libraries(agent PRIVATE ixwebsocket ${MBEDTLS_LIBS})
 target_include_directories(agent PRIVATE ${CMAKE_SOURCE_DIR})
 target_compile_options(agent PRIVATE ${WARN_FLAGS})
+if(AGENT_SCREEN STREQUAL "agent/screen_x11.cpp")
+  target_link_libraries(agent PRIVATE X11::X11)
+endif()
 if(WIN32)
   target_link_libraries(agent PRIVATE iphlpapi ws2_32 advapi32)
 endif()
