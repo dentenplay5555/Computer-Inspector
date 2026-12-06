@@ -17,6 +17,7 @@
 #include "agentkeys.hpp"
 #include "auth.hpp"
 #include "alerts.hpp"
+#include "common/stream_proto.hpp"
 #include <ixwebsocket/IXHttp.h>
 
 namespace ix { class WebSocketServer; class HttpServer; class WebSocket; }
@@ -101,6 +102,10 @@ private:
   void agent_open(ix::WebSocket&ws,const std::string&ip);
   void agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt);
   void offer_rotation(ix::WebSocket&ws,const std::string&id);   // call without mu_
+  // live screen viewing (guide section 4); all stream state below is guarded by mu_
+  void agent_frame(ix::WebSocket&ws,const std::string&bin);
+  int  may_watch(const std::string&id,bool&started);   // 200, 403, 404 or 429
+  void send_stream(const std::string&id,bool on,int fps,int q,int w);  // call without mu_
   // tries: sign-in attempts on this connection; one that has not signed in after 10 s is closed
   struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0;};
   std::map<const void*,conn> conns_;  // agent connections, guarded by mu_
@@ -125,6 +130,12 @@ private:
   std::map<std::string,meta> meta_;  // guarded by mu_
   std::map<std::string,spec> specs_; // hardware identity; kept when a machine is forgotten
   std::set<std::string> removed_;    // guarded by mu_
+  // newest screen frame per computer (memory only, never on disk), and who is being watched
+  struct frame_t {std::string jpg; int64_t ts=0; uint16_t seq=0,w=0,h=0;};
+  std::map<std::string,frame_t> frames_;
+  std::map<std::string,int64_t> watch_;      // id -> lease end (steady clock, ms)
+  std::set<std::string> noview_;             // agents that refused with --no-view
+  std::map<std::string,std::deque<std::pair<int64_t,size_t>>> frate_;  // (time, bytes) of the last second
   bool meta_loaded_=false;
   std::mutex io_;                    // serializes writes of machines.json
   void load_meta();
