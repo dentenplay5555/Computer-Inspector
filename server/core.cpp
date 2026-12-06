@@ -46,6 +46,8 @@ static bool replace_file(const std::string&tmp,const std::string&dst) {
   return false;
 }
 int64_t now_ms() {return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();}
+// lease and rate limits use a steady clock, not the calendar clock (guide section 4)
+static int64_t steady_ms() {return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();}
 const char* status_of(const mah&m,int64_t n) {
   if (n-m.l_s>30000) return "offline";
   else if (m.cpu>=90||m.ram>=90||m.disk>=95) return "crit";
@@ -255,8 +257,15 @@ bool core::start(std::string&err) {
         log(lvl::info,"agent connected: "+state->getRemoteIp());
         break;
       }
-      case ix::WebSocketMessageType::Close: {
-        {std::lock_guard<std::mutex> lock(mu_); conns_.erase(&ws);}
+        case ix::WebSocketMessageType::Close: {
+        {
+          std::lock_guard<std::mutex> lock(mu_);
+          auto it=conns_.find(&ws);
+          if (it!=conns_.end()) {
+            if (!it->second.id.empty()) frames_.erase(it->second.id);   // no stale frame left behind
+            conns_.erase(it);
+          }
+        }
         log(lvl::info,"agent disconnected: "+state->getRemoteIp());
         break;
       }
@@ -264,6 +273,7 @@ bool core::start(std::string&err) {
         log(lvl::err,"An error has occur: "+msg->errorInfo.reason);
         break;
       case ix::WebSocketMessageType::Message: {
+        if (msg->binary) {agent_frame(ws,msg->str); break;}   // screen frame
         agent_msg(ws,state->getRemoteIp(),msg->str);
         break;
       }
@@ -364,6 +374,31 @@ void core::loop() {
       }
     alerts_on=std::move(now_on);
     {std::lock_guard<std::mutex> lock(mu_); alerts_=al;}
+        {
+      // leases that ran out -> send on:false + audit (outside the lock); bandwidth caps (guide 5.4)
+      std::vector<std::string> lapsed;
+      std::string worst;
+      bool over=false;
+      {
+        std::lock_guard<std::mutex> lock(mu_);
+        int64_t st=steady_ms();
+        for (auto it=watch_.begin();it!=watch_.end();)
+          if (it->second<=st) {lapsed.push_back(it->first); frames_.erase(it->first); frate_.erase(it->first); it=watch_.erase(it);}
+          else ++it;
+        size_t total=0,mx=0;
+        for (auto&[fid,dq]:frate_) {
+          while (!dq.empty()&&st-dq.front().first>1000) dq.pop_front();
+          size_t b=0; for (auto&e:dq) b+=e.second;
+          total+=b; if (b>mx) {mx=b; worst=fid;}
+        }
+        over=(tick%5==0)&&(total>sp::TOTAL_KBPS*1024||mx>sp::PER_VIEWER_KBPS*1024);
+      }
+      for (auto&lid:lapsed) {
+        send_stream(lid,false,0,0,0);
+        if (auth_) auth_->audit("server","watch stop (lease expired) "+lid);
+      }
+      if (over&&!worst.empty()) send_stream(worst,true,1,40,320);   // lower the cap of the heaviest computer
+    }
     try {
       std::string pl=b_snp(snp,removed(),n,*hist_,al).dump(-1,' ',false,json::error_handler_t::replace);
       std::lock_guard<std::mutex> lock(mu_);
@@ -525,6 +560,16 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       if (ok) {log(lvl::info,"Key rotated: "+c.id); if (auth_) auth_->audit(ip,"key of "+c.id+" rotated");}
       else log(lvl::warn,"Key rotation for "+c.id+" was not confirmed; the old key stays valid and it is tried again");
     }
+      else if (type=="stream_ack") {
+        if (j.contains("ok")&&j["ok"].is_boolean()&&!j["ok"].get<bool>()) {
+        {
+          std::lock_guard<std::mutex> lock(mu_);
+          noview_.insert(c.id); watch_.erase(c.id); frames_.erase(c.id); frate_.erase(c.id);
+        }
+        log(lvl::info,c.id+" refuses viewing (--no-view)");
+        if (auth_) auth_->audit(ip,"watch refused by agent "+c.id+" (no-view)");
+      }
+    }
     return;
   }
   if (type!="join"&&type!="auth") return;     // nothing else counts before signing in
@@ -557,16 +602,20 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
     if (v==agent_keys::verdict::not_joined) return deny("auth_failed",id+" is not joined (never joined, or its key was revoked)");
     if (v!=agent_keys::verdict::ok) return deny("auth_failed",id+" signed in with a wrong key");
   }
+    bool resume=false;
   {
     std::lock_guard<std::mutex> lock(mu_);
     auto it=conns_.find(&ws);
     if (it==conns_.end()) return;
     it->second.authed=true;
     it->second.id=id;
+    noview_.erase(id);                        // the agent restarted; it may no longer use --no-view
+    resume=watch_.count(id)>0;                // the teacher is watching while the agent reconnects
   }
   if (type=="join") ws.send(json{{"type","welcome"},{"id",id},{"key",key}}.dump());
   else ws.send(json{{"type","ok"},{"id",id}}.dump());
   offer_rotation(ws,id);
+  if (resume) send_stream(id,true,2,60,640);
   } catch (const std::exception&e) {
     log(lvl::warn,std::string("Ignored invalid agent message from ")+ip+": "+e.what());
   }
@@ -584,7 +633,53 @@ void core::offer_rotation(ix::WebSocket&ws,const std::string&id) {
   if (k.empty()) return;
   ws.send(json{{"type","rekey"},{"key",k}}.dump());
 }
+// binary screen frame from an agent. Dropped if not signed in, nobody watches, malformed or
+// over the rate limit. Never throws
+void core::agent_frame(ix::WebSocket&ws,const std::string&bin) {
+  try {
+    if (bin.size()>sp::HDR+sp::MAX_FRAME_BYTES) return;
+    sp::Parsed p;
+    if (!sp::parse(bin,p)) return;
+    int64_t t=steady_ms();
+    std::lock_guard<std::mutex> lock(mu_);
+    auto it=conns_.find(&ws);
+    if (it==conns_.end()||!it->second.authed) return;
+    const std::string&id=it->second.id;
+    if (removed_.count(id)||!watch_.count(id)) return;
+    auto&dq=frate_[id];
+    while (!dq.empty()&&t-dq.front().first>1000) dq.pop_front();
+    if ((int)dq.size()>=sp::MAX_FRAMES_PER_SEC) return;
+    dq.push_back({t,bin.size()});
+    frame_t&f=frames_[id];                    // newest frame only, never written to disk
+    f.jpg=bin.substr(sp::HDR); f.ts=t; f.seq=p.seq; f.w=p.w; f.h=p.h;
+  } catch (...) {}
+}
 
+// all conditions in one place (known id, not no-view, viewer quota), then start or renew the lease
+int core::may_watch(const std::string&id,bool&started) {
+  std::lock_guard<std::mutex> lock(mu_);
+  if (!mah_.count(id)||removed_.count(id)) return 404;
+  if (noview_.count(id)) return 403;
+  bool had=watch_.count(id)>0;
+  if (!had&&(int)watch_.size()>=sp::MAX_VIEWERS) return 429;
+  started=!had;
+  watch_[id]=steady_ms()+sp::LEASE_MS;
+  return 200;
+}
+
+// finds the agent the same way revoke_key() does: copy the shared_ptr under mu_, send outside it
+void core::send_stream(const std::string&id,bool on,int fps,int q,int w) {
+  std::vector<std::shared_ptr<ix::WebSocket>> to;
+  if (wsr_) for (const auto&c:wsr_->getClients()) {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto it=conns_.find(c.get());
+    if (it!=conns_.end()&&it->second.authed&&it->second.id==id) to.push_back(c);
+  }
+  json j={{"type","stream"},{"on",on}};
+  if (on) {j["fps"]=fps; j["q"]=q; j["w"]=w;}
+  std::string s=j.dump();
+  for (auto&x:to) x->send(s);
+}
 std::string core::join_key() const {return keys_?keys_->join_key():std::string();}
 std::string core::new_join_key() {
   if (!keys_) return std::string();
@@ -755,6 +850,29 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     auth_->audit(ip,"seat map saved");
     return reply(200,"OK",{{"ok",true}});
   }
+    if (post&&(u=="/watch"||u=="/unwatch")) {
+    std::string id=str("id");
+    if (id.empty()) return reply(400,"Bad Request",{{"error","needs {\"id\": \"...\"}"}});
+    if (u=="/watch") {
+      bool started=false;
+      int stt=may_watch(id,started);
+      if (stt==404) return reply(404,"Not Found",{{"error","unknown id"}});
+      if (stt==403) return reply(403,"Forbidden",{{"error","no-view"}});
+      if (stt==429) return reply(429,"Too Many Requests",{{"error","too many viewers"}});
+      if (started) {                          // audit only the first request, not every 5 s
+        send_stream(id,true,2,60,640);
+        auth_->audit(ip,"watch start "+id);
+      }
+      return reply(200,"OK",{{"ok",true}});
+    }
+    bool had=false;
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      had=watch_.erase(id)>0; frames_.erase(id); frate_.erase(id);
+    }
+    if (had) {send_stream(id,false,0,0,0); auth_->audit(ip,"watch stop "+id);}
+    return reply(200,"OK",{{"ok",true}});
+  }
   if (!post&&u=="/snapshot") {
     // the dashboard polls this once a second (same port and certificate as the page)
     std::string body;
@@ -770,6 +888,22 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     if (url_dec(u.substr(hp.size()),id)&&hist_->has(id))
       return reply(200,"OK",hist_->series(id));
     return reply(404,"Not Found",{{"error","unknown id"}});
+  }
+    const std::string fp="/frame?id=";
+  if (!post&&u.compare(0,fp.size(),fp)==0) {
+    std::string id;
+    if (!url_dec(u.substr(fp.size()),id)) return reply(404,"Not Found",{{"error","unknown id"}});
+    frame_t f; int fst=200;
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      if (!mah_.count(id)||removed_.count(id)) fst=404;
+      else {auto it=frames_.find(id); if (it==frames_.end()) fst=204; else f=it->second;}
+    }
+    if (fst==404) return reply(404,"Not Found",{{"error","unknown id"}});
+    if (fst==204) return std::make_shared<ix::HttpResponse>(204,"No Content",ix::HttpErrorCode::Ok,head,"");
+    head["Content-Type"]="image/jpeg";        // Cache-Control: no-store is already set at the top of http()
+    head["X-Seq"]=std::to_string(f.seq);      // lets the dashboard count real fps
+    return std::make_shared<ix::HttpResponse>(200,"OK",ix::HttpErrorCode::Ok,head,f.jpg);
   }
   if (!post&&u=="/layout.json") {
     // seat map: only this exact path, read from the folder that holds the server executable
