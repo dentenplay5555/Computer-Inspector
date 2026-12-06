@@ -471,6 +471,10 @@
     .addrow input { flex: 1; min-width: 0; }
     .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 
+        /* live screen viewer */
+    #vdlg { width: min(900px, calc(100vw - 32px)); }
+    .vimg { display: block; width: 100%; height: auto; min-height: 120px; margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--track); }
+    .watchrow { margin: -6px 0 12px; }
     @media (max-width: 600px) {
       header { padding: 12px 16px; }
       main { padding: 16px 16px 32px; }
@@ -584,6 +588,13 @@
         <button type="button" class="btn" id="ask-no"></button>
         <button type="button" class="btn danger" id="ask-yes"></button>
       </div>
+    </dialog>
+        <dialog class="ask" id="vdlg" aria-labelledby="vq">
+      <h2 id="vq"></h2>
+      <img id="vimg" class="vimg" alt="">
+      <p class="small" id="vstat" role="status"></p>
+      <p class="err" id="verr" role="alert"></p>
+      <div class="acts"><button type="button" class="btn primary" id="vclose"></button></div>
     </dialog>
   </main>
 
@@ -723,6 +734,16 @@
       discard: "Discard the changes you have not saved?", discardHint: "The saved seat map stays as it is.", discardYes: "Discard changes", keep: "Keep editing",
     },
   };
+  Object.assign(TXT.th, {
+    watchBtn: "ดูจอ", watchTitle: n => `หน้าจอ ${n}`, watchStop: "หยุดดู", watchWait: "รอภาพจากเครื่อง...",
+    watchFull: "มีผู้ดูครบจำนวนแล้ว ลองใหม่ภายหลัง", watchDenied: "เครื่องนี้ปฏิเสธการดูจอ (--no-view)",
+    watchFail: "เริ่มดูจอไม่สำเร็จ", watchNote: "นักเรียนจะเห็นข้อความว่าครูกำลังดูจอ และระบบบันทึกประวัติการดู",
+  });
+  Object.assign(TXT.en, {
+    watchBtn: "View screen", watchTitle: n => `Screen of ${n}`, watchStop: "Stop viewing", watchWait: "Waiting for a frame...",
+    watchFull: "Too many viewers right now. Try again later", watchDenied: "This computer refuses viewing (--no-view)",
+    watchFail: "Could not start viewing", watchNote: "The student sees that the teacher is watching, and each view is logged.",
+  });
   const STATES = ["ok", "warn", "crit", "offline"];
   // group alerts: texts per kind. Always "likely", never a certain cause.
   const alabel = {
@@ -897,6 +918,7 @@
       <div class="head"><div class="name">${esc(nm(m))}</div>${edit}</div>
       <div class="sub"><span class="state ${st}"><span class="dot"></span>${esc(T[st])}</span><span class="meta">${meta}</span></div>
       <div class="spec">${spec}</div>
+      ${off ? "" : `<div class="watchrow"><button type="button" class="btn" data-key="watch:${esc(m.id)}">${esc(T.watchBtn)}</button></div>`}
       ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ""}
       ${off ? `<div class="offrow small">${esc(T.noData(fmtDur(m.age)))}</div>` : ""}
       <div class="metrics">
@@ -1645,9 +1667,76 @@
   });
   $("askdlg").addEventListener("cancel", e => { e.preventDefault(); answer(false); });   // esc
   $("askdlg").addEventListener("close", () => { if (askDone) answer(false); });
+    // live viewing: POST /watch renews the lease every 5 s, GET /frame one request at a time
+  // (the next timer starts only after the previous request finished)
+  let v = null;
+  function watchBtnOf(id) { return [...document.querySelectorAll("button[data-key]")].find(b => b.dataset.key === "watch:" + id); }
+  function openView(id) {
+    const T = t(), m = lastDt && lastDt.machines.find(x => x.id === id);
+    if (!m || v) return;
+    v = { id, alive: true, url: null, lease: 0, seq: null, n: 0, t0: performance.now() };
+    $("vq").textContent = T.watchTitle(nm(m));
+    $("vclose").textContent = T.watchStop;
+    $("vstat").textContent = T.watchWait;
+    $("verr").textContent = "";
+    $("vimg").removeAttribute("src");
+    $("vdlg").showModal();
+    $("vclose").focus();
+    viewTick(v);
+  }
+  function viewFail(s, status) {
+    s.alive = false;
+    const T = t();
+    $("verr").textContent = status === 429 ? T.watchFull : status === 403 ? T.watchDenied
+      : status === 401 ? T.expired : T.watchFail;
+    $("vstat").textContent = "";
+  }
+  async function viewTick(s) {
+    if (!s.alive) return;
+    if (!document.hidden) {                       // hidden tab: stop renewing, lease ends in 10 s
+      if (Date.now() - s.lease >= 5000) {
+        s.lease = Date.now();
+        const r = await post("/watch", { id: s.id });
+        if (!s.alive) return;
+        if (!r.ok) return viewFail(s, r.status);
+      }
+      try {
+        const r = await fetch("/frame?id=" + encodeURIComponent(s.id), { cache: "no-store" });
+        if (!s.alive) return;
+        if (r.status === 200) {
+          const seq = r.headers.get("X-Seq"), blob = await r.blob();
+          if (!s.alive) return;
+          if (seq !== s.seq) {                    // new frames only
+            s.seq = seq; s.n++;
+            const url = URL.createObjectURL(blob), old = s.url, img = $("vimg"), kb = (blob.size / 1024).toFixed(1);
+            s.url = url;
+            img.onload = () => {
+              if (old) URL.revokeObjectURL(old);  // avoid a memory leak
+              const fps = (s.n / ((performance.now() - s.t0) / 1000)).toFixed(1);
+              $("vstat").textContent = `${img.naturalWidth}×${img.naturalHeight} · ${fps} fps · ${kb} KB/${lang === "th" ? "เฟรม" : "frame"} · ${t().watchNote}`;
+            };
+            img.src = url;
+          }
+        } else if (r.status === 401 || r.status === 404) return viewFail(s, r.status);
+      } catch (e) {}
+    }
+    if (s.alive) setTimeout(() => viewTick(s), 500);
+  }
+  function closeView() {
+    if (!v) return;
+    const s = v; v = null; s.alive = false;
+    if (s.url) URL.revokeObjectURL(s.url);
+    post("/unwatch", { id: s.id });
+    const b = watchBtnOf(s.id); if (b) b.focus();
+  }
+  $("vclose").addEventListener("click", () => $("vdlg").close());
+  $("vdlg").addEventListener("close", closeView);   // covers both Esc and the button
+
   $("grid").addEventListener("click", e => {
     const b = e.target.closest("button[data-key^='edit:']");
-    if (b) openEdit(b.dataset.key.slice(5));
+    if (b) return openEdit(b.dataset.key.slice(5));
+    const w = e.target.closest("button[data-key^='watch:']");
+    if (w) openView(w.dataset.key.slice(6));
   });
   $("alerts").addEventListener("click", e => {
     if (!e.target.closest("button[data-key='alert-map']")) return;
