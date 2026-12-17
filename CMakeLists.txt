@@ -98,6 +98,12 @@ if(MSVC)
 else()
   set(WARN_FLAGS -Wall -Wextra)
 endif()
+# limited host control: Linux has a real implementation, Windows/macOS use the stub for now
+if(WIN32 OR APPLE)
+  set(AGENT_CTL agent/ctl_stub.cpp)
+else()
+  set(AGENT_CTL agent/ctl_linux.cpp)
+endif()
 add_executable(agent
   agent/main.cpp
   agent/metric.cpp
@@ -108,6 +114,8 @@ add_executable(agent
   common/exedir.cpp
   agent/stream.cpp
   ${AGENT_PLATFORM}
+  agent/ctl.cpp
+  ${AGENT_CTL}
 )
 target_link_libraries(agent PRIVATE ixwebsocket ${MBEDTLS_LIBS})
 target_include_directories(agent PRIVATE ${CMAKE_SOURCE_DIR})
