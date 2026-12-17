@@ -137,6 +137,17 @@ private:
   std::set<std::string> noview_;             // agents that refused with --no-view
   std::map<std::string,std::deque<std::pair<int64_t,size_t>>> frate_;  // (time, bytes) of the last second
   bool meta_loaded_=false;
+  // limited host control (see server/ctl.cpp). Guarded by ctl_mu_, never held together with mu_
+  struct ctl_pend {std::string token,sid,id,act,text; int64_t exp=0;};
+  struct ctl_res {std::string sid,id,act; int64_t t0=0,ttl=0; bool done=false,ok=false; std::string why;};
+  int  ctl_route(const std::string&u,bool post,const std::string&body,const ix::WebSocketHttpHeaders&h,
+                 const std::string&ip,const std::string&token,std::string&out);
+  bool ctl_send(const std::string&id,const std::string&payload);     // call without mu_
+  void ctl_ack(const std::string&agent_id,const std::string&ip,const std::string&cid,bool ok,const std::string&why);
+  std::vector<ctl_pend> ctl_pend_;
+  std::map<std::string,ctl_res> ctl_res_;
+  std::map<std::string,std::deque<int64_t>> ctl_rate_;     // "s:<session>" / "m:<computer id>" -> times (steady, ms)
+  std::mutex ctl_mu_;
   std::mutex io_;                    // serializes writes of machines.json
   void load_meta();
   void save_meta();                  // takes mu_ itself; never call while holding it
