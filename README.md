@@ -37,8 +37,8 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Classroom seat map
 - [x] Stat history and per-machine baseline, to flag abnormal usage
 - [x] Grouped alerts (e.g. a whole row goes offline → likely a switch problem)
-- [ ] On-demand screen streaming with adaptive quality
-- [ ] Limited host control (send message, lock screen) with authentication
+- [x] On-demand screen streaming with adaptive quality
+- [x] Limited host control (send message, lock screen) with authentication
 ## How it works
  
 ```
