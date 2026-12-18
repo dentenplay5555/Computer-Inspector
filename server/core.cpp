@@ -1,4 +1,5 @@
 #include "core.hpp"
+#include "netinfo.hpp"
 #include "alerts.hpp"
 #include <chrono>
 #include <cmath>
@@ -1061,7 +1062,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
   }
   if (!post&&u=="/me") {
     json me={{"local",is_local(ip)},{"logged_in",in},{"setup_needed",!auth_->has_password()}};
-    if (in) {me["pin"]=pin(); me["join_key"]=join_key();}
+    if (in) {me["pin"]=pin(); me["join_key"]=join_key(); me["ip"]=ipvfour().net_ip;}
     return reply(200,"OK",me);
   }
   json j;

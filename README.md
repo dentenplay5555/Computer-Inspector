@@ -164,6 +164,9 @@ Only PCs that joined may send data. The server keeps who may join and each PC's 
    ./agent --host 192.168.1.10 --pin 40d9-… --join-key 5Y7X-J9FB-…
    ```
 
+   **Add a computer** at the top of the dashboard has this command ready to copy, for macOS /
+   Linux and for Windows, with the server's address, pin and current join key filled in.
+
    The PC then gets **its own key**, saved in `agent.key` next to the agent (owner-only on
    Mac / Linux; `--key-file` to put it elsewhere). From then on `--join-key` is not needed.
    **New join key** in the server window replaces it; PCs that already joined keep working.

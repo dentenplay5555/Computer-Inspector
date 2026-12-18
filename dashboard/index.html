@@ -322,6 +322,8 @@
       overflow-wrap: anywhere;
       user-select: all;
     }
+    .ask .cmdh { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; color: var(--text); }
+    .ask .cmdh + code { margin-top: 6px; }
     /* after removing a computer: how to add it back*/
     .notice {
       display: flex;
@@ -543,6 +545,7 @@
     <section class="strip" aria-live="polite">
       <div class="conn"><span class="dot wait" id="conndot"></span><span id="conntext"></span></div>
       <div id="counts" style="display:contents"></div>
+      <button type="button" class="btn" id="addpc"></button>
     </section>
     <div class="banner" id="lost" hidden></div>
     <div class="notice" id="notice" role="status" hidden>
@@ -581,6 +584,21 @@
           <button type="submit" class="btn primary" id="achg"></button>
         </div>
       </form>
+    </dialog>
+    <dialog class="ask" id="ndlg" aria-labelledby="nq">
+      <h2 id="nq"></h2>
+      <p class="small" id="np"></p>
+      <label for="nhost" id="nhostl"></label>
+      <input type="text" id="nhost" maxlength="255" autocomplete="off" spellcheck="false">
+      <p class="small" id="nhosth"></p>
+      <label for="nid" id="nidl"></label>
+      <input type="text" id="nid" maxlength="64" autocomplete="off" spellcheck="false">
+      <p class="cmdh"><b>macOS / Linux</b><button type="button" class="btn" data-copy="ncmd1"></button></p>
+      <code id="ncmd1"></code>
+      <p class="cmdh"><b>Windows</b><button type="button" class="btn" data-copy="ncmd2"></button></p>
+      <code id="ncmd2"></code>
+      <p class="small" id="nnote"></p>
+      <div class="acts"><button type="button" class="btn" id="nclose"></button></div>
     </dialog>
     <dialog class="ask" id="mdlg" aria-labelledby="mq">
       <form id="mform" novalidate>
@@ -654,6 +672,10 @@
       lost: "หลุดการเชื่อมต่อ กำลังต่อใหม่... ข้อมูลด้านล่างอาจไม่เป็นปัจจุบัน",
       ok: "ปกติ", warn: "เฝ้าระวัง", crit: "วิกฤต", offline: "ออฟไลน์",
       waiting: "รอข้อมูลจากเซิร์ฟเวอร์...",
+      addPc: "เพิ่มเครื่อง", addTitle: "เพิ่มเครื่องนักเรียน", addBody: "รันคำสั่งนี้บนเครื่องใหม่ ในโฟลเดอร์ที่มีโปรแกรม agent",
+      addHost: "ที่อยู่ของเครื่อง server", addHostHint: "ถ้า server ต่อทั้งสายแลนและ Wi-Fi ให้ใช้ที่อยู่ของสายแลน",
+      addId: "ชื่อเครื่อง (ไม่บังคับ)", addNote: "ต้องใช้คีย์สำหรับเข้าร่วมเฉพาะครั้งแรก ครั้งต่อไปรันโดยไม่ต้องใส่ --join-key อย่าเผยแพร่คีย์นี้ให้คนอื่น",
+      copy: "คัดลอก", copied: "คัดลอกแล้ว", copyFail: "กด Ctrl+C",
       empty: "ยังไม่มีเครื่องเชื่อมต่อ", emptyHint: "รันคำสั่งนี้บนเครื่องนักเรียนแต่ละเครื่อง (ดู pin ได้ในหน้าต่าง server):",
       down: "รับ", up: "ส่ง", noData: d => `ไม่ได้รับข้อมูลมา ${d}`,
       unit: { s: "วินาที", m: "นาที", h: "ชั่วโมง", d: () => "วัน" },
@@ -720,6 +742,10 @@
       lost: "Connection lost, reconnecting... The data below may be out of date.",
       ok: "Normal", warn: "Watch", crit: "Critical", offline: "Offline",
       waiting: "Waiting for data from the server...",
+      addPc: "Add a computer", addTitle: "Add a student computer", addBody: "Run this on the new computer, in the folder that has the agent program.",
+      addHost: "Address of the server", addHostHint: "If the server has both a cable and Wi-Fi, use the address of the cable.",
+      addId: "Name for the computer (optional)", addNote: "The join key is needed the first time only; after that, leave out --join-key. Keep the key private.",
+      copy: "Copy", copied: "Copied", copyFail: "Press Ctrl+C",
       empty: "No computers have connected yet", emptyHint: "Run this on each student PC (the pin is in the server window):",
       down: "Down", up: "Up", noData: d => `No data for ${d}`,
       unit: { s: "s", m: "min", h: "h", d: n => n === 1 ? "day" : "days" },
@@ -918,6 +944,7 @@
   let isLocal = false;          // this browser is on the server computer (first set-up only)
   let gateErr = "";             // message under the set-up / login form
   let polling = false;
+  let serverIp = "";            // the server's own network address, for a logged-in teacher
   let joinKey = "";             // join key, for a logged-in teacher
   let pin = "";                 // agent pin, for a logged-in teacher
   let can = false;              // this browser may manage computers (it is on the server computer)
@@ -1660,6 +1687,7 @@
     $("gate").hidden = !gated || authState === "unknown";
     $("app").hidden = gated;
     $("acct").hidden = gated;
+    $("addpc").textContent = T.addPc;
     $("acct").innerHTML = ICON.user;
     $("acct").setAttribute("aria-label", T.acct);
     $("acct").title = T.acct;
@@ -1728,9 +1756,8 @@
     }
     if (!ms.length) {
       $("grid").hidden = false; $("map").hidden = true;
-      const host = location.hostname || "<server-ip>";
       setHTML($("grid"), `<div class="empty" style="grid-column:1/-1"><h2>${esc(T.empty)}</h2>
-        <p>${esc(T.emptyHint)}</p><code>./agent --host ${esc(host)} --pin ${esc(pin || "<pin>")} --join-key ${esc(joinKey || "<join key>")}</code></div>`);
+        <p>${esc(T.emptyHint)}</p><code>${esc(agentCmd("./agent", serverHost(), ""))}</code></div>`);
       return;
     }
     if (mapOn) setHTML($("map"), layout ? renderMap(ms)
@@ -2220,6 +2247,7 @@
       can = j.logged_in === true;
       pin = typeof j.pin === "string" ? j.pin : "";
       joinKey = typeof j.join_key === "string" ? j.join_key : "";
+      serverIp = typeof j.ip === "string" ? j.ip : "";
       authState = j.setup_needed ? "setup" : j.logged_in ? "in" : "login";
     } else if (authState === "unknown") {
       authState = "login"; gateErr = "errNet";
@@ -2254,6 +2282,43 @@
     render();
     $("gpw").focus();
   });
+  // add a computer: the agent's command, ready to copy
+  // opened on the server pc itself the page is "localhost", which means nothing to the others
+  const serverHost = () => /^(localhost|127\.|\[?::1)/.test(location.hostname) || !location.hostname ? serverIp || "<server-ip>" : location.hostname;
+  function agentCmd(prog, host, id) {
+    const q = id.replace(/["'`$\\%]/g, "").trim();
+    return `${prog} --host ${host} --pin ${pin || "<pin>"} --join-key ${joinKey || "<join key>"}${q ? ` --id ${/^[\w.-]+$/.test(q) ? q : `"${q}"`}` : ""}`;
+  }
+  function addCmds() {
+    const host = $("nhost").value.replace(/[^\w.:\[\]-]/g, "") || "<server-ip>", id = $("nid").value;
+    $("ncmd1").textContent = agentCmd("./agent", host, id);
+    $("ncmd2").textContent = agentCmd(".\\agent.exe", host, id);
+    for (const b of document.querySelectorAll("[data-copy]")) b.textContent = t().copy;
+  }
+  async function openAdd() {
+    const T = t();
+    $("nq").textContent = T.addTitle; $("np").textContent = T.addBody;
+    $("nhostl").textContent = T.addHost; $("nhosth").textContent = T.addHostHint; $("nidl").textContent = T.addId;
+    $("nnote").textContent = T.addNote; $("nclose").textContent = T.close;
+    $("nhost").value = serverHost(); $("nid").value = "";
+    addCmds();
+    $("ndlg").showModal();
+    $("nid").focus();
+    await refreshMe();                        // the join key may have been replaced meanwhile
+    if (authState !== "in") $("ndlg").close();
+    else if ($("ndlg").open) addCmds();
+  }
+  $("addpc").addEventListener("click", openAdd);
+  $("nclose").addEventListener("click", () => $("ndlg").close());
+  $("nhost").addEventListener("input", addCmds);
+  $("nid").addEventListener("input", addCmds);
+  $("ndlg").addEventListener("click", async e => {
+    const b = e.target.closest("[data-copy]");
+    if (!b) return;
+    const c = $(b.dataset.copy);
+    try { await navigator.clipboard.writeText(c.textContent); b.textContent = t().copied; }
+    catch (x) { getSelection().selectAllChildren(c); b.textContent = t().copyFail; }   // selected, ready for ctrl+c
+  });
   // account pop-up: change the password, or log out
   function openAcct() {
     const T = t();
@@ -2283,7 +2348,7 @@
   $("aout").addEventListener("click", async () => {
     await post("/logout", {});
     if ($("adlg").open) $("adlg").close();
-    polling = false; lastDt = null; can = false; pin = ""; joinKey = ""; gateErr = "";
+    polling = false; lastDt = null; can = false; pin = ""; joinKey = ""; serverIp = ""; gateErr = "";
     await refreshMe();
   });
   render();
