@@ -5,6 +5,10 @@
 // a short notice that goes away by itself; returns at once, never throws
 void desk_notify(const std::string& title,const std::string& text);
 
+// a small banner that stays on top of everything until called with "" (windows only so far;
+// the full-resolution view is too)
+void desk_banner(const std::string& text);
+
 // host control. both return "" when done, else why not; they never throw
 // the teacher's message in a window that stays until the student closes it (at most 3 open
 // at once: then "busy"). returns as soon as the window is up

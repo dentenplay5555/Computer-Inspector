@@ -475,6 +475,16 @@
     #vdlg { width: min(900px, calc(100vw - 32px)); }
     .vimg { display: block; width: 100%; height: auto; min-height: 120px; margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--track); }
     .watchrow { margin: -6px 0 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+    /* full-resolution view */
+    #rdlg { width: calc(100vw - 32px); max-width: none; height: calc(100dvh - 32px); max-height: none; padding: 12px; box-sizing: border-box; }
+    #rdlg[open] { display: flex; flex-direction: column; gap: 8px; }
+    .rbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .rbar h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #rbox { position: relative; flex: 1; min-height: 0; background: #000; border-radius: 8px; overflow: hidden; }
+    #rcv { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    #rmsg { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; text-align: center; color: #fff; background: rgb(0 0 0 / .6); }
+    #rmsg[hidden] { display: none; }
+    #rstat { margin: 0; min-height: 1.4em; font-variant-numeric: tabular-nums; }
     /* host control: message to one computer */
     #cdlg { width: min(520px, calc(100vw - 32px)); }
     #ctext { width: 100%; box-sizing: border-box; }
@@ -598,6 +608,15 @@
       <p class="small" id="vstat" role="status"></p>
       <p class="err" id="verr" role="alert"></p>
       <div class="acts"><button type="button" class="btn primary" id="vclose"></button></div>
+    </dialog>
+    <dialog class="ask" id="rdlg" aria-labelledby="rq">
+      <div class="rbar">
+        <h2 id="rq"></h2>
+        <button type="button" class="btn" id="rfull"></button>
+        <button type="button" class="btn primary" id="rclose"></button>
+      </div>
+      <div id="rbox"><canvas id="rcv" width="16" height="9"></canvas><p id="rmsg" role="status"></p></div>
+      <p class="small" id="rstat"></p>
     </dialog>
     <dialog class="ask" id="cdlg" aria-labelledby="cq">
       <form id="cform" novalidate>
@@ -754,6 +773,12 @@
     watchBtn: "ดูจอ", watchTitle: n => `หน้าจอ ${n}`, watchStop: "หยุดดู", watchWait: "รอภาพจากเครื่อง...",
     watchFull: "มีผู้ดูครบจำนวนแล้ว ลองใหม่ภายหลัง", watchDenied: "เครื่องนี้ปฏิเสธการดูจอ (--no-view)",
     watchFail: "เริ่มดูจอไม่สำเร็จ", watchNote: "นักเรียนจะเห็นข้อความว่าครูกำลังดูจอ และระบบบันทึกประวัติการดู",
+    hdBtn: "ดูจอเต็มความละเอียด", hdFull: "เต็มจอ", hdWait: "กำลังเชื่อมต่อ...",
+    hdPaused: "ตอนนี้อ่านหน้าจอไม่ได้ (เครื่องล็อกอยู่ หรือ Windows กำลังขอสิทธิ์ผู้ดูแล) ภาพจะกลับมาเอง",
+    hdStat: s => `${s.w}×${s.h} · ${s.fps} fps · ${(s.kbps / 1000).toFixed(1)} Mbit/s · หน่วง ${s.delay} ms`,
+    hdEnd: { 4401: "หมดเวลาการเข้าสู่ระบบ กรุณาเข้าสู่ระบบอีกครั้ง", 4404: "ไม่พบเครื่องนี้", 4409: "มีคนกำลังดูเครื่องนี้แบบเต็มความละเอียดอยู่", 4410: "เครื่องนี้หลุดการเชื่อมต่อ", 4429: "มีการดูแบบเต็มความละเอียดครบจำนวนแล้ว ลองใหม่ภายหลัง" },
+    hdLost: "การเชื่อมต่อขาด ปิดแล้วเปิดใหม่อีกครั้ง", hdRefused: "เครื่องนี้ปฏิเสธการดูจอ (--no-view / --no-remote)",
+    hdFailed: w => `เครื่องนี้ส่งภาพไม่ได้${w ? `: ${w}` : ""}`, hdNoCodec: "เบราว์เซอร์นี้เล่นวิดีโอแบบนี้ไม่ได้ ใช้ Chrome, Edge, Firefox หรือ Safari รุ่นใหม่",
     msgBtn: "ส่งข้อความ", msgTitle: n => `ส่งข้อความถึง ${n}`, msgLabel: "ข้อความ",
     msgHint: "แสดงเป็นหน้าต่างบนเครื่องนักเรียนจนกว่าจะกดปิด (ไม่เกิน 500 ตัวอักษร) และระบบบันทึกไว้ในประวัติ",
     msgSend: "ส่ง", msgEmpty: "พิมพ์ข้อความก่อนส่ง", msgDone: x => `ส่งข้อความถึง ${x.n} แล้ว`,
@@ -769,6 +794,12 @@
     watchBtn: "View screen", watchTitle: n => `Screen of ${n}`, watchStop: "Stop viewing", watchWait: "Waiting for a frame...",
     watchFull: "Too many viewers right now. Try again later", watchDenied: "This computer refuses viewing (--no-view)",
     watchFail: "Could not start viewing", watchNote: "The student sees that the teacher is watching, and each view is logged.",
+    hdBtn: "Full resolution", hdFull: "Full screen", hdWait: "Connecting...",
+    hdPaused: "The screen cannot be read right now (locked, or Windows is asking for an administrator). The picture comes back by itself.",
+    hdStat: s => `${s.w}×${s.h} · ${s.fps} fps · ${(s.kbps / 1000).toFixed(1)} Mbit/s · delay ${s.delay} ms`,
+    hdEnd: { 4401: "Your session ended. Please log in again.", 4404: "Unknown computer", 4409: "Someone is already viewing this computer in full resolution", 4410: "The computer disconnected", 4429: "Too many full-resolution views right now. Try again later" },
+    hdLost: "The connection was lost. Close this and open it again.", hdRefused: "This computer refuses viewing (--no-view / --no-remote)",
+    hdFailed: w => `This computer cannot send its screen${w ? `: ${w}` : ""}`, hdNoCodec: "This browser cannot play this video. Use a recent Chrome, Edge, Firefox or Safari.",
     msgBtn: "Message", msgTitle: n => `Message to ${n}`, msgLabel: "Message",
     msgHint: "Shown in a window on the student's computer until they close it (500 characters at most), and logged.",
     msgSend: "Send", msgEmpty: "Type a message first", msgDone: x => `Message sent to ${x.n}`,
@@ -954,7 +985,8 @@
       <div class="head"><div class="name">${esc(nm(m))}</div>${edit}</div>
       <div class="sub"><span class="state ${st}"><span class="dot"></span>${esc(T[st])}</span><span class="meta">${meta}</span></div>
       <div class="spec">${spec}</div>
-      ${off ? "" : `<div class="watchrow"><button type="button" class="btn" data-key="watch:${esc(m.id)}">${esc(T.watchBtn)}</button>${can ? `
+      ${off ? "" : `<div class="watchrow"><button type="button" class="btn" data-key="watch:${esc(m.id)}">${esc(T.watchBtn)}</button>${m.remote ? `
+        <button type="button" class="btn" data-key="hd:${esc(m.id)}">${esc(T.hdBtn)}</button>` : ""}${can ? `
         <button type="button" class="btn" data-key="msg:${esc(m.id)}">${esc(T.msgBtn)}</button>
         <button type="button" class="btn danger" data-key="lock:${esc(m.id)}">${esc(T.lockBtn)}</button>` : ""}</div>`}
       ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ""}
@@ -1770,6 +1802,110 @@
   $("vclose").addEventListener("click", () => $("vdlg").close());
   $("vdlg").addEventListener("close", closeView);   // covers both Esc and the button
 
+  // full-resolution view: h.264 frames over a websocket on this same port, decoded by the
+  // browser (webcodecs). every shown frame is confirmed, which keeps the delay short: the
+  // computer waits instead of filling the network (see common/remote_proto.hpp)
+  let rv = null;
+  // "avc1.PPCCLL" from the sps inside a key frame
+  function avcCodec(u8) {
+    for (let i = 0; i + 6 < u8.length && i < 512; i++)
+      if (u8[i] === 0 && u8[i + 1] === 0 && u8[i + 2] === 1 && (u8[i + 3] & 31) === 7)
+        return "avc1." + [u8[i + 4], u8[i + 5], u8[i + 6]].map(x => x.toString(16).padStart(2, "0")).join("");
+    return "";
+  }
+  function hdMsg(text) { $("rmsg").textContent = text; $("rmsg").hidden = !text; }
+  function hdFail(s, text) {
+    s.dead = true;
+    hdMsg(text);
+    $("rstat").textContent = "";
+    try { s.ws.close(); } catch (e) {}
+  }
+  function hdDecoder(s, codec) {
+    if (s.dec && s.dec.state !== "closed") s.dec.close();
+    const g = $("rcv").getContext("2d", { alpha: false, desynchronized: true });
+    const dec = s.dec = new VideoDecoder({
+      output: f => {
+        if (rv === s && s.dec === dec) {
+          const c = $("rcv");
+          if (c.width !== f.displayWidth || c.height !== f.displayHeight) { c.width = f.displayWidth; c.height = f.displayHeight; }
+          g.drawImage(f, 0, 0);
+          s.ack(f.timestamp);
+          s.w = c.width; s.h = c.height;
+          if (!s.dead && !s.paused) hdMsg("");
+        }
+        f.close();
+      },
+      error: () => { if (rv === s && s.dec === dec) hdResync(s); },
+    });
+    // no description: the stream is annex b. it does not name its colours, so they are given here
+    dec.configure({ codec, optimizeForLatency: true, colorSpace: { primaries: "bt709", transfer: "bt709", matrix: "bt709", fullRange: false } });
+    s.codec = codec;
+  }
+  // the decoder gave up: begin again at the next key frame
+  function hdResync(s) {
+    s.need = true; s.codec = "";
+    if (++s.errs > 5) return hdFail(s, t().hdNoCodec);
+    s.send({ type: "key" });
+  }
+  function hdFrame(s, buf) {
+    const d = new DataView(buf);
+    if (buf.byteLength < 15 || d.getUint8(0) !== 0xA2) return;
+    const key = (d.getUint8(1) & 1) === 1, seq = d.getUint32(6), data = new Uint8Array(buf, 10);
+    if (s.need && !key) { s.ack(seq); return; }           // cannot be decoded without its key frame
+    try {
+      if (key) {
+        const codec = avcCodec(data);
+        if (codec && codec !== s.codec) hdDecoder(s, codec);
+        s.need = false;
+      }
+      s.dec.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: seq, data }));
+    } catch (e) { s.ack(seq); hdResync(s); }
+  }
+  function openHd(id) {
+    const T = t();
+    if (rv || !lastDt || !lastDt.machines.some(x => x.id === id)) return;
+    $("rq").textContent = T.watchTitle(labelOf(id));
+    $("rfull").textContent = T.hdFull;
+    $("rclose").textContent = T.watchStop;
+    $("rstat").textContent = "";
+    hdMsg(T.hdWait);
+    $("rdlg").showModal();
+    $("rclose").focus();
+    const s = rv = { id, need: true, codec: "", errs: 0, dec: null, dead: false, paused: false, w: 0, h: 0, ws: null };
+    if (!("VideoDecoder" in window)) { s.dead = true; hdMsg(T.hdNoCodec); return; }
+    const ws = s.ws = new WebSocket(`${location.protocol === "http:" ? "ws" : "wss"}://${location.host}/remote?id=${encodeURIComponent(id)}`);
+    ws.binaryType = "arraybuffer";
+    s.send = o => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
+    s.ack = seq => s.send({ type: "ack", seq });
+    ws.onmessage = e => {
+      if (rv !== s || s.dead) return;
+      if (typeof e.data !== "string") return hdFrame(s, e.data);
+      let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (m.state === "stat") { s.errs = 0; if (s.w && !s.paused) $("rstat").textContent = `${t().hdStat({ ...m, w: s.w, h: s.h })} · ${t().watchNote}`; }
+      else if (m.state === "on") { s.paused = false; }
+      else if (m.state === "paused") { s.paused = true; hdMsg(t().hdPaused); }
+      else if (m.state === "refused") hdFail(s, t().hdRefused);
+      else if (m.state === "failed") hdFail(s, t().hdFailed(m.why || ""));
+    };
+    ws.onclose = e => { if (rv === s && !s.dead) hdFail(s, t().hdEnd[e.code] || t().hdLost); };
+  }
+  function closeHd() {
+    if (!rv) return;
+    const s = rv; rv = null;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (s.ws) s.ws.close();
+    if (s.dec && s.dec.state !== "closed") s.dec.close();
+    const c = $("rcv"); c.width = 16; c.height = 9;       // also wipes the last picture
+    const b = ctlBtnOf("hd", s.id); if (b) b.focus();
+  }
+  // the close event may come late (a tab in the background): end the view at once, and do not
+  // let a late event end one that was opened since
+  $("rclose").addEventListener("click", () => { $("rdlg").close(); closeHd(); });
+  $("rdlg").addEventListener("close", () => { if (!$("rdlg").open) closeHd(); });   // escape key
+  $("rfull").addEventListener("click", () => {
+    if (document.fullscreenElement) document.exitFullscreen(); else $("rbox").requestFullscreen().catch(() => {});
+  });
+
   // host control: POST /control waits for the computer's answer (up to 4 s), so the notice
   // says what really happened there
   const ctlBtnOf = (kind, id) => [...document.querySelectorAll("button[data-key]")].find(b => b.dataset.key === kind + ":" + id);
@@ -1832,6 +1968,8 @@
     if (b) return openEdit(b.dataset.key.slice(5));
     const w = e.target.closest("button[data-key^='watch:']");
     if (w) return openView(w.dataset.key.slice(6));
+    const hd = e.target.closest("button[data-key^='hd:']");
+    if (hd) return openHd(hd.dataset.key.slice(3));
     const c = e.target.closest("button[data-key^='msg:']");
     if (c) return openMsg(c.dataset.key.slice(4));
     const l = e.target.closest("button[data-key^='lock:']");

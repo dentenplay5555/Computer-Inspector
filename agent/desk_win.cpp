@@ -6,6 +6,7 @@
 #endif
 #include <windows.h>
 #include <atomic>
+#include <mutex>
 #include <thread>
 
 namespace {
@@ -17,6 +18,85 @@ std::wstring wide(const std::string& s) {
   return w;
 }
 std::atomic<int> open_msgs{0};
+
+// ---- the banner: its own thread and window while it is shown
+std::mutex ban_mu;
+std::thread ban_th;
+std::atomic<DWORD> ban_id{0};
+std::wstring ban_text;
+
+LRESULT CALLBACK ban_proc(HWND w,UINT m,WPARAM a,LPARAM b) {
+  if (m==WM_PAINT) {
+    PAINTSTRUCT ps;
+    HDC dc=BeginPaint(w,&ps);
+    RECT r;
+    GetClientRect(w,&r);
+    HBRUSH br=CreateSolidBrush(RGB(176,32,32));
+    FillRect(dc,&r,br);
+    DeleteObject(br);
+    HGDIOBJ old=SelectObject(dc,(HFONT)GetWindowLongPtrW(w,GWLP_USERDATA));
+    SetBkMode(dc,TRANSPARENT);
+    SetTextColor(dc,RGB(255,255,255));
+    DrawTextW(dc,ban_text.c_str(),-1,&r,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);
+    SelectObject(dc,old);
+    EndPaint(w,&ps);
+    return 0;
+  }
+  if (m==WM_NCHITTEST) return HTCAPTION;     // can be dragged out of the way
+  if (m==WM_CLOSE) return 0;                 // but not closed (alt+f4)
+  return DefWindowProcW(w,m,a,b);
+}
+void ban_run(HANDLE ready) {
+  MSG msg;
+  PeekMessageW(&msg,nullptr,0,0,PM_NOREMOVE);          // makes the message queue
+  ban_id=GetCurrentThreadId();
+  SetEvent(ready);
+  HINSTANCE in=GetModuleHandleW(nullptr);
+  WNDCLASSW c{};
+  c.lpfnWndProc=ban_proc; c.hInstance=in; c.lpszClassName=L"ci_banner"; c.hCursor=LoadCursor(nullptr,IDC_ARROW);
+  RegisterClassW(&c);
+  HDC s=GetDC(nullptr);
+  int dpi=GetDeviceCaps(s,LOGPIXELSY);
+  HFONT f=CreateFontW(-MulDiv(10,dpi,72),0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
+  HGDIOBJ old=SelectObject(s,f);
+  SIZE z{};
+  GetTextExtentPoint32W(s,ban_text.c_str(),(int)ban_text.size(),&z);
+  SelectObject(s,old);
+  ReleaseDC(nullptr,s);
+  int w=z.cx+z.cy*2,h=z.cy*3/2;
+  HWND wn=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,L"ci_banner",L"Computer Inspector",WS_POPUP,
+    (GetSystemMetrics(SM_CXSCREEN)-w)/2,0,w,h,nullptr,nullptr,in,nullptr);
+  if (wn) {
+    SetWindowLongPtrW(wn,GWLP_USERDATA,(LONG_PTR)f);
+    ShowWindow(wn,SW_SHOWNOACTIVATE);
+    InvalidateRect(wn,nullptr,TRUE);
+    SetTimer(wn,1,2000,nullptr);             // stays in front of windows that are also "on top"
+  }
+  while (GetMessageW(&msg,nullptr,0,0)>0) {
+    if (msg.message==WM_TIMER&&wn) SetWindowPos(wn,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
+    DispatchMessageW(&msg);
+  }
+  if (wn) DestroyWindow(wn);
+  DeleteObject(f);
+}
+}
+
+void desk_banner(const std::string& text) {
+  try {
+    std::lock_guard<std::mutex> lock(ban_mu);
+    if (ban_th.joinable()) {
+      if (!text.empty()) return;             // already shown
+      PostThreadMessageW(ban_id,WM_QUIT,0,0);
+      ban_th.join();
+      return;
+    }
+    if (text.empty()) return;
+    ban_text=wide(text);
+    HANDLE ready=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+    ban_th=std::thread(ban_run,ready);
+    WaitForSingleObject(ready,INFINITE);
+    CloseHandle(ready);
+  } catch (...) {}
 }
 
 void desk_notify(const std::string& title,const std::string& text) {

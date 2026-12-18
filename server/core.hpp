@@ -19,6 +19,7 @@
 #include "auth.hpp"
 #include "alerts.hpp"
 #include "common/stream_proto.hpp"
+#include "common/remote_proto.hpp"
 #include <ixwebsocket/IXHttp.h>
 
 namespace ix { class WebSocketServer; class HttpServer; class WebSocket; }
@@ -30,6 +31,7 @@ struct mah {
   std::string cpu_model;   // copied from specs_ when making a dashboard snapshot
   int16_t cores=0;
   uint64_t ram_tot_mb=0;
+  bool remote=false;       // its agent offers the full-resolution view
   double cpu=0,ram=0,disk=0,rx=0,tx=0;
   int64_t l_s=0;
 };
@@ -133,7 +135,7 @@ private:
 
   // names, descriptions and removed computers, kept in machines.json next to the executable
   struct meta {std::string name,desc;};
-  struct spec {std::string cpu_model; int16_t cores=0; uint64_t ram_tot_mb=0;};
+  struct spec {std::string cpu_model; int16_t cores=0; uint64_t ram_tot_mb=0; bool remote=false;};
   std::map<std::string,meta> meta_;  // guarded by mu_
   std::map<std::string,spec> specs_; // hardware identity; kept when a machine is forgotten
   std::set<std::string> removed_;    // guarded by mu_
@@ -153,6 +155,14 @@ private:
   uint64_t ctl_n_=0;
   std::condition_variable ctl_cv_;
   int send_to(const std::string&id,const std::string&msg);   // signed-in connections reached; call without mu_
+  // full-resolution view (README): one viewer per computer, a websocket on the dashboard's
+  // port. the server passes h.264 frames on and keeps none of them
+  struct rview {std::shared_ptr<ix::WebSocket> view,agent; std::string ip,token; int64_t since=0; uint64_t bytes=0;};
+  std::map<std::string,rview> remote_;       // computer id -> its viewer; guarded by mu_
+  void view_open(const std::shared_ptr<ix::WebSocket>&ws,const std::string&ip,const std::string&uri,const std::string&cookie,const std::string&origin,const std::string&host);
+  void view_msg(ix::WebSocket&ws,const std::string&txt);
+  void view_end(const std::string&id,const ix::WebSocket*view,int code,const std::string&why);  // view: only if it is this one (nullptr: any)
+  void remote_frame(ix::WebSocket&ws,const std::string&bin);
   bool meta_loaded_=false;
   std::mutex io_;                    // serializes writes of machines.json
   void load_meta();

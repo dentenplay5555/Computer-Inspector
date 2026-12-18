@@ -140,7 +140,8 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
       {"abn",h.abnormal(m.id,n)},
       {"learn",h.learning(m.id,n)},
       {"name",m.name},{"desc",m.desc},
-      {"cpu_model",m.cpu_model},{"cores",m.cores},{"ram_tot_mb",m.ram_tot_mb}
+      {"cpu_model",m.cpu_model},{"cores",m.cores},{"ram_tot_mb",m.ram_tot_mb},
+      {"remote",m.remote}
     });
   }
   json ra=json::array();
@@ -258,6 +259,12 @@ bool core::start(std::string&err) {
         break;
       }
         case ix::WebSocketMessageType::Close: {
+        std::string seen;                        // its screen was being viewed in full resolution
+        {
+          std::lock_guard<std::mutex> lock(mu_);
+          for (const auto&[rid,v]:remote_) if (v.agent.get()==&ws) seen=rid;
+        }
+        if (!seen.empty()) view_end(seen,nullptr,4410,"computer disconnected");
         {
           std::lock_guard<std::mutex> lock(mu_);
           auto it=conns_.find(&ws);
@@ -273,7 +280,11 @@ bool core::start(std::string&err) {
         log(lvl::err,"An error has occur: "+msg->errorInfo.reason);
         break;
       case ix::WebSocketMessageType::Message: {
-        if (msg->binary) {agent_frame(ws,msg->str); break;}   // screen frame
+        if (msg->binary) {                       // screen frame
+          if (rp::is_frame(msg->str)) remote_frame(ws,msg->str);
+          else agent_frame(ws,msg->str);
+          break;
+        }
         agent_msg(ws,state->getRemoteIp(),msg->str);
         break;
       }
@@ -301,6 +312,35 @@ bool core::start(std::string&err) {
       return http(rq,state->getRemoteIp());
     }
   );
+  // the full-resolution view: a websocket on the dashboard's own port, so the browser needs no
+  // second certificate exception
+  static_cast<ix::WebSocketServer&>(*http_).setOnConnectionCallback(
+    [this](std::weak_ptr<ix::WebSocket> w,std::shared_ptr<ix::ConnectionState> state) {
+      auto ws=w.lock();
+      if (!ws) return;
+      ws->setOnMessageCallback([this,w,state](const ix::WebSocketMessagePtr&msg){
+        auto me=w.lock();
+        if (!me) return;
+        try {
+          if (msg->type==ix::WebSocketMessageType::Open) {
+            auto h=[&](const char*k){auto it=msg->openInfo.headers.find(k); return it==msg->openInfo.headers.end()?std::string():it->second;};
+            view_open(me,state->getRemoteIp(),msg->openInfo.uri,h("Cookie"),h("Origin"),h("Host"));
+          } else if (msg->type==ix::WebSocketMessageType::Message) {
+            if (!msg->binary&&msg->str.size()<=1024) view_msg(*me,msg->str);
+          } else if (msg->type==ix::WebSocketMessageType::Close) {
+            std::string id;
+            {
+              std::lock_guard<std::mutex> lock(mu_);
+              for (const auto&[rid,v]:remote_) if (v.view==me) id=rid;
+            }
+            if (!id.empty()) view_end(id,me.get(),0,"");
+          }
+        } catch (const std::exception&e) {
+          log(lvl::err,std::string("Viewer callback error: ")+e.what());
+          me->close();
+        }
+      });
+    });
   auto hr=http_->listen();
   if (!hr.first) {
     err="HTTP port "+std::to_string(http_port)+": "+hr.second;
@@ -335,6 +375,19 @@ void core::loop() {
         if (it!=conns_.end()&&!it->second.authed&&t-it->second.opened>10000) late.push_back(c);
       }
       for (auto&w:late) w->close();
+    }
+    {
+      // viewers whose login ended (logout, new password, 12 h), and computers that were removed
+      std::vector<std::pair<std::string,std::string>> on;
+      std::set<std::string> gone;
+      {
+        std::lock_guard<std::mutex> lock(mu_);
+        for (const auto&[id,v]:remote_) {on.push_back({id,v.token}); if (removed_.count(id)) gone.insert(id);}
+      }
+      for (auto&[id,tok]:on) {
+        if (!auth_->session(tok,now_ms())) view_end(id,nullptr,4401,"login ended");
+        else if (gone.count(id)) view_end(id,nullptr,4404,"computer removed");
+      }
     }
     if (++tick%10==0) {
       // keys that got old while their pc stayed connected
@@ -416,6 +469,7 @@ void core::stop() {
   if (th_.joinable()) th_.join();
   {std::lock_guard<std::mutex> lock(mu_); alerts_.clear();}
   if (http_) {http_->stop(); http_.reset();}
+  {std::lock_guard<std::mutex> lock(mu_); remote_.clear();}
   if (wsr_) {wsr_->stop(); wsr_.reset();}
   log(lvl::info,"Server stopped");
 }
@@ -552,7 +606,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       if (core_count>32767||ram_mb>(uint64_t(1)<<40)) return;
       std::lock_guard<std::mutex> lock(mu_);
       if (removed_.count(c.id)) return;
-      specs_[c.id]={model,static_cast<int16_t>(core_count),ram_mb};
+      specs_[c.id]={model,static_cast<int16_t>(core_count),ram_mb,j.contains("remote")&&j["remote"]==true};
     }
     else if (type=="rekeyed") {
       bool ok=keys_->finish_rotation(c.id,c.nonce,str("sig"),now_ms());
@@ -568,6 +622,29 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
         }
         log(lvl::info,c.id+" refuses viewing (--no-view)");
         if (auth_) auth_->audit(ip,"watch refused by agent "+c.id+" (no-view)");
+      }
+    }
+    else if (type=="remote_state") {
+      // passed on to the viewer, known fields only
+      const std::string st=str("state");
+      static const std::set<std::string> known={"on","paused","refused","failed","stat"};
+      if (!known.count(st)) return;
+      json o={{"type","remote_state"},{"state",st}};
+      std::string why=str("why");
+      if (!why.empty()) o["why"]=why.substr(0,200);
+      for (const char*k:{"fps","kbps","limit","delay","enc"})
+        if (j.contains(k)&&j[k].is_number_integer()) o[k]=j[k];
+      std::shared_ptr<ix::WebSocket> view;
+      {
+        std::lock_guard<std::mutex> lock(mu_);
+        auto it=remote_.find(c.id);
+        if (it==remote_.end()||it->second.agent.get()!=&ws) return;
+        view=it->second.view;
+      }
+      view->send(o.dump(-1,' ',false,json::error_handler_t::replace));
+      if (st=="refused"||st=="failed") {
+        log(lvl::warn,"Full-resolution view of "+c.id+" "+st+(why.empty()?"":": "+why));
+        if (auth_) auth_->audit(ip,"full-resolution view "+st+" by agent "+c.id+(why.empty()?"":": "+why));
       }
     }
     else if (type=="control_ack") {
@@ -767,10 +844,7 @@ bool core::revoke_key(const std::string&id) {
 }
 
 // ---------- dashboard http (see README "Teacher login and audit log") ----------
-static std::string cookie_of(const ix::HttpRequestPtr&rq,const std::string&name) {
-  auto it=rq->headers.find("Cookie");
-  if (it==rq->headers.end()) return std::string();
-  const std::string&c=it->second;
+static std::string cookie_in(const std::string&c,const std::string&name) {
   for (size_t p=0;p<c.size();) {
     size_t e=c.find(';',p);
     std::string kv=c.substr(p,e==std::string::npos?std::string::npos:e-p);
@@ -780,6 +854,97 @@ static std::string cookie_of(const ix::HttpRequestPtr&rq,const std::string&name)
     p=e+1;
   }
   return std::string();
+}
+static std::string cookie_of(const ix::HttpRequestPtr&rq,const std::string&name) {
+  auto it=rq->headers.find("Cookie");
+  return it==rq->headers.end()?std::string():cookie_in(it->second,name);
+}
+
+// ---- full-resolution view ----
+// close codes the page knows: 4401 log in, 4404 unknown computer, 4409 already viewed by
+// someone, 4410 computer disconnected, 4429 too many viewers
+void core::view_open(const std::shared_ptr<ix::WebSocket>&ws,const std::string&ip,const std::string&uri,const std::string&cookie,const std::string&origin,const std::string&host) {
+  std::string token=cookie_in(cookie,"ci_session");
+  // the same login as every other request. the origin check keeps other sites' pages out
+  // (browsers do not apply their usual cross-site rules to websockets)
+  if (!auth_||origin!="https://"+host||!auth_->session(token,now_ms())) {ws->close(4401,"login"); return;}
+  const std::string pre="/remote?id=";
+  std::string id;
+  if (uri.compare(0,pre.size(),pre)!=0||!url_dec(uri.substr(pre.size()),id)) {ws->close(4404,"unknown id"); return;}
+  std::vector<std::shared_ptr<ix::WebSocket>> all;
+  if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
+  int bad=0;
+  std::shared_ptr<ix::WebSocket> agent;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (!mah_.count(id)||removed_.count(id)) bad=4404;
+    else if (remote_.count(id)) bad=4409;
+    else if ((int)remote_.size()>=rp::MAX_SESSIONS) bad=4429;
+    else {
+      for (const auto&c:all) {
+        auto it=conns_.find(c.get());
+        if (it!=conns_.end()&&it->second.authed&&it->second.id==id) agent=c;
+      }
+      if (!agent) bad=4410;
+      else {
+        rview v;
+        v.view=ws; v.agent=agent; v.ip=ip; v.token=token; v.since=steady_ms();
+        remote_[id]=v;
+      }
+    }
+  }
+  if (bad) {ws->close((uint16_t)bad,bad==4409?"already viewed":bad==4429?"too many viewers":bad==4410?"computer disconnected":"unknown id"); return;}
+  auth_->audit(ip,"full-resolution view start "+id);
+  log(lvl::info,"Full-resolution view of "+id+" started");
+  agent->send(json{{"type","remote"},{"on",true},{"fps",rp::FPS_DEF},{"kbps",rp::KBPS_DEF}}.dump());
+}
+
+void core::view_msg(ix::WebSocket&ws,const std::string&txt) {
+  json j=json::parse(txt,nullptr,false);
+  if (!j.is_object()||!j.contains("type")||!j["type"].is_string()) return;
+  const std::string type=j["type"].get<std::string>();
+  json o;
+  if (type=="ack"&&j.contains("seq")&&j["seq"].is_number_unsigned()) o={{"type","remote_ack"},{"seq",j["seq"]}};
+  else if (type=="key") o={{"type","remote_key"}};
+  else return;
+  std::shared_ptr<ix::WebSocket> agent;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    for (const auto&[id,v]:remote_) if (v.view.get()==&ws) agent=v.agent;
+  }
+  if (agent) agent->send(o.dump());
+}
+
+void core::view_end(const std::string&id,const ix::WebSocket*view,int code,const std::string&why) {
+  rview v;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto it=remote_.find(id);
+    if (it==remote_.end()||(view&&it->second.view.get()!=view)) return;
+    v=it->second;
+    remote_.erase(it);
+  }
+  if (code!=4410) v.agent->send(json{{"type","remote"},{"on",false}}.dump());
+  int64_t s=(steady_ms()-v.since)/1000;
+  auth_->audit(v.ip,"full-resolution view stop "+id+" ("+std::to_string(s)+" s, "+std::to_string(v.bytes/1000000)+" MB"+(why.empty()?"":", "+why)+")");
+  log(lvl::info,"Full-resolution view of "+id+" ended");
+  if (code) v.view->close((uint16_t)code,why);
+}
+
+void core::remote_frame(ix::WebSocket&ws,const std::string&bin) {
+  std::shared_ptr<ix::WebSocket> view;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto c=conns_.find(&ws);
+    if (c==conns_.end()||!c->second.authed) return;
+    auto it=remote_.find(c->second.id);
+    if (it==remote_.end()||it->second.agent.get()!=&ws) return;
+    it->second.bytes+=bin.size();
+    view=it->second.view;
+  }
+  // the agent waits for the browser's answers, so little piles up here; a browser that reads
+  // nothing at all must still not fill the memory
+  if (view->bufferedAmount()<32u*1024*1024) view->sendBinary(bin);
 }
 
 // a teacher's message for host control: control characters dropped (tabs become spaces,
@@ -1038,6 +1203,7 @@ std::vector<mah> core::machines() const {
       v.back().cpu_model=sp->second.cpu_model;
       v.back().cores=sp->second.cores;
       v.back().ram_tot_mb=sp->second.ram_tot_mb;
+      v.back().remote=sp->second.remote;
     }
   }
   return v;

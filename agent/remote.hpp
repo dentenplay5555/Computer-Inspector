@@ -1,0 +1,41 @@
+#pragma once
+#include <atomic>
+#include <condition_variable>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <thread>
+#include "json.hpp"
+
+// full-resolution view: sends h.264 while the teacher has the view open (common/remote_proto.hpp)
+class Remote {
+public:
+  using send_fn=std::function<void(const std::string&)>;
+  Remote(send_fn bin,send_fn text): bin_(std::move(bin)),text_(std::move(text)) {}
+  ~Remote() {stop();}
+  static bool supported();                   // this system can do it
+  void start();
+  void stop();                               // call before ws.stop()
+  void handle(const std::string& type,const nlohmann::json& j);   // only after signing in
+  void off();                                // also when the connection is lost
+  std::atomic<bool> disabled{false};         // --no-remote / --no-view
+
+private:
+  struct sent_t {uint32_t seq; int64_t at;};
+  void loop();
+  void session();
+  void state(const char* s,const std::string& why=std::string());
+  bool live(int64_t gen) const {return run_&&gen_==gen&&on_;}
+  send_fn bin_,text_;
+  std::thread th_;
+  std::atomic<bool> run_{false},on_{false},want_key_{false};
+  std::atomic<int64_t> gen_{0};              // counts starts, so a quick off/on is seen as a new one
+  std::atomic<int> fps_{30},kbps_{8000};
+  std::mutex mu_;                            // guards sent_, delay_
+  std::condition_variable cv_;
+  std::deque<sent_t> sent_;                  // frames the browser has not confirmed yet
+  double delay_=0;                           // capture to shown and confirmed, ms, smoothed
+  uint32_t seq_=0;                           // never starts over, so late answers do no harm
+};

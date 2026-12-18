@@ -83,9 +83,31 @@ endif()
 # on linux, and grim (a program, looked up when viewing starts) in wayland sessions. without
 # the x11 headers linux uses the stub: only wayland sessions can be viewed
 set(AGENT_SCREEN agent/screen_stub.cpp)
+set(AGENT_VIDEO  agent/video_stub.cpp)   # full-resolution view: windows only so far
 if(WIN32)
   set(AGENT_SCREEN agent/screen_win.cpp)
   set(AGENT_DESK   agent/desk_win.cpp)
+  # the full-resolution view needs the media foundation headers (visual studio has them, an
+  # old mingw may not)
+  include(CheckCXXSourceCompiles)
+  set(CMAKE_REQUIRED_DEFINITIONS -DWIN32_LEAN_AND_MEAN)
+  check_cxx_source_compiles("
+    #include <windows.h>
+    #include <d3d11.h>
+    #include <dxgi1_2.h>
+    #include <mfapi.h>
+    #include <mftransform.h>
+    #include <strmif.h>
+    #include <codecapi.h>
+    #include <wrl/client.h>
+    int main() {Microsoft::WRL::ComPtr<IDXGIOutputDuplication> d; GUID g=CODECAPI_AVEncVideoForceKeyFrame; return d||g.Data1==1;}"
+    HAVE_MF_VIDEO)
+  unset(CMAKE_REQUIRED_DEFINITIONS)
+  if(HAVE_MF_VIDEO)
+    set(AGENT_VIDEO agent/video_win.cpp)
+  else()
+    message(WARNING "Media Foundation headers not found: no full-resolution view")
+  endif()
 elseif(APPLE)
   set(AGENT_SCREEN agent/screen_mac.mm)
   set(AGENT_DESK   agent/desk_posix.cpp)
@@ -123,6 +145,8 @@ add_executable(agent
   common/keys.cpp
   common/exedir.cpp
   agent/stream.cpp
+  agent/remote.cpp
+  ${AGENT_VIDEO}
   ${AGENT_SCREEN}
   ${AGENT_DESK}
   ${AGENT_PLATFORM}
@@ -137,7 +161,8 @@ if(APPLE)
   target_link_libraries(agent PRIVATE "-framework Foundation" "-framework CoreGraphics" "-framework ScreenCaptureKit")
 endif()
 if(WIN32)
-  target_link_libraries(agent PRIVATE iphlpapi ws2_32 advapi32 gdi32 user32)
+  target_link_libraries(agent PRIVATE iphlpapi ws2_32 advapi32 gdi32 user32
+    d3d11 dxgi mfplat mfuuid ole32 oleaut32 winmm)
 endif()
 
 add_executable(server

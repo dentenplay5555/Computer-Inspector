@@ -39,6 +39,9 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Grouped alerts (e.g. a whole row goes offline → likely a switch problem)
 - [x] On-demand screen streaming with adaptive quality (Linux X11 / Wayland with grim, Windows, macOS 14+)
 - [x] Limited host control (send message, lock screen) with authentication
+- [x] Full-resolution view with low delay (Windows)
+- [ ] Full-resolution view on macOS and Linux
+- [ ] Remote mouse and keyboard
 ## How it works
  
 ```
@@ -306,6 +309,39 @@ On Linux all monitors are captured as one picture, so several side by side look 
 The dashboard uses `POST /watch` (start or renew, every 5 s), `POST /unwatch` and
 `GET /frame?id=...` (the newest JPEG, `204` while there is none yet).
 
+## Full-resolution view
+
+**Full resolution** on a card opens the computer's screen at its real size as H.264 video, up
+to 30 frames a second, with the mouse pointer. It is for viewing only. The button appears on
+computers whose agent can do it: **Windows only so far**. A Linux or macOS agent has the
+small view above.
+
+- **On the student's computer** a red banner at the top of the screen says the teacher is
+  viewing, for as long as the view is open. It can be dragged aside but not closed.
+- **Nothing is recorded.** The server passes the video on and keeps none of it. Start, stop,
+  duration and amount of data are in `audit.log`.
+- **Delay before quality:** the browser confirms every frame it has shown, and the agent
+  waits when too many are unconfirmed. On a slow network the picture gets coarser and less
+  frequent instead of falling behind. An unchanged screen sends nothing.
+- **Limits:** one viewer per computer, 4 full-resolution views at once on the server, up to
+  about 10 Mbit/s each. Logging out ends the view within a second or so.
+- **Refusing:** start the agent with `--no-remote` (or `--no-view`, which refuses both kinds).
+- **Browser:** a recent Chrome, Edge, Firefox or Safari (it needs WebCodecs).
+- While the computer is locked, or Windows asks for an administrator, the screen cannot be
+  read; the view says so and continues afterwards. Only the primary monitor is sent.
+
+Measured on one Windows 10 virtual machine (1676×912, local network), from capture until a
+test program on the server computer confirmed the frame (a browser adds a few ms to decode):
+
+| Screen | Frames a second | Network | Delay | Agent CPU |
+|---|---|---|---|---|
+| Text scrolling over most of the screen | 30 | about 10 Mbit/s | 30 to 75 ms | about 80% of one core |
+| Nearly still (a blinking cursor) | 6 | about 0.03 Mbit/s | 35 to 65 ms | not measured |
+
+Encoding runs on the CPU (the H.264 encoder that comes with Windows); graphics cards are not
+used yet. The video goes over a WebSocket, `wss://<server>:8081/remote?id=...`, which needs the
+teacher login like everything else; the messages are described in `common/remote_proto.hpp`.
+
 ## Host control
 
 Two actions only, on each online card of a logged-in teacher:
@@ -316,7 +352,7 @@ Two actions only, on each online card of a logged-in teacher:
 - **Lock screen:** after a confirmation in the dashboard. The student unlocks it with their
   own password; open work stays as it is.
 
-There is no shutdown, remote typing or file access.
+There is no shutdown, remote mouse or keyboard, or file access.
 
 Safety:
 

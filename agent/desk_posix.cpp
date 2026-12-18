@@ -66,6 +66,8 @@ void desk_notify(const std::string& title,const std::string& text) {
   } catch (...) {}
 }
 
+void desk_banner(const std::string&) {}
+
 std::string desk_message(const std::string& title,const std::string& text) {
   try {
     if (open_msgs>=3) return "busy";
