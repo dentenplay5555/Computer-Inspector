@@ -1,5 +1,6 @@
 #include "remote.hpp"
 #include "desk.hpp"
+#include "input.hpp"
 #include "video.hpp"
 #include "common/remote_proto.hpp"
 #include <algorithm>
@@ -8,12 +9,15 @@
 
 using nlohmann::json;
 
+static const char* const VIEWING="ครูกำลังดูหน้าจอนี้ / Your teacher is viewing this screen";
+
 static int64_t now_us() {
   using namespace std::chrono;
   return duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
 }
 
 bool Remote::supported() {static const bool ok=make_video_source()!=nullptr; return ok;}
+bool Remote::can_control() {return supported()&&input_supported();}
 void Remote::start() {
   if (!supported()||run_.exchange(true)) return;
   th_=std::thread([this]{loop();});
@@ -26,6 +30,7 @@ void Remote::stop() {
 }
 void Remote::off() {
   on_=false;
+  control(false);
   cv_.notify_all();
 }
 
@@ -33,6 +38,27 @@ void Remote::state(const char* s,const std::string& why) {
   json j={{"type","remote_state"},{"state",s}};
   if (!why.empty()) j["why"]=why;
   text_(j.dump(-1,' ',false,json::error_handler_t::replace));
+}
+
+// on: the teacher's mouse and keyboard work here. off always lets go of what they held
+void Remote::control(bool on) {
+  ctl_=on;
+  if (!on) input_release();
+}
+void Remote::input(const json& e) {
+  if (!e.is_array()||e.empty()||!e[0].is_string()) return;
+  int v[2]={0,0};
+  for (size_t i=1;i<e.size()&&i<3;i++) {
+    if (!e[i].is_number_integer()) return;
+    v[i-1]=(int)std::clamp<int64_t>(e[i].get<int64_t>(),-65535,65535);
+  }
+  const std::string k=e[0].get<std::string>();
+  if (k=="r") input_release();
+  else if (e.size()!=3) return;
+  else if (k=="m") input_move(std::clamp(v[0],0,65535),std::clamp(v[1],0,65535));
+  else if (k=="b") input_button(v[0],v[1]!=0);
+  else if (k=="w") input_wheel(std::clamp(v[0],-1200,1200),std::clamp(v[1],-1200,1200));
+  else if (k=="k") input_key(v[0],v[1]!=0);
 }
 
 // every field is checked; nothing may be thrown into the websocket callback
@@ -52,6 +78,18 @@ void Remote::handle(const std::string& type,const json& j) {
       on_=true;
       cv_.notify_all();
     } else if (type=="remote_key") want_key_=true;
+    else if (type=="remote_ctl") {
+      if (!j.contains("on")||!j["on"].is_boolean()||!on_) return;
+      const bool on=j["on"].get<bool>();
+      const char* no=!on?"":!can_control()?"unsupported":no_input?"no-control":"";
+      control(on&&!*no);
+      json a={{"type","remote_state"},{"state","control"},{"on",ctl_.load()}};
+      if (*no) a["why"]=no;
+      text_(a.dump());
+    } else if (type=="remote_in") {
+      if (!ctl_||!on_||paused_||!j.contains("e")||!j["e"].is_array()||j["e"].size()>(size_t)rp::MAX_EVENTS) return;
+      for (const auto& e:j["e"]) input(e);
+    }
     else if (type=="remote_ack") {
       if (!j.contains("seq")||!j["seq"].is_number_unsigned()) return;
       uint64_t n=j["seq"].get<uint64_t>();
@@ -76,7 +114,7 @@ void Remote::loop() {
     }
     if (!run_||!on_) continue;
     std::fprintf(stderr,"[remote] *** teacher is viewing this screen in full quality ***\n");
-    desk_banner("ครูกำลังดูหน้าจอนี้ / Your teacher is viewing this screen");
+    desk_banner(VIEWING);
     try {session();} catch (const std::exception& e) {state("failed",e.what()); off();}
     if (!on_||!run_) {
       desk_banner("");
@@ -106,6 +144,8 @@ void Remote::session() {
   {std::lock_guard<std::mutex> lock(mu_); sent_.clear(); seen_=seen_t{};}
   state("on",src->name());
   want_key_=false;
+  paused_=false;
+  bool told=false;                           // the banner says "controlling"
 
   bool half=false,paused=false;
   int rate=fps,slow=0;                       // slow: checks in a row where the work took too long
@@ -131,25 +171,32 @@ void Remote::session() {
         c.held++;
         cv_.wait_for(lock,std::chrono::milliseconds(50),[&]{return sent_.size()<ahead||!live(gen);});
         full=sent_.size()>=ahead;
+        // the browser is gone or stuck: do not leave a key or button held down
+        if (full&&ctl_&&now_us()-sent_.front().at>2000000) input_release();
         // nothing confirmed for 5 s: the browser may have dropped them; begin again with a key frame
         if (full&&now_us()-sent_.back().at>5000000) {sent_.clear(); want_key_=true; full=false;}
       }
     }
     if (!live(gen)) break;
+    if (ctl_!=told) {
+      told=!told;
+      desk_banner(told?"ครูกำลังควบคุมเครื่องนี้ / Your teacher is controlling this computer":VIEWING);
+      std::fprintf(stderr,"[remote] teacher %s\n",told?"controls the mouse and keyboard":"stopped controlling");
+    }
     if (!full) {
       if (want_key_.exchange(false)) src->force_key();
       const int64_t at=now_us();
       bool key=false;
       auto r=src->next(at-last_sent>=1000000/30-3000,data,key);
       if (r==video_source::got::unavailable) {
-        if (!paused) {paused=true; state("paused");}
+        if (!paused) {paused=paused_=true; input_release(); state("paused");}
         src->force_key();
         std::unique_lock<std::mutex> lock(mu_);
         cv_.wait_for(lock,std::chrono::milliseconds(300),[&]{return !live(gen);});
       } else if (r==video_source::got::none) {
         due=at+2000;                         // look again soon: this way the beat follows the display's
       } else if (r==video_source::got::frame&&data.size()<=rp::MAX_FRAME) {
-        if (paused) {paused=false; state("on",src->name());}
+        if (paused) {paused=paused_=false; state("on",src->name());}
         {std::lock_guard<std::mutex> lock(mu_); sent_.push_back({++seq_,at});}
         bin_(rp::pack(key,(uint16_t)src->width(),(uint16_t)src->height(),seq_,data));
         last_sent=at;

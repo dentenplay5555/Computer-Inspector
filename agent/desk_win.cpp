@@ -85,10 +85,9 @@ void desk_banner(const std::string& text) {
   try {
     std::lock_guard<std::mutex> lock(ban_mu);
     if (ban_th.joinable()) {
-      if (!text.empty()) return;             // already shown
+      if (!text.empty()&&wide(text)==ban_text) return;   // already shown
       PostThreadMessageW(ban_id,WM_QUIT,0,0);
       ban_th.join();
-      return;
     }
     if (text.empty()) return;
     ban_text=wide(text);

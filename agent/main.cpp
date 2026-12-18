@@ -44,7 +44,7 @@ int main(int argc, char *argv[]) {
   bool id_given=false;
   bool no_view=false;                    // --no-view: refuse screen viewing
   bool no_remote=false;                  // --no-remote: refuse the full-resolution view
-  bool no_control=false;                 // --no-control: refuse messages and locking
+  bool no_control=false;                 // --no-control: refuse messages, locking, mouse and keyboard
   for (int i=1;i<argc;i++) {
     if (std::string(argv[i])=="--server"&&i+1<argc) surl=argv[++i];
     else if (std::string(argv[i])=="--id"&&i+1<argc) {
@@ -143,6 +143,7 @@ int main(int argc, char *argv[]) {
     [&ws](const std::string&s){ ws.sendBinary(s); },
     [&ws](const std::string&s){ ws.send(s); });
   remote.disabled=no_view||no_remote;     // --no-view refuses every kind of viewing
+  remote.no_input=no_control;
   remote.start();
   auto send_head=[&ws,&id,&remote] {
     json a;
@@ -155,6 +156,7 @@ int main(int argc, char *argv[]) {
     a["core"]=std::thread::hardware_concurrency();
     a["ram_tot_mb"]=tot/1024;
     a["remote"]=Remote::supported()&&!remote.disabled;
+    a["input"]=a["remote"]==true&&Remote::can_control()&&!remote.no_input;
     try {
       ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));
     } catch (const json::exception&e) {std::cerr<<"JSON ERROR: "<<e.what()<<'\n';}
@@ -223,7 +225,7 @@ int main(int argc, char *argv[]) {
         } else if (type=="stream") {
           if (!authed) break;            // only a signed-in connection may start viewing
           streamer.handle(m);            // checks every field itself
-        } else if (type=="remote"||type=="remote_ack"||type=="remote_key") {
+        } else if (type=="remote"||type=="remote_ack"||type=="remote_key"||type=="remote_ctl"||type=="remote_in") {
           if (authed) remote.handle(type,m);
         } else if (type=="control") {
           // host control from the teacher (README "Host control"); only after signing in

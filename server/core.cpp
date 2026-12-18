@@ -141,7 +141,7 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
       {"learn",h.learning(m.id,n)},
       {"name",m.name},{"desc",m.desc},
       {"cpu_model",m.cpu_model},{"cores",m.cores},{"ram_tot_mb",m.ram_tot_mb},
-      {"remote",m.remote}
+      {"remote",m.remote},{"input",m.input}
     });
   }
   json ra=json::array();
@@ -606,7 +606,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       if (core_count>32767||ram_mb>(uint64_t(1)<<40)) return;
       std::lock_guard<std::mutex> lock(mu_);
       if (removed_.count(c.id)) return;
-      specs_[c.id]={model,static_cast<int16_t>(core_count),ram_mb,j.contains("remote")&&j["remote"]==true};
+      specs_[c.id]={model,static_cast<int16_t>(core_count),ram_mb,j.contains("remote")&&j["remote"]==true,j.contains("input")&&j["input"]==true};
     }
     else if (type=="rekeyed") {
       bool ok=keys_->finish_rotation(c.id,c.nonce,str("sig"),now_ms());
@@ -627,20 +627,30 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
     else if (type=="remote_state") {
       // passed on to the viewer, known fields only
       const std::string st=str("state");
-      static const std::set<std::string> known={"on","paused","refused","failed","stat"};
+      static const std::set<std::string> known={"on","paused","refused","failed","stat","control"};
       if (!known.count(st)) return;
       json o={{"type","remote_state"},{"state",st}};
       std::string why=str("why");
       if (!why.empty()) o["why"]=why.substr(0,200);
       for (const char*k:{"fps","kbps","limit","delay","held","cap","conv","enc"})
         if (j.contains(k)&&j[k].is_number_integer()) o[k]=j[k];
+      const bool ctl=j.contains("on")&&j["on"]==true;
+      if (st=="control") o["on"]=ctl;
       std::shared_ptr<ix::WebSocket> view;
+      std::string by;                            // who started or ended control
+      int64_t held=0;
       {
         std::lock_guard<std::mutex> lock(mu_);
         auto it=remote_.find(c.id);
         if (it==remote_.end()||it->second.agent.get()!=&ws) return;
         view=it->second.view;
+        if (st=="control"&&it->second.ctl!=ctl) {
+          by=it->second.ip; held=steady_ms()-it->second.ctl_since;
+          it->second.ctl=ctl; it->second.ctl_since=steady_ms();
+        }
       }
+      // that it happened is recorded, never what was typed
+      if (!by.empty()&&auth_) auth_->audit(by,ctl?"remote control start "+c.id:"remote control stop "+c.id+" ("+std::to_string(held/1000)+" s)");
       view->send(o.dump(-1,' ',false,json::error_handler_t::replace));
       if (st=="refused"||st=="failed") {
         log(lvl::warn,"Full-resolution view of "+c.id+" "+st+(why.empty()?"":": "+why));
@@ -906,6 +916,14 @@ void core::view_msg(ix::WebSocket&ws,const std::string&txt) {
   json o;
   if (type=="ack"&&j.contains("seq")&&j["seq"].is_number_unsigned()) o={{"type","remote_ack"},{"seq",j["seq"]}};
   else if (type=="key") o={{"type","remote_key"}};
+  else if (type=="ctl"&&j.contains("on")&&j["on"].is_boolean()) o={{"type","remote_ctl"},{"on",j["on"]}};
+  else if (type=="in"&&j.contains("e")&&j["e"].is_array()&&j["e"].size()<=(size_t)rp::MAX_EVENTS) {
+    for (const auto&e:j["e"]) {
+      if (!e.is_array()||e.empty()||e.size()>3||!e[0].is_string()||e[0].get<std::string>().size()!=1) return;
+      for (size_t i=1;i<e.size();i++) if (!e[i].is_number_integer()) return;
+    }
+    o={{"type","remote_in"},{"e",j["e"]}};
+  }
   else return;
   std::shared_ptr<ix::WebSocket> agent;
   {
@@ -926,6 +944,7 @@ void core::view_end(const std::string&id,const ix::WebSocket*view,int code,const
   }
   if (code!=4410) v.agent->send(json{{"type","remote"},{"on",false}}.dump());
   int64_t s=(steady_ms()-v.since)/1000;
+  if (v.ctl) auth_->audit(v.ip,"remote control stop "+id+" ("+std::to_string((steady_ms()-v.ctl_since)/1000)+" s)");
   auth_->audit(v.ip,"full-resolution view stop "+id+" ("+std::to_string(s)+" s, "+std::to_string(v.bytes/1000000)+" MB"+(why.empty()?"":", "+why)+")");
   log(lvl::info,"Full-resolution view of "+id+" ended");
   if (code) v.view->close((uint16_t)code,why);
@@ -1204,6 +1223,7 @@ std::vector<mah> core::machines() const {
       v.back().cores=sp->second.cores;
       v.back().ram_tot_mb=sp->second.ram_tot_mb;
       v.back().remote=sp->second.remote;
+      v.back().input=sp->second.input;
     }
   }
   return v;

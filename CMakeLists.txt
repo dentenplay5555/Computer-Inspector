@@ -84,9 +84,11 @@ endif()
 # the x11 headers linux uses the stub: only wayland sessions can be viewed
 set(AGENT_SCREEN agent/screen_stub.cpp)
 set(AGENT_VIDEO  agent/video_stub.cpp)   # full-resolution view: windows only so far
+set(AGENT_INPUT  agent/input_stub.cpp)   # remote mouse and keyboard: likewise
 if(WIN32)
   set(AGENT_SCREEN agent/screen_win.cpp)
   set(AGENT_DESK   agent/desk_win.cpp)
+  set(AGENT_INPUT  agent/input_win.cpp)
   # the full-resolution view needs the media foundation headers (visual studio has them, an
   # old mingw may not)
   include(CheckCXXSourceCompiles)
@@ -147,6 +149,7 @@ add_executable(agent
   agent/stream.cpp
   agent/remote.cpp
   ${AGENT_VIDEO}
+  ${AGENT_INPUT}
   ${AGENT_SCREEN}
   ${AGENT_DESK}
   ${AGENT_PLATFORM}

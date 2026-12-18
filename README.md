@@ -40,8 +40,8 @@ Status: `[x]` done, `[ ]` planned.
 - [x] On-demand screen streaming with adaptive quality (Linux X11 / Wayland with grim, Windows, macOS 14+)
 - [x] Limited host control (send message, lock screen) with authentication
 - [x] Full-resolution view with low delay (Windows)
-- [ ] Full-resolution view on macOS and Linux
-- [ ] Remote mouse and keyboard
+- [x] Remote mouse and keyboard (Windows)
+- [ ] Full-resolution view, mouse and keyboard on Linux and macOS
 ## How it works
  
 ```
@@ -312,7 +312,7 @@ The dashboard uses `POST /watch` (start or renew, every 5 s), `POST /unwatch` an
 ## Full-resolution view
 
 **Full resolution** on a card opens the computer's screen at its real size as H.264 video, up
-to 60 frames a second, with the mouse pointer. It is for viewing only. The button appears on
+to 60 frames a second, with the mouse pointer. The button appears on
 computers whose agent can do it: **Windows only so far**. A Linux or macOS agent has the
 small view above.
 
@@ -344,6 +344,29 @@ decode and show it):
 | Text scrolling over most of the screen | 51 to 60 | about 25 Mbit/s | 14 to 16 ms | about 130% of one core |
 | Still | 30 or a little more | about 0.3 Mbit/s | 8 to 10 ms | about 65% of one core |
 
+### Mouse and keyboard
+
+**Control** in the full-resolution view gives the teacher the student's mouse and keyboard.
+It is off until pressed. While it is on, the picture has a red frame and the student's banner
+says "ครูกำลังควบคุมเครื่องนี้ / Your teacher is controlling this computer". The student's own
+mouse and keyboard keep working too.
+
+- **To stop:** the same button, or Ctrl+Alt+Shift pressed together (in full screen, for
+  example). Closing the view or logging out stops it as well.
+- **Keys** are sent as their place on the keyboard, so the language set on the *student's*
+  computer decides the letter. On a Mac, Cmd acts as Ctrl. The browser or the teacher's own
+  system keeps some shortcuts for itself (Alt+Tab, Ctrl+W); in full screen, Chrome and Edge
+  pass most of them on. **Windows key** is a button of its own.
+- **Nothing stays pressed:** the student's computer lets go of every key and button when
+  control ends, the connection breaks or the browser stops answering.
+- **`audit.log`** has when control started and stopped, never what was typed.
+- **Refusing:** `--no-control`, which refuses messages and locking too.
+- **Not possible:** windows that run as administrator, admin prompts, the lock screen and
+  Ctrl+Alt+Del. Windows keeps normal programs out of those.
+
+On the same virtual machine the pointer in the picture followed a move after about 12 ms
+(half of the time; 95% within 24 ms), a click that repaints a whole window after about 70 ms.
+
 Encoding runs on the CPU (the H.264 encoder that comes with Windows); graphics cards are not
 used yet. The video goes over a WebSocket, `wss://<server>:8081/remote?id=...`, which needs the
 teacher login like everything else; the messages are described in `common/remote_proto.hpp`.
@@ -358,7 +381,8 @@ Two actions only, on each online card of a logged-in teacher:
 - **Lock screen:** after a confirmation in the dashboard. The student unlocks it with their
   own password; open work stays as it is.
 
-There is no shutdown, remote mouse or keyboard, or file access.
+There is no shutdown or file access. Mouse and keyboard are part of the full-resolution view
+(see "Mouse and keyboard").
 
 Safety:
 
@@ -455,7 +479,8 @@ Intended for classrooms where users know the system is running. Screen viewing h
 only while a logged-in teacher is watching, shows a notice on the student's computer, is
 written to the audit log, and nothing is recorded (see "Screen viewing"). Messages and
 screen locks (see "Host control") are logged the same way. An agent started with
-`--no-view` / `--no-control` refuses them.
+`--no-view` / `--no-control` refuses them. Remote control shows its own notice, and what is
+typed is never recorded.
  
 ## License
  

@@ -482,6 +482,9 @@
     .rbar h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #rbox { position: relative; flex: 1; min-height: 0; background: #000; border-radius: 8px; overflow: hidden; }
     #rcv { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    #rctl[aria-pressed="true"] { background: #b02020; border-color: transparent; color: #fff; }
+    #rbox.ctl { outline: 3px solid #b02020; outline-offset: -1px; }
+    #rbox.ctl #rcv { cursor: none; touch-action: none; }
     #rmsg { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; text-align: center; color: #fff; background: rgb(0 0 0 / .6); }
     #rmsg[hidden] { display: none; }
     #rstat { margin: 0; min-height: 1.4em; font-variant-numeric: tabular-nums; }
@@ -612,10 +615,12 @@
     <dialog class="ask" id="rdlg" aria-labelledby="rq">
       <div class="rbar">
         <h2 id="rq"></h2>
+        <button type="button" class="btn" id="rwin" hidden></button>
+        <button type="button" class="btn" id="rctl" aria-pressed="false" hidden></button>
         <button type="button" class="btn" id="rfull"></button>
         <button type="button" class="btn primary" id="rclose"></button>
       </div>
-      <div id="rbox"><canvas id="rcv" width="16" height="9"></canvas><p id="rmsg" role="status"></p></div>
+      <div id="rbox" tabindex="-1"><canvas id="rcv" width="16" height="9"></canvas><p id="rmsg" role="status"></p></div>
       <p class="small" id="rstat"></p>
     </dialog>
     <dialog class="ask" id="cdlg" aria-labelledby="cq">
@@ -773,7 +778,8 @@
     watchBtn: "ดูจอ", watchTitle: n => `หน้าจอ ${n}`, watchStop: "หยุดดู", watchWait: "รอภาพจากเครื่อง...",
     watchFull: "มีผู้ดูครบจำนวนแล้ว ลองใหม่ภายหลัง", watchDenied: "เครื่องนี้ปฏิเสธการดูจอ (--no-view)",
     watchFail: "เริ่มดูจอไม่สำเร็จ", watchNote: "นักเรียนจะเห็นข้อความว่าครูกำลังดูจอ และระบบบันทึกประวัติการดู",
-    hdBtn: "ดูจอเต็มความละเอียด", hdFull: "เต็มจอ", hdWait: "กำลังเชื่อมต่อ...",
+    hdBtn: "ดูจอเต็มความละเอียด", hdFull: "เต็มจอ", hdCtl: "ควบคุม", hdCtlOff: "หยุดควบคุม", hdWin: "ปุ่ม Windows",
+    hdCtlHint: "เมาส์และคีย์บอร์ดของคุณใช้กับเครื่องนี้อยู่ กด Ctrl+Alt+Shift พร้อมกันเพื่อหยุด", hdCtlNo: "เครื่องนี้ไม่อนุญาตให้ควบคุม (--no-control)", hdWait: "กำลังเชื่อมต่อ...",
     hdPaused: "ตอนนี้อ่านหน้าจอไม่ได้ (เครื่องล็อกอยู่ หรือ Windows กำลังขอสิทธิ์ผู้ดูแล) ภาพจะกลับมาเอง",
     hdStat: s => `${s.w}×${s.h} · ${s.fps} fps · ${(s.kbps / 1000).toFixed(1)} Mbit/s · หน่วง ${s.delay} ms`,
     hdEnd: { 4401: "หมดเวลาการเข้าสู่ระบบ กรุณาเข้าสู่ระบบอีกครั้ง", 4404: "ไม่พบเครื่องนี้", 4409: "มีคนกำลังดูเครื่องนี้แบบเต็มความละเอียดอยู่", 4410: "เครื่องนี้หลุดการเชื่อมต่อ", 4429: "มีการดูแบบเต็มความละเอียดครบจำนวนแล้ว ลองใหม่ภายหลัง" },
@@ -794,7 +800,8 @@
     watchBtn: "View screen", watchTitle: n => `Screen of ${n}`, watchStop: "Stop viewing", watchWait: "Waiting for a frame...",
     watchFull: "Too many viewers right now. Try again later", watchDenied: "This computer refuses viewing (--no-view)",
     watchFail: "Could not start viewing", watchNote: "The student sees that the teacher is watching, and each view is logged.",
-    hdBtn: "Full resolution", hdFull: "Full screen", hdWait: "Connecting...",
+    hdBtn: "Full resolution", hdFull: "Full screen", hdCtl: "Control", hdCtlOff: "Stop control", hdWin: "Windows key",
+    hdCtlHint: "Your mouse and keyboard work on this computer. Press Ctrl+Alt+Shift together to stop", hdCtlNo: "This computer does not allow control (--no-control)", hdWait: "Connecting...",
     hdPaused: "The screen cannot be read right now (locked, or Windows is asking for an administrator). The picture comes back by itself.",
     hdStat: s => `${s.w}×${s.h} · ${s.fps} fps · ${(s.kbps / 1000).toFixed(1)} Mbit/s · delay ${s.delay} ms`,
     hdEnd: { 4401: "Your session ended. Please log in again.", 4404: "Unknown computer", 4409: "Someone is already viewing this computer in full resolution", 4410: "The computer disconnected", 4429: "Too many full-resolution views right now. Try again later" },
@@ -1815,7 +1822,9 @@
   }
   function hdMsg(text) { $("rmsg").textContent = text; $("rmsg").hidden = !text; }
   function hdFail(s, text) {
-    s.dead = true;
+    s.dead = true; s.ctl = false;
+    hdCtlShow(s);
+    $("rctl").hidden = true;
     hdMsg(text);
     $("rstat").textContent = "";
     try { s.ws.close(); } catch (e) {}
@@ -1867,11 +1876,14 @@
     $("rq").textContent = T.watchTitle(labelOf(id));
     $("rfull").textContent = T.hdFull;
     $("rclose").textContent = T.watchStop;
+    $("rwin").textContent = T.hdWin;
+    $("rctl").hidden = !lastDt.machines.find(x => x.id === id).input;
     $("rstat").textContent = "";
     hdMsg(T.hdWait);
     $("rdlg").showModal();
     $("rclose").focus();
-    const s = rv = { id, need: true, codec: "", errs: 0, dec: null, dead: false, paused: false, w: 0, h: 0, ws: null };
+    const s = rv = { id, need: true, codec: "", errs: 0, dec: null, dead: false, paused: false, w: 0, h: 0, ws: null, ctl: false, note: "" };
+    hdCtlShow(s);
     if (!("VideoDecoder" in window)) { s.dead = true; hdMsg(T.hdNoCodec); return; }
     const ws = s.ws = new WebSocket(`${location.protocol === "http:" ? "ws" : "wss"}://${location.host}/remote?id=${encodeURIComponent(id)}`);
     ws.binaryType = "arraybuffer";
@@ -1881,9 +1893,14 @@
       if (rv !== s || s.dead) return;
       if (typeof e.data !== "string") return hdFrame(s, e.data);
       let m; try { m = JSON.parse(e.data); } catch (x) { return; }
-      if (m.state === "stat") { s.errs = 0; if (s.w && !s.paused) $("rstat").textContent = `${t().hdStat({ ...m, w: s.w, h: s.h })} · ${t().watchNote}`; }
+      if (m.state === "stat") { s.errs = 0; if (s.w && !s.paused) $("rstat").textContent = `${t().hdStat({ ...m, w: s.w, h: s.h })} · ${s.note || (s.ctl ? t().hdCtlHint : t().watchNote)}`; }
       else if (m.state === "on") { s.paused = false; }
       else if (m.state === "paused") { s.paused = true; hdMsg(t().hdPaused); }
+      else if (m.state === "control") {
+        s.ctl = m.on === true;
+        s.note = !s.ctl && m.why ? t().hdCtlNo : "";
+        hdCtlShow(s);
+      }
       else if (m.state === "refused") hdFail(s, t().hdRefused);
       else if (m.state === "failed") hdFail(s, t().hdFailed(m.why || ""));
     };
@@ -1892,6 +1909,7 @@
   function closeHd() {
     if (!rv) return;
     const s = rv; rv = null;
+    s.ctl = false; hdCtlShow(s);
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     if (s.ws) s.ws.close();
     if (s.dec && s.dec.state !== "closed") s.dec.close();
@@ -1903,8 +1921,108 @@
   $("rclose").addEventListener("click", () => { $("rdlg").close(); closeHd(); });
   $("rdlg").addEventListener("close", () => { if (!$("rdlg").open) closeHd(); });   // escape key
   $("rfull").addEventListener("click", () => {
-    if (document.fullscreenElement) document.exitFullscreen(); else $("rbox").requestFullscreen().catch(() => {});
+    if (document.fullscreenElement) document.exitFullscreen();
+    else $("rbox").requestFullscreen().then(() => { $("rbox").focus(); hdKeysLock(); }).catch(() => {});
   });
+
+  // remote control: mouse and keyboard, sent as they happen over the same websocket. keys go as
+  // their place on the keyboard (set 1 scan codes), so the other computer's own layout decides
+  // the letter. the computer lets go of everything when control or the view ends
+  const isMac = /mac/i.test(navigator.platform);
+  const SCAN = (() => {
+    const m = {}, row = (from, codes) => codes.split(" ").forEach((c, i) => { m[c] = from + i; });
+    row(0x01, "Escape Digit1 Digit2 Digit3 Digit4 Digit5 Digit6 Digit7 Digit8 Digit9 Digit0 Minus Equal Backspace Tab");
+    row(0x10, "KeyQ KeyW KeyE KeyR KeyT KeyY KeyU KeyI KeyO KeyP BracketLeft BracketRight Enter ControlLeft");
+    row(0x1E, "KeyA KeyS KeyD KeyF KeyG KeyH KeyJ KeyK KeyL Semicolon Quote Backquote ShiftLeft Backslash");
+    row(0x2C, "KeyZ KeyX KeyC KeyV KeyB KeyN KeyM Comma Period Slash ShiftRight NumpadMultiply AltLeft Space CapsLock");
+    row(0x3B, "F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 Pause ScrollLock Numpad7 Numpad8 Numpad9 NumpadSubtract Numpad4 Numpad5 Numpad6 NumpadAdd Numpad1 Numpad2 Numpad3 Numpad0 NumpadDecimal");
+    return Object.assign(m, {
+      IntlBackslash: 0x56, F11: 0x57, F12: 0x58, NumLock: 0xE045, NumpadEnter: 0xE01C, ControlRight: 0xE01D, NumpadDivide: 0xE035,
+      PrintScreen: 0xE037, AltRight: 0xE038, Home: 0xE047, ArrowUp: 0xE048, PageUp: 0xE049, ArrowLeft: 0xE04B, ArrowRight: 0xE04D,
+      End: 0xE04F, ArrowDown: 0xE050, PageDown: 0xE051, Insert: 0xE052, Delete: 0xE053, MetaLeft: 0xE05B, MetaRight: 0xE05C, ContextMenu: 0xE05D,
+    }, isMac ? { MetaLeft: 0x1D, MetaRight: 0xE01D } : {});       // cmd+c on a mac means ctrl+c over there
+  })();
+  function hdCtlShow(s) {
+    const T = t();
+    $("rctl").setAttribute("aria-pressed", String(s.ctl));
+    $("rctl").textContent = s.ctl ? T.hdCtlOff : T.hdCtl;
+    $("rwin").hidden = !s.ctl;
+    $("rbox").classList.toggle("ctl", s.ctl);
+    s.pos = null; s.wx = s.wy = 0;
+    if (s.ctl) $("rbox").focus();
+    hdKeysLock();
+  }
+  // in full screen chrome and edge can also hand over escape, alt+tab and the like
+  function hdKeysLock() {
+    const k = navigator.keyboard;
+    if (!k || !k.lock) return;
+    if (rv && rv.ctl && document.fullscreenElement) k.lock().catch(() => {}); else k.unlock();
+  }
+  document.addEventListener("fullscreenchange", hdKeysLock);
+  function hdIn(...e) { if (rv && rv.ctl && !rv.paused) rv.send({ type: "in", e }); }
+  // where the pointer is on the picture, 0..65535; the picture is centred in its box
+  function hdPos(e) {
+    const c = $("rcv"), b = c.getBoundingClientRect(), k = Math.min(b.width / c.width, b.height / c.height);
+    const at = (v, from, size, n) => Math.round(Math.min(1, Math.max(0, (v - from - (size - n * k) / 2) / (n * k))) * 65535);
+    return ["m", at(e.clientX, b.left, b.width, c.width), at(e.clientY, b.top, b.height, c.height)];
+  }
+  function hdMoveNow() {
+    const s = rv;
+    if (!s) return;
+    clearTimeout(s.mt); s.mt = 0;
+    if (s.pos) { hdIn(s.pos); s.pos = null; s.mAt = performance.now(); }
+  }
+  // at most 125 moves a second; a click always goes after the move that led to it
+  $("rcv").addEventListener("pointermove", e => {
+    const s = rv;
+    if (!s || !s.ctl) return;
+    s.pos = hdPos(e);
+    const wait = 8 - (performance.now() - (s.mAt || 0));
+    if (wait <= 0) hdMoveNow(); else if (!s.mt) s.mt = setTimeout(hdMoveNow, wait);
+  });
+  // mouse events, not pointer events: those only report the first of several buttons. (cancelling
+  // pointerdown would stop them)
+  $("rcv").addEventListener("mousedown", e => {
+    if (!rv || !rv.ctl) return;
+    e.preventDefault(); $("rbox").focus();
+    rv.pos = hdPos(e); hdMoveNow();
+    hdIn(["b", e.button, 1]);
+  });
+  $("rcv").addEventListener("pointerdown", e => { if (rv && rv.ctl) $("rcv").setPointerCapture(e.pointerId); });   // drags may leave the picture
+  window.addEventListener("mouseup", e => { if (rv && rv.ctl) { hdMoveNow(); hdIn(["b", e.button, 0]); } });
+  $("rcv").addEventListener("contextmenu", e => { if (rv && rv.ctl) e.preventDefault(); });
+  $("rcv").addEventListener("wheel", e => {
+    const s = rv;
+    if (!s || !s.ctl) return;
+    e.preventDefault();
+    const k = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1.2;       // lines, pages, pixels
+    s.wx += e.deltaX * k; s.wy -= e.deltaY * k;
+    const cut = v => Math.max(-1200, Math.min(1200, Math.trunc(v / 40) * 40));   // thirds of a notch: smooth touchpads
+    const x = cut(s.wx), y = cut(s.wy);
+    if (x || y) { s.wx -= x; s.wy -= y; hdMoveNow(); hdIn(["w", x, y]); }
+  }, { passive: false });
+  function hdKey(e) {
+    if (!rv || !rv.ctl) return;
+    const down = e.type === "keydown";
+    e.preventDefault(); e.stopPropagation();
+    if (down && e.ctrlKey && e.altKey && e.shiftKey) { hdIn(["r"]); rv.send({ type: "ctl", on: false }); return; }
+    const k = SCAN[e.code];
+    if (!k) return;
+    hdMoveNow();
+    // macs do not report a key going up while cmd is held, and caps lock only every other time
+    const mod = /^(Meta|Control|Shift|Alt)/.test(e.code);
+    if (e.code === "CapsLock" && isMac) hdIn(["k", k, 1], ["k", k, 0]);
+    else if (isMac && e.metaKey && !mod) { if (down) hdIn(["k", k, 1], ["k", k, 0]); }
+    else hdIn(["k", k, down ? 1 : 0]);
+  }
+  window.addEventListener("keydown", hdKey, true);
+  window.addEventListener("keyup", hdKey, true);
+  const hdLetGo = () => { if (rv && rv.ctl) hdIn(["r"]); };
+  window.addEventListener("blur", hdLetGo);
+  document.addEventListener("visibilitychange", hdLetGo);
+  $("rdlg").addEventListener("cancel", e => { if (rv && rv.ctl) e.preventDefault(); });   // escape goes to the other computer
+  $("rctl").addEventListener("click", () => { if (rv) { hdLetGo(); rv.send({ type: "ctl", on: !rv.ctl }); } });
+  $("rwin").addEventListener("click", () => { hdIn(["k", 0xE05B, 1], ["k", 0xE05B, 0]); $("rbox").focus(); });
 
   // host control: POST /control waits for the computer's answer (up to 4 s), so the notice
   // says what really happened there
