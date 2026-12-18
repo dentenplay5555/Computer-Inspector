@@ -411,9 +411,15 @@ mouse and keyboard keep working too.
 - **To stop:** the same button, or Ctrl+Alt+Shift pressed together (in full screen, for
   example). Closing the view or logging out stops it as well.
 - **Keys** are sent as their place on the keyboard, so the language set on the *student's*
-  computer decides the letter. On a Mac, Cmd acts as Ctrl. The browser or the teacher's own
+  computer decides the letter. The browser or the teacher's own
   system keeps some shortcuts for itself (Alt+Tab, Ctrl+W); in full screen, Chrome and Edge
-  pass most of them on. **Windows key** is a button of its own.
+  pass most of them on.
+- **Windows key:** the switch "Send the Windows key while controlling" under the account button
+  (top right) decides whether the teacher's own key goes to the student's computer. Off, the
+  key stays with the teacher's computer. On a Mac the key is Cmd: on, it is the Windows key;
+  off (as it starts), it is Ctrl. The browser remembers the choice. The teacher's system often
+  takes the key first; full screen in Chrome or Edge works best. The **Windows key** button in
+  the view works either way.
 - **Nothing stays pressed:** the student's computer lets go of every key and button when
   control ends, the connection breaks or the browser stops answering.
 - **`audit.log`** has when control started and stopped, never what was typed.

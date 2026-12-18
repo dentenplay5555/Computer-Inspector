@@ -398,6 +398,14 @@
     }
     .ask textarea { resize: vertical; }
     .ask .small { margin-top: 4px; }
+    .ask h3 { margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--line); font-size: 16px; line-height: 1.3; }
+    /* on/off switch */
+    .ask .sw { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 32px; cursor: pointer; }
+    .sw input { appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 46px; height: 26px; margin: 0; border: 2px solid var(--muted); border-radius: 999px; background: var(--track); cursor: pointer; }
+    .sw input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: transform .15s; }
+    .sw input:checked { background: var(--accent); border-color: var(--accent); }
+    .sw input:checked::after { transform: translateX(20px); background: var(--panel); }
+    @media (prefers-reduced-motion: reduce) { .sw input::after { transition: none; } }
     .ask .err { color: var(--crit); font-weight: 600; font-size: 14px; margin: 10px 0 0; min-height: 0; }
     .ask .acts .grow { flex: 1; }
     .ask input[type="password"], .gate input[type="password"] {
@@ -576,6 +584,9 @@
     <dialog class="ask" id="adlg" aria-labelledby="aq">
       <form id="aform" novalidate>
         <h2 id="aq"></h2>
+        <label class="sw" for="swin"><span id="swinl"></span><input type="checkbox" role="switch" id="swin" aria-describedby="swinh"></label>
+        <p class="small" id="swinh"></p>
+        <h3 id="aq2"></h3>
         <input type="text" name="username" value="teacher" autocomplete="username" hidden>
         <label for="apw0" id="apw0l"></label>
         <input type="password" id="apw0" maxlength="256" autocomplete="current-password">
@@ -698,7 +709,10 @@
       checking: "กำลังตรวจสอบ...", errWrong: "รหัสผ่านไม่ถูกต้อง", errLocked: n => `ลองผิดหลายครั้ง รออีก ${n} วินาที`,
       errShort: "อย่างน้อย 8 ตัวอักษร", errSame: "รหัสผ่านสองช่องไม่ตรงกัน", errNet: "ติดต่อเซิร์ฟเวอร์ไม่ได้",
       expired: "หมดเวลาการเข้าสู่ระบบ กรุณาเข้าสู่ระบบอีกครั้ง",
-      acct: "บัญชีครู", chgTitle: "เปลี่ยนรหัสผ่านครู", pwOld: "รหัสผ่านปัจจุบัน", pwNew: "รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)",
+      acct: "การตั้งค่าและบัญชีครู", setTitle: "การตั้งค่า", setWin: "ส่งปุ่ม Windows ขณะควบคุมเครื่อง",
+      setWinHint: "ปุ่ม Windows บนคีย์บอร์ดนี้จะใช้กับเครื่องนักเรียน ดูแบบเต็มจอใน Chrome หรือ Edge จะได้ผลดีที่สุด เพราะปกติระบบของเครื่องนี้ใช้ปุ่มนี้เอง",
+      setWinMac: "เปิด: ปุ่ม Cmd เป็นปุ่ม Windows ของเครื่องนักเรียน ปิด: ปุ่ม Cmd เป็น Ctrl ระบบ macOS ยังใช้บางปุ่มเอง เช่น Cmd+Tab",
+      chgTitle: "เปลี่ยนรหัสผ่านครู", pwOld: "รหัสผ่านปัจจุบัน", pwNew: "รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)",
       chgBtn: "เปลี่ยนรหัสผ่าน", chgDone: "เปลี่ยนรหัสผ่านแล้ว เบราว์เซอร์อื่นที่เข้าสู่ระบบไว้ต้องเข้าสู่ระบบใหม่",
       errOld: "รหัสผ่านปัจจุบันไม่ถูกต้อง", logout: "ออกจากระบบ",
       rmBody: "เครื่องนี้จะถูกซ่อน และเซิร์ฟเวอร์จะไม่รับข้อมูลจากเครื่องนี้จนกว่าจะกด เพิ่มกลับ ใน แสดงเครื่องที่เอาออก ด้านล่างของหน้านี้ ประวัติของเครื่องยังเก็บไว้",
@@ -768,7 +782,10 @@
       checking: "Checking...", errWrong: "Wrong password", errLocked: n => `Too many wrong tries. Wait ${n} s.`,
       errShort: "At least 8 characters", errSame: "The two passwords are not the same", errNet: "Cannot reach the server",
       expired: "Your session ended. Please log in again.",
-      acct: "Teacher account", chgTitle: "Change the teacher password", pwOld: "Current password", pwNew: "New password (at least 8 characters)",
+      acct: "Settings and account", setTitle: "Settings", setWin: "Send the Windows key while controlling",
+      setWinHint: "The Windows key on this keyboard works on the student's computer. Best in full screen in Chrome or Edge, as this computer's own system normally takes the key.",
+      setWinMac: "On: Cmd is the Windows key of the student's computer. Off: Cmd is Ctrl. macOS keeps some shortcuts for itself, such as Cmd+Tab.",
+      chgTitle: "Change the teacher password", pwOld: "Current password", pwNew: "New password (at least 8 characters)",
       chgBtn: "Change password", chgDone: "Password changed. Other logged-in browsers must log in again.",
       errOld: "The current password is wrong", logout: "Log out",
       rmBody: "It is hidden, and the server ignores its data, until you press Add back under Show removed computers at the bottom of this page. Its history is kept.",
@@ -2034,6 +2051,9 @@
   // their place on the keyboard (set 1 scan codes), so the other computer's own layout decides
   // the letter. the computer lets go of everything when control or the view ends
   const isMac = /mac/i.test(navigator.platform);
+  // setting: is the windows key (cmd on a mac) sent as the windows key? at first as it always
+  // was: yes, but on a mac cmd is ctrl (cmd+c there means ctrl+c here)
+  let winKey = (store.get("ci-winkey") || (isMac ? "0" : "1")) === "1";
   const SCAN = (() => {
     const m = {}, row = (from, codes) => codes.split(" ").forEach((c, i) => { m[c] = from + i; });
     row(0x01, "Escape Digit1 Digit2 Digit3 Digit4 Digit5 Digit6 Digit7 Digit8 Digit9 Digit0 Minus Equal Backspace Tab");
@@ -2045,15 +2065,20 @@
       IntlBackslash: 0x56, F11: 0x57, F12: 0x58, NumLock: 0xE045, NumpadEnter: 0xE01C, ControlRight: 0xE01D, NumpadDivide: 0xE035,
       PrintScreen: 0xE037, AltRight: 0xE038, Home: 0xE047, ArrowUp: 0xE048, PageUp: 0xE049, ArrowLeft: 0xE04B, ArrowRight: 0xE04D,
       End: 0xE04F, ArrowDown: 0xE050, PageDown: 0xE051, Insert: 0xE052, Delete: 0xE053, MetaLeft: 0xE05B, MetaRight: 0xE05C, ContextMenu: 0xE05D,
-    }, isMac ? { MetaLeft: 0x1D, MetaRight: 0xE01D } : {});       // cmd+c on a mac means ctrl+c over there
+    });
   })();
+  // 0: not for the other computer
+  function scanOf(code) {
+    if (!/^Meta/.test(code) || winKey) return SCAN[code] || 0;
+    return !isMac ? 0 : code === "MetaLeft" ? SCAN.ControlLeft : SCAN.ControlRight;
+  }
   function hdCtlShow(s) {
     const T = t();
     $("rctl").setAttribute("aria-pressed", String(s.ctl));
     $("rctl").textContent = s.ctl ? T.hdCtlOff : T.hdCtl;
     $("rwin").hidden = !s.ctl;
     $("rbox").classList.toggle("ctl", s.ctl);
-    s.pos = null; s.wx = s.wy = 0;
+    s.pos = null; s.wx = s.wy = s.win = 0;
     if (s.ctl) $("rbox").focus();
     hdKeysLock();
   }
@@ -2061,10 +2086,15 @@
   function hdKeysLock() {
     const k = navigator.keyboard;
     if (!k || !k.lock) return;
-    if (rv && rv.ctl && document.fullscreenElement) k.lock().catch(() => {}); else k.unlock();
+    if (rv && rv.ctl && document.fullscreenElement)
+      k.lock(Object.keys(SCAN).filter(c => scanOf(c))).catch(() => {});
+    else k.unlock();
   }
   document.addEventListener("fullscreenchange", hdKeysLock);
   function hdIn(...e) { if (rv && rv.ctl && !rv.paused) rv.send({ type: "in", e }); }
+  // the windows key goes out only once it is let go or used with something else: when this
+  // computer's own system takes the shortcut (cmd+tab), no start menu opens over there
+  function hdWinNow() { const s = rv; if (s && s.win) { const k = s.win; s.win = 0; hdIn(["k", k, 1]); } }
   // where the pointer is on the picture, 0..65535; the picture is centred in its box
   function hdPos(e) {
     const c = $("rcv"), b = c.getBoundingClientRect(), k = Math.min(b.width / c.width, b.height / c.height);
@@ -2090,7 +2120,7 @@
   $("rcv").addEventListener("mousedown", e => {
     if (!rv || !rv.ctl) return;
     e.preventDefault(); $("rbox").focus();
-    rv.pos = hdPos(e); hdMoveNow();
+    rv.pos = hdPos(e); hdMoveNow(); hdWinNow();
     hdIn(["b", e.button, 1]);
   });
   $("rcv").addEventListener("pointerdown", e => { if (rv && rv.ctl) $("rcv").setPointerCapture(e.pointerId); });   // drags may leave the picture
@@ -2104,16 +2134,23 @@
     s.wx += e.deltaX * k; s.wy -= e.deltaY * k;
     const cut = v => Math.max(-1200, Math.min(1200, Math.trunc(v / 40) * 40));   // thirds of a notch: smooth touchpads
     const x = cut(s.wx), y = cut(s.wy);
-    if (x || y) { s.wx -= x; s.wy -= y; hdMoveNow(); hdIn(["w", x, y]); }
+    if (x || y) { s.wx -= x; s.wy -= y; hdMoveNow(); hdWinNow(); hdIn(["w", x, y]); }
   }, { passive: false });
   function hdKey(e) {
     if (!rv || !rv.ctl) return;
-    const down = e.type === "keydown";
+    const down = e.type === "keydown", meta = /^Meta/.test(e.code);
+    // not sent: the key and its shortcuts stay with this computer
+    if (!winKey && !isMac && (meta || (down && e.metaKey))) return;
     e.preventDefault(); e.stopPropagation();
     if (down && e.ctrlKey && e.altKey && e.shiftKey) { hdIn(["r"]); rv.send({ type: "ctl", on: false }); return; }
-    const k = SCAN[e.code];
+    const k = scanOf(e.code);
     if (!k) return;
     hdMoveNow();
+    if (meta && winKey) {
+      if (down) { if (!e.repeat) rv.win = k; } else { hdWinNow(); hdIn(["k", k, 0]); }
+      return;
+    }
+    if (down) hdWinNow();
     // macs do not report a key going up while cmd is held, and caps lock only every other time
     const mod = /^(Meta|Control|Shift|Alt)/.test(e.code);
     if (e.code === "CapsLock" && isMac) hdIn(["k", k, 1], ["k", k, 0]);
@@ -2122,7 +2159,7 @@
   }
   window.addEventListener("keydown", hdKey, true);
   window.addEventListener("keyup", hdKey, true);
-  const hdLetGo = () => { if (rv && rv.ctl) hdIn(["r"]); };
+  const hdLetGo = () => { if (rv && rv.ctl) { rv.win = 0; hdIn(["r"]); } };
   window.addEventListener("blur", hdLetGo);
   document.addEventListener("visibilitychange", hdLetGo);
   $("rdlg").addEventListener("cancel", e => { if (rv && rv.ctl) e.preventDefault(); });   // escape goes to the other computer
@@ -2338,16 +2375,19 @@
   // account pop-up: change the password, or log out
   function openAcct() {
     const T = t();
-    $("aq").textContent = T.chgTitle;
+    $("aq").textContent = T.setTitle; $("aq2").textContent = T.chgTitle;
+    $("swinl").textContent = T.setWin; $("swinh").textContent = isMac ? T.setWinMac : T.setWinHint;
+    $("swin").checked = winKey;
     $("apw0l").textContent = T.pwOld; $("apw1l").textContent = T.pwNew; $("apw2l").textContent = T.pw2;
     $("aout").textContent = T.logout; $("aclose").textContent = T.close; $("achg").textContent = T.chgBtn;
     for (const id of ["apw0", "apw1", "apw2"]) $(id).value = "";
     $("aerr").textContent = ""; $("aerr").className = "err";
     $("adlg").showModal();
-    $("apw0").focus();
+    $("swin").focus();
   }
   function closeAcct() { if ($("adlg").open) $("adlg").close(); $("acct").focus(); }
   $("acct").addEventListener("click", openAcct);
+  $("swin").addEventListener("change", () => { winKey = $("swin").checked; store.set("ci-winkey", winKey ? "1" : "0"); });
   $("aclose").addEventListener("click", closeAcct);
   $("adlg").addEventListener("cancel", e => { e.preventDefault(); closeAcct(); });
   $("aform").addEventListener("submit", async e => {
