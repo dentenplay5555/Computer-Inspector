@@ -471,6 +471,11 @@
     .addrow input { flex: 1; min-width: 0; }
     .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 
+    /* small screen picture on every card */
+    .prev { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; margin: 0 0 12px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--track); overflow: hidden; cursor: pointer; font: inherit; }
+    .prev:hover { border-color: var(--text); }
+    .prev canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
+    .prev span { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px 16px; font-size: 13px; color: var(--muted); text-align: center; }
         /* live screen viewer */
     #vdlg { width: min(900px, calc(100vw - 32px)); }
     .vimg { display: block; width: 100%; height: auto; min-height: 120px; margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--track); }
@@ -775,9 +780,10 @@
     },
   };
   Object.assign(TXT.th, {
-    watchBtn: "ดูจอ", watchTitle: n => `หน้าจอ ${n}`, watchStop: "หยุดดู", watchWait: "รอภาพจากเครื่อง...",
+    watchTitle: n => `หน้าจอ ${n}`, watchStop: "หยุดดู", watchWait: "รอภาพจากเครื่อง...",
     watchFull: "มีผู้ดูครบจำนวนแล้ว ลองใหม่ภายหลัง", watchDenied: "เครื่องนี้ปฏิเสธการดูจอ (--no-view)",
     watchFail: "เริ่มดูจอไม่สำเร็จ", watchNote: "นักเรียนจะเห็นข้อความว่าครูกำลังดูจอ และระบบบันทึกประวัติการดู",
+    prevOpen: n => `เปิดหน้าจอ ${n} ขนาดใหญ่`, prevWait: "รอภาพหน้าจอ...", prevNone: "ตอนนี้อ่านหน้าจอไม่ได้ (อาจล็อกอยู่)", prevNo: "เครื่องนี้ปฏิเสธการดูจอ (--no-view)",
     hdBtn: "ดูจอเต็มความละเอียด", hdFull: "เต็มจอ", hdCtl: "ควบคุม", hdCtlOff: "หยุดควบคุม", hdWin: "ปุ่ม Windows",
     hdCtlHint: "เมาส์และคีย์บอร์ดของคุณใช้กับเครื่องนี้อยู่ กด Ctrl+Alt+Shift พร้อมกันเพื่อหยุด", hdCtlNo: "เครื่องนี้ไม่อนุญาตให้ควบคุม (--no-control)", hdWait: "กำลังเชื่อมต่อ...",
     hdPaused: "ตอนนี้อ่านหน้าจอไม่ได้ (เครื่องล็อกอยู่ หรือ Windows กำลังขอสิทธิ์ผู้ดูแล) ภาพจะกลับมาเอง",
@@ -797,9 +803,10 @@
       401: "หมดเวลาการเข้าสู่ระบบ" })[x.st] || "ไม่สำเร็จ"}${x.why ? ` (${x.why})` : ""}`,
   });
   Object.assign(TXT.en, {
-    watchBtn: "View screen", watchTitle: n => `Screen of ${n}`, watchStop: "Stop viewing", watchWait: "Waiting for a frame...",
+    watchTitle: n => `Screen of ${n}`, watchStop: "Stop viewing", watchWait: "Waiting for a frame...",
     watchFull: "Too many viewers right now. Try again later", watchDenied: "This computer refuses viewing (--no-view)",
     watchFail: "Could not start viewing", watchNote: "The student sees that the teacher is watching, and each view is logged.",
+    prevOpen: n => `Open the screen of ${n}`, prevWait: "Waiting for the screen...", prevNone: "The screen cannot be read right now (it may be locked)", prevNo: "This computer refuses viewing (--no-view)",
     hdBtn: "Full resolution", hdFull: "Full screen", hdCtl: "Control", hdCtlOff: "Stop control", hdWin: "Windows key",
     hdCtlHint: "Your mouse and keyboard work on this computer. Press Ctrl+Alt+Shift together to stop", hdCtlNo: "This computer does not allow control (--no-control)", hdWait: "Connecting...",
     hdPaused: "The screen cannot be read right now (locked, or Windows is asking for an administrator). The picture comes back by itself.",
@@ -992,8 +999,8 @@
       <div class="head"><div class="name">${esc(nm(m))}</div>${edit}</div>
       <div class="sub"><span class="state ${st}"><span class="dot"></span>${esc(T[st])}</span><span class="meta">${meta}</span></div>
       <div class="spec">${spec}</div>
-      ${off ? "" : `<div class="watchrow"><button type="button" class="btn" data-key="watch:${esc(m.id)}">${esc(T.watchBtn)}</button>${m.remote ? `
-        <button type="button" class="btn" data-key="hd:${esc(m.id)}">${esc(T.hdBtn)}</button>` : ""}${can ? `
+      ${off ? "" : `<button type="button" class="prev" data-key="watch:${esc(m.id)}" aria-label="${esc(T.prevOpen(nm(m)))}" title="${esc(T.prevOpen(nm(m)))}"></button>`}
+      ${off ? "" : `<div class="watchrow">${m.remote ? `<button type="button" class="btn" data-key="hd:${esc(m.id)}">${esc(T.hdBtn)}</button>` : ""}${can ? `
         <button type="button" class="btn" data-key="msg:${esc(m.id)}">${esc(T.msgBtn)}</button>
         <button type="button" class="btn danger" data-key="lock:${esc(m.id)}">${esc(T.lockBtn)}</button>` : ""}</div>`}
       ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ""}
@@ -1528,7 +1535,7 @@
     try {
       const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
       const j = await r.json().catch(() => null);
-      return { ok: r.ok && !!j && j.ok === true, status: r.status, error: j && j.error, why: j && typeof j.why === "string" ? j.why : "" };
+      return { ok: r.ok && !!j && j.ok === true, status: r.status, error: j && j.error, why: j && typeof j.why === "string" ? j.why : "", j };
     } catch (e) { return { ok: false, status: 0 }; }
   }
   const editBtnOf = id => [...document.querySelectorAll("button[data-key]")].find(b => b.dataset.key === "edit:" + id);
@@ -1728,7 +1735,7 @@
     }
     if (mapOn) setHTML($("map"), layout ? renderMap(ms)
       : `<div class="empty"><h2>${esc(T.noMap)}</h2><p>${esc(T.noMapHint)}</p></div>`);
-    else { const inAlert = alertsById(); setHTML($("grid"), ms.map(m => card(m, inAlert)).join("")); }
+    else { const inAlert = alertsById(); setHTML($("grid"), ms.map(m => card(m, inAlert)).join("")); placePrev(); }
   }
 
   for (const b of document.querySelectorAll("#views button"))
@@ -1744,6 +1751,59 @@
   });
   $("askdlg").addEventListener("cancel", e => { e.preventDefault(); answer(false); });   // esc
   $("askdlg").addEventListener("close", () => { if (askDone) answer(false); });
+
+  // the small pictures on the cards. asking for them (POST /thumbs, every 2 s) is what keeps
+  // the server collecting them, so it stops while the cards are not on screen. each picture is
+  // a canvas that outlives the redrawing of its card
+  const prev = new Map();                     // computer id -> {cv, ver, state}
+  const prevOn = () => authState === "in" && view !== "map" && !ed && !document.hidden;
+  function placePrev() {
+    const T = t(), seen = new Set();
+    for (const b of $("grid").querySelectorAll(".prev")) {
+      const id = b.dataset.key.slice(6);
+      seen.add(id);
+      let p = prev.get(id);
+      if (!p) { p = { cv: document.createElement("canvas"), ver: 0, state: "wait" }; p.cv.setAttribute("aria-hidden", "true"); prev.set(id, p); }
+      const text = p.state === "ok" ? "" : p.state === "none" ? T.prevNone : p.state === "no" ? T.prevNo : T.prevWait;
+      if (text) {
+        if (b.textContent !== text || b.contains(p.cv)) { const x = document.createElement("span"); x.textContent = text; b.replaceChildren(x); }
+      } else if (b.firstChild !== p.cv) b.replaceChildren(p.cv);
+    }
+    for (const id of prev.keys()) if (!seen.has(id)) prev.delete(id);   // offline or removed: no old picture
+  }
+  async function prevLoad(id, ver) {
+    const p = prev.get(id);
+    if (!p) return;
+    try {
+      const r = await fetch("/thumb?id=" + encodeURIComponent(id), { cache: "no-store" });
+      if (r.status !== 200) return;
+      const bmp = await createImageBitmap(await r.blob());
+      p.cv.width = bmp.width; p.cv.height = bmp.height;
+      p.cv.getContext("2d").drawImage(bmp, 0, 0);
+      bmp.close();
+      p.ver = ver; p.state = "ok";
+    } catch (e) {}
+  }
+  async function prevTick() {
+    if (prevOn()) {
+      const r = await post("/thumbs", {});
+      const j = r && r.j;
+      if (j && j.ver) {
+        const no = new Set(j.refused || []), none = new Set(j.none || []), todo = [];
+        for (const [id, p] of prev) {
+          if (no.has(id)) p.state = "no";
+          else if (none.has(id)) { p.state = "none"; p.ver = 0; }
+          else if (j.ver[id] && j.ver[id] !== p.ver) todo.push([id, j.ver[id]]);
+        }
+        const next = async () => { while (todo.length) await prevLoad(...todo.shift()); };
+        await Promise.all([next(), next(), next(), next()]);
+        placePrev();
+      }
+    }
+    prevTimer = setTimeout(prevTick, prevOn() ? 1000 : 500);
+  }
+  let prevTimer = setTimeout(prevTick, 500);
+
     // live viewing: POST /watch renews the lease every 5 s, GET /frame one request at a time
   // (the next timer starts only after the previous request finished)
   let v = null;
@@ -2085,7 +2145,10 @@
     const b = e.target.closest("button[data-key^='edit:']");
     if (b) return openEdit(b.dataset.key.slice(5));
     const w = e.target.closest("button[data-key^='watch:']");
-    if (w) return openView(w.dataset.key.slice(6));
+    if (w) {                                  // the picture on the card: opens it large
+      const id = w.dataset.key.slice(6), m = lastDt && lastDt.machines.find(x => x.id === id);
+      return m && m.remote ? openHd(id) : openView(id);
+    }
     const hd = e.target.closest("button[data-key^='hd:']");
     if (hd) return openHd(hd.dataset.key.slice(3));
     const c = e.target.closest("button[data-key^='msg:']");

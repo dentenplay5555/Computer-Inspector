@@ -219,7 +219,7 @@ The dashboard only shows student PCs after logging in with the teacher password.
   the teacher's name.
 - **Audit log:** `audit.log` next to the server gets one line per event, with the time and
   address: logins (and failed ones), log outs, password changes, renames, removals, revokes,
-  seat-map saves, new join keys, screen viewing (start and stop), messages and screen locks,
+  seat-map saves, new join keys, card previews and screen viewing (start and stop), messages and screen locks,
   and agents that joined, rotated their key or were refused.
 
 ## History and abnormal usage
@@ -275,8 +275,25 @@ All of this needs the teacher login (see below). The dashboard uses `GET /me` an
 
 ## Screen viewing
 
-Every online card has **View screen**. The agent only captures while a teacher is
-watching; otherwise its stream thread is idle and nothing is captured.
+Every online card shows a **small picture of the screen**, renewed every 2 seconds (every
+5 seconds with more than 15 computers online). Clicking it opens the screen large: the
+full-resolution view where the computer supports it, else a live view of up to 3 frames a
+second. The agent captures only while a logged-in teacher's dashboard asks for it.
+
+**The pictures on the cards**
+
+- They are collected only while a dashboard shows its cards. With the room map open, the tab
+  in the background, or the dashboard closed or logged out, they stop within about 10 seconds.
+- A notice on the student's computer says that the teacher can see a small preview ("ครูเห็น
+  ภาพย่อของหน้าจอนี้ / Your teacher can see a small preview of this screen"). It shows when
+  previews start, and again after a pause of more than a minute.
+- JPEG at most 640 px wide, in our test 12 to 28 KB each. An unchanged screen sends nothing.
+- The server keeps the newest picture of each computer in memory only. `audit.log` has one
+  "card previews start" and "stop" line for the whole room, not one per computer.
+- Agents from before this feature keep working, but their card stays at "Waiting for the
+  screen...". Update the agent to see the picture.
+
+**The live view**
 
 - **On the student's computer** a notice says the teacher is viewing ("ครูกำลังดูหน้าจอนี้ /
   Your teacher is viewing this screen"): a desktop notification on Linux and macOS, a small
@@ -307,7 +324,9 @@ What each system needs:
 On Linux all monitors are captured as one picture, so several side by side look small.
 
 The dashboard uses `POST /watch` (start or renew, every 5 s), `POST /unwatch` and
-`GET /frame?id=...` (the newest JPEG, `204` while there is none yet).
+`GET /frame?id=...` (the newest JPEG, `204` while there is none yet). For the cards it uses
+`POST /thumbs` (keeps the previews coming; answers with a version number per computer) and
+`GET /thumb?id=...`.
 
 ## Full-resolution view
 
@@ -475,9 +494,10 @@ is read again on every page load.
 
 ## Privacy
  
-Intended for classrooms where users know the system is running. Screen viewing happens
-only while a logged-in teacher is watching, shows a notice on the student's computer, is
-written to the audit log, and nothing is recorded (see "Screen viewing"). Messages and
+Intended for classrooms where users know the system is running. Screens are
+captured only while a logged-in teacher has the dashboard's cards or a view open. That
+includes the small picture of every online computer. The student's computer shows a notice,
+the audit log has the start and stop, and nothing is recorded (see "Screen viewing"). Messages and
 screen locks (see "Host control") are logged the same way. An agent started with
 `--no-view` / `--no-control` refuses them. Remote control shows its own notice, and what is
 typed is never recorded.

@@ -222,6 +222,8 @@ int main(int argc, char *argv[]) {
             refused=true;
             r=0;
           }
+        } else if (type=="thumb") {
+          if (authed) streamer.thumb(m.contains("fresh")&&m["fresh"]==true);
         } else if (type=="stream") {
           if (!authed) break;            // only a signed-in connection may start viewing
           streamer.handle(m);            // checks every field itself

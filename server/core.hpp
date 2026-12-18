@@ -144,6 +144,13 @@ private:
   struct frame_t {std::string jpg; int64_t ts=0; uint16_t seq=0,w=0,h=0;};
   std::map<std::string,frame_t> frames_;
   std::map<std::string,int64_t> watch_;      // id -> lease end (steady clock, ms)
+  // small previews on the dashboard's cards: all computers, while a dashboard shows its cards
+  struct thumb_t {frame_t f; uint64_t ver=0; bool none=false;};   // none: the screen cannot be read now
+  std::map<std::string,thumb_t> thumbs_;
+  int64_t thumb_until_=0;                    // lease end (steady clock, ms); 0: off
+  uint64_t thumb_ver_=0;
+  int thumb_every_=0;                        // seconds between two pictures of one computer
+  void thumb_tick(int tick);
   std::set<std::string> noview_;             // agents that refused with --no-view
   std::map<std::string,std::deque<std::pair<int64_t,size_t>>> frate_;  // (time, bytes) of the last second
   // host control, guarded by mu_: who refuses, the last command per computer (rate limit),

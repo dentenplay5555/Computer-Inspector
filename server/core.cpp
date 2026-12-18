@@ -269,7 +269,7 @@ bool core::start(std::string&err) {
           std::lock_guard<std::mutex> lock(mu_);
           auto it=conns_.find(&ws);
           if (it!=conns_.end()) {
-            if (!it->second.id.empty()) frames_.erase(it->second.id);   // no stale frame left behind
+            if (!it->second.id.empty()) {frames_.erase(it->second.id); thumbs_.erase(it->second.id);}   // no stale frame left behind
             conns_.erase(it);
           }
         }
@@ -427,6 +427,7 @@ void core::loop() {
       }
     alerts_on=std::move(now_on);
     {std::lock_guard<std::mutex> lock(mu_); alerts_=al;}
+    thumb_tick(tick);
         {
       // leases that ran out -> send on:false + audit (outside the lock); bandwidth caps (guide 5.4)
       std::vector<std::string> lapsed;
@@ -614,11 +615,15 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       if (ok) {log(lvl::info,"Key rotated: "+c.id); if (auth_) auth_->audit(ip,"key of "+c.id+" rotated");}
       else log(lvl::warn,"Key rotation for "+c.id+" was not confirmed; the old key stays valid and it is tried again");
     }
+    else if (type=="thumb_none") {
+      std::lock_guard<std::mutex> lock(mu_);
+      if (thumb_until_) {auto&b=thumbs_[c.id]; b.f=frame_t(); b.none=true; b.ver=0;}
+    }
       else if (type=="stream_ack") {
         if (j.contains("ok")&&j["ok"].is_boolean()&&!j["ok"].get<bool>()) {
         {
           std::lock_guard<std::mutex> lock(mu_);
-          noview_.insert(c.id); watch_.erase(c.id); frames_.erase(c.id); frate_.erase(c.id);
+          noview_.insert(c.id); thumbs_.erase(c.id); watch_.erase(c.id); frames_.erase(c.id); frate_.erase(c.id);
         }
         log(lvl::info,c.id+" refuses viewing (--no-view)");
         if (auth_) auth_->audit(ip,"watch refused by agent "+c.id+" (no-view)");
@@ -745,7 +750,15 @@ void core::agent_frame(ix::WebSocket&ws,const std::string&bin) {
     auto it=conns_.find(&ws);
     if (it==conns_.end()||!it->second.authed) return;
     const std::string&id=it->second.id;
-    if (removed_.count(id)||!watch_.count(id)) return;
+    if (removed_.count(id)) return;
+    if (thumb_until_>t) {                     // for the card; a live view's frames serve it too
+      thumb_t&b=thumbs_[id];
+      if (b.none||!b.ver||t-b.f.ts>=900) {
+        b.f.jpg=bin.substr(sp::HDR); b.f.ts=t; b.f.w=p.w; b.f.h=p.h;
+        b.ver=++thumb_ver_; b.none=false;
+      }
+    }
+    if (!watch_.count(id)) return;
     auto&dq=frate_[id];
     while (!dq.empty()&&t-dq.front().first>1000) dq.pop_front();
     if ((int)dq.size()>=sp::MAX_FRAMES_PER_SEC) return;
@@ -753,6 +766,38 @@ void core::agent_frame(ix::WebSocket&ws,const std::string&bin) {
     frame_t&f=frames_[id];                    // newest frame only, never written to disk
     f.jpg=bin.substr(sp::HDR); f.ts=t; f.seq=p.seq; f.w=p.w; f.h=p.h;
   } catch (...) {}
+}
+
+// asks every signed-in agent for a small picture, spread over the seconds in between. only
+// while a dashboard shows its cards
+void core::thumb_tick(int tick) {
+  std::vector<std::pair<std::shared_ptr<ix::WebSocket>,bool>> to;
+  std::vector<std::shared_ptr<ix::WebSocket>> all;
+  bool ended=false;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (!thumb_until_) return;
+    if (steady_ms()>=thumb_until_) {thumb_until_=0; thumbs_.clear(); ended=true;}
+  }
+  if (ended) {if (auth_) auth_->audit("server","card previews stop"); return;}
+  if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    std::map<std::string,std::shared_ptr<ix::WebSocket>> on;   // in a fixed order, for the spreading
+    for (const auto&c:all) {
+      auto it=conns_.find(c.get());
+      if (it!=conns_.end()&&it->second.authed&&!removed_.count(it->second.id)&&!noview_.count(it->second.id)) on[it->second.id]=c;
+    }
+    thumb_every_=(int)on.size()<=sp::THUMB_MANY?sp::THUMB_S:sp::THUMB_MANY_S;
+    int i=0;
+    for (const auto&[id,c]:on) {
+      auto t=thumbs_.find(id);
+      bool have=t!=thumbs_.end()&&t->second.ver&&!t->second.none;
+      if (!have||(i+tick)%thumb_every_==0) to.push_back({c,!have});
+      i++;
+    }
+  }
+  for (auto&[c,fresh]:to) c->send(json{{"type","thumb"},{"fresh",fresh}}.dump());
 }
 
 // all conditions in one place (known id, not no-view, viewer quota), then start or renew the lease
@@ -1128,6 +1173,21 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     if (had) {send_stream(id,false,0,0,0); auth_->audit(ip,"watch stop "+id);}
     return reply(200,"OK",{{"ok",true}});
   }
+  if (post&&u=="/thumbs") {
+    // the dashboard shows its cards: keep the previews coming, and say which ones are new
+    json ver=json::object(),none=json::array(),no=json::array();
+    bool started=false; int every;
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      started=!thumb_until_;
+      thumb_until_=steady_ms()+sp::THUMB_LEASE_MS;
+      for (const auto&[id,b]:thumbs_) {if (b.none) none.push_back(id); else if (b.ver) ver[id]=b.ver;}
+      for (const auto&id:noview_) no.push_back(id);
+      every=thumb_every_;
+    }
+    if (started) auth_->audit(ip,"card previews start");
+    return reply(200,"OK",{{"ok",true},{"every",every},{"ver",ver},{"none",none},{"refused",no}});
+  }
   if (post&&u=="/control") {
     std::string id=str("id"), action=str("action"), text;
     if (id.empty()||(action!="message"&&action!="lock"))
@@ -1188,6 +1248,18 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     head["Content-Type"]="image/jpeg";        // Cache-Control: no-store is already set at the top of http()
     head["X-Seq"]=std::to_string(f.seq);      // lets the dashboard count real fps
     return std::make_shared<ix::HttpResponse>(200,"OK",ix::HttpErrorCode::Ok,head,f.jpg);
+  }
+  const std::string tp="/thumb?id=";
+  if (!post&&u.compare(0,tp.size(),tp)==0) {
+    std::string id,jpg;
+    if (url_dec(u.substr(tp.size()),id)) {
+      std::lock_guard<std::mutex> lock(mu_);
+      auto it=thumbs_.find(id);
+      if (it!=thumbs_.end()&&!removed_.count(id)) jpg=it->second.f.jpg;
+    }
+    if (jpg.empty()) return reply(404,"Not Found",{{"error","no preview"}});
+    head["Content-Type"]="image/jpeg";
+    return std::make_shared<ix::HttpResponse>(200,"OK",ix::HttpErrorCode::Ok,head,jpg);
   }
   if (!post&&u=="/layout.json") {
     // seat map: only this exact path, read from the folder that holds the server executable
