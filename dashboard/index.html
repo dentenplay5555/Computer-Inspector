@@ -474,7 +474,10 @@
         /* live screen viewer */
     #vdlg { width: min(900px, calc(100vw - 32px)); }
     .vimg { display: block; width: 100%; height: auto; min-height: 120px; margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--track); }
-    .watchrow { margin: -6px 0 12px; }
+    .watchrow { margin: -6px 0 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+    /* host control: message to one computer */
+    #cdlg { width: min(520px, calc(100vw - 32px)); }
+    #ctext { width: 100%; box-sizing: border-box; }
     @media (max-width: 600px) {
       header { padding: 12px 16px; }
       main { padding: 16px 16px 32px; }
@@ -595,6 +598,19 @@
       <p class="small" id="vstat" role="status"></p>
       <p class="err" id="verr" role="alert"></p>
       <div class="acts"><button type="button" class="btn primary" id="vclose"></button></div>
+    </dialog>
+    <dialog class="ask" id="cdlg" aria-labelledby="cq">
+      <form id="cform" novalidate>
+        <h2 id="cq"></h2>
+        <label for="ctext" id="ctextl"></label>
+        <textarea id="ctext" maxlength="500" rows="4"></textarea>
+        <p class="small" id="chint"></p>
+        <p class="err" id="cerr" role="alert"></p>
+        <div class="acts">
+          <button type="button" class="btn" id="ccancel"></button>
+          <button type="submit" class="btn primary" id="csend"></button>
+        </div>
+      </form>
     </dialog>
   </main>
 
@@ -738,11 +754,31 @@
     watchBtn: "ดูจอ", watchTitle: n => `หน้าจอ ${n}`, watchStop: "หยุดดู", watchWait: "รอภาพจากเครื่อง...",
     watchFull: "มีผู้ดูครบจำนวนแล้ว ลองใหม่ภายหลัง", watchDenied: "เครื่องนี้ปฏิเสธการดูจอ (--no-view)",
     watchFail: "เริ่มดูจอไม่สำเร็จ", watchNote: "นักเรียนจะเห็นข้อความว่าครูกำลังดูจอ และระบบบันทึกประวัติการดู",
+    msgBtn: "ส่งข้อความ", msgTitle: n => `ส่งข้อความถึง ${n}`, msgLabel: "ข้อความ",
+    msgHint: "แสดงเป็นหน้าต่างบนเครื่องนักเรียนจนกว่าจะกดปิด (ไม่เกิน 500 ตัวอักษร) และระบบบันทึกไว้ในประวัติ",
+    msgSend: "ส่ง", msgEmpty: "พิมพ์ข้อความก่อนส่ง", msgDone: x => `ส่งข้อความถึง ${x.n} แล้ว`,
+    lockBtn: "ล็อกหน้าจอ", lockTitle: n => `ล็อกหน้าจอของ ${n}?`,
+    lockBody: "นักเรียนต้องใช้รหัสผ่านของตัวเองเพื่อปลดล็อก งานที่เปิดไว้ยังอยู่ครบ และระบบบันทึกไว้ในประวัติ",
+    lockYes: "ล็อกหน้าจอ", lockDone: x => `ล็อกหน้าจอของ ${x.n} แล้ว`,
+    ctlFail: x => `${x.n}: ${({
+      403: "เครื่องนี้ปฏิเสธการควบคุม (--no-control)", 404: "ไม่พบเครื่องนี้", 409: "เครื่องนี้ออฟไลน์อยู่",
+      429: "ส่งถี่เกินไป รอ 2 วินาทีแล้วลองใหม่", 502: "ทำบนเครื่องนักเรียนไม่สำเร็จ", 504: "เครื่องไม่ตอบ (agent อาจเป็นรุ่นเก่า)",
+      401: "หมดเวลาการเข้าสู่ระบบ" })[x.st] || "ไม่สำเร็จ"}${x.why ? ` (${x.why})` : ""}`,
   });
   Object.assign(TXT.en, {
     watchBtn: "View screen", watchTitle: n => `Screen of ${n}`, watchStop: "Stop viewing", watchWait: "Waiting for a frame...",
     watchFull: "Too many viewers right now. Try again later", watchDenied: "This computer refuses viewing (--no-view)",
     watchFail: "Could not start viewing", watchNote: "The student sees that the teacher is watching, and each view is logged.",
+    msgBtn: "Message", msgTitle: n => `Message to ${n}`, msgLabel: "Message",
+    msgHint: "Shown in a window on the student's computer until they close it (500 characters at most), and logged.",
+    msgSend: "Send", msgEmpty: "Type a message first", msgDone: x => `Message sent to ${x.n}`,
+    lockBtn: "Lock screen", lockTitle: n => `Lock the screen of ${n}?`,
+    lockBody: "The student unlocks it with their own password; open work stays as it is. This is logged.",
+    lockYes: "Lock screen", lockDone: x => `${x.n}'s screen is locked`,
+    ctlFail: x => `${x.n}: ${({
+      403: "this computer refuses control (--no-control)", 404: "unknown computer", 409: "the computer is offline",
+      429: "too soon, wait 2 seconds and try again", 502: "it did not work on the computer", 504: "no answer (the agent may be too old)",
+      401: "your session ended" })[x.st] || "it did not work"}${x.why ? ` (${x.why})` : ""}`,
   });
   const STATES = ["ok", "warn", "crit", "offline"];
   // group alerts: texts per kind. Always "likely", never a certain cause.
@@ -918,7 +954,9 @@
       <div class="head"><div class="name">${esc(nm(m))}</div>${edit}</div>
       <div class="sub"><span class="state ${st}"><span class="dot"></span>${esc(T[st])}</span><span class="meta">${meta}</span></div>
       <div class="spec">${spec}</div>
-      ${off ? "" : `<div class="watchrow"><button type="button" class="btn" data-key="watch:${esc(m.id)}">${esc(T.watchBtn)}</button></div>`}
+      ${off ? "" : `<div class="watchrow"><button type="button" class="btn" data-key="watch:${esc(m.id)}">${esc(T.watchBtn)}</button>${can ? `
+        <button type="button" class="btn" data-key="msg:${esc(m.id)}">${esc(T.msgBtn)}</button>
+        <button type="button" class="btn danger" data-key="lock:${esc(m.id)}">${esc(T.lockBtn)}</button>` : ""}</div>`}
       ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ""}
       ${off ? `<div class="offrow small">${esc(T.noData(fmtDur(m.age)))}</div>` : ""}
       <div class="metrics">
@@ -1451,7 +1489,7 @@
     try {
       const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
       const j = await r.json().catch(() => null);
-      return { ok: r.ok && !!j && j.ok === true, status: r.status, error: j && j.error };
+      return { ok: r.ok && !!j && j.ok === true, status: r.status, error: j && j.error, why: j && typeof j.why === "string" ? j.why : "" };
     } catch (e) { return { ok: false, status: 0 }; }
   }
   const editBtnOf = id => [...document.querySelectorAll("button[data-key]")].find(b => b.dataset.key === "edit:" + id);
@@ -1732,11 +1770,72 @@
   $("vclose").addEventListener("click", () => $("vdlg").close());
   $("vdlg").addEventListener("close", closeView);   // covers both Esc and the button
 
+  // host control: POST /control waits for the computer's answer (up to 4 s), so the notice
+  // says what really happened there
+  const ctlBtnOf = (kind, id) => [...document.querySelectorAll("button[data-key]")].find(b => b.dataset.key === kind + ":" + id);
+  let cId = null;               // computer the message pop-up is for
+  function labelOf(id) { const m = lastDt && lastDt.machines.find(x => x.id === id); return m ? nm(m) : id; }
+  function ctlNotice(r, id, doneKey) {
+    const n = labelOf(id);
+    notice = r.ok ? { key: doneKey, id: { n } } : { key: "ctlFail", id: { n, st: r.status, why: r.why }, bad: true };
+    render();
+    $("noticex").focus();
+  }
+  function openMsg(id) {
+    const T = t();
+    cId = id;
+    $("cq").textContent = T.msgTitle(labelOf(id));
+    $("ctextl").textContent = T.msgLabel;
+    $("chint").textContent = T.msgHint;
+    $("ccancel").textContent = T.mCancel;
+    $("csend").textContent = T.msgSend;
+    $("cerr").textContent = "";
+    $("ctext").value = "";
+    $("csend").disabled = false;
+    $("cdlg").showModal();
+    $("ctext").focus();
+  }
+  function closeMsg(refocus) {
+    const id = cId;
+    cId = null;
+    if ($("cdlg").open) $("cdlg").close();
+    if (refocus && id) { const b = ctlBtnOf("msg", id); if (b) b.focus(); }
+  }
+  async function sendMsg() {
+    const id = cId, text = $("ctext").value.trim();
+    if (!id) return;
+    if (!text) { $("cerr").textContent = t().msgEmpty; $("ctext").focus(); return; }
+    $("csend").disabled = true;
+    const r = await post("/control", { id, action: "message", text });
+    $("csend").disabled = false;
+    if (cId !== id) return;                       // closed meanwhile
+    if (!r.ok && (r.status === 400 || r.status === 429)) {   // fixable here: keep the text
+      $("cerr").textContent = r.status === 400 ? (r.error || t().msgEmpty) : t().ctlFail({ n: labelOf(id), st: 429 });
+      return;
+    }
+    closeMsg(false);
+    ctlNotice(r, id, "msgDone");
+  }
+  async function lockScreen(id) {
+    const T = t();
+    const ok = await ask({ title: T.lockTitle(labelOf(id)), body: T.lockBody, yes: T.lockYes, no: T.mCancel, back: () => ctlBtnOf("lock", id) });
+    if (!ok) return;
+    const r = await post("/control", { id, action: "lock" });
+    ctlNotice(r, id, "lockDone");
+  }
+  $("cform").addEventListener("submit", e => { e.preventDefault(); sendMsg(); });
+  $("ccancel").addEventListener("click", () => closeMsg(true));
+  $("cdlg").addEventListener("cancel", e => { e.preventDefault(); closeMsg(true); });
+
   $("grid").addEventListener("click", e => {
     const b = e.target.closest("button[data-key^='edit:']");
     if (b) return openEdit(b.dataset.key.slice(5));
     const w = e.target.closest("button[data-key^='watch:']");
-    if (w) openView(w.dataset.key.slice(6));
+    if (w) return openView(w.dataset.key.slice(6));
+    const c = e.target.closest("button[data-key^='msg:']");
+    if (c) return openMsg(c.dataset.key.slice(4));
+    const l = e.target.closest("button[data-key^='lock:']");
+    if (l) lockScreen(l.dataset.key.slice(5));
   });
   $("alerts").addEventListener("click", e => {
     if (!e.target.closest("button[data-key='alert-map']")) return;

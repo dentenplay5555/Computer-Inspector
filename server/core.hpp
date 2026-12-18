@@ -1,5 +1,6 @@
 #pragma once
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -90,6 +91,12 @@ public:
   bool revoke_key(const std::string&id);
   bool joined(const std::string&id) const;
 
+  // host control (README "Host control"): action "message" (with text) or "lock". sends it to
+  // the signed-in agent and waits up to 4 s for its answer. returns 200 done, 403 refused
+  // (--no-control), 404 unknown, 409 offline, 429 too soon, 502 failed on the pc (why says
+  // how), 504 no answer (an older agent ignores it). call without mu_
+  int control(const std::string&id,const std::string&action,const std::string&text,std::string&why);
+
   // teacher login (false / "not started" before the first start())
   bool has_password() const;
   // "" when set; else why ("too short", ...). who: for the audit log
@@ -136,6 +143,16 @@ private:
   std::map<std::string,int64_t> watch_;      // id -> lease end (steady clock, ms)
   std::set<std::string> noview_;             // agents that refused with --no-view
   std::map<std::string,std::deque<std::pair<int64_t,size_t>>> frate_;  // (time, bytes) of the last second
+  // host control, guarded by mu_: who refuses, the last command per computer (rate limit),
+  // commands waiting for an answer (number -> id) and the answers that came
+  struct ctl_ans {bool ok=false; std::string why;};
+  std::set<std::string> noctl_;              // agents that refused with --no-control
+  std::map<std::string,int64_t> ctl_last_;
+  std::map<uint64_t,std::string> ctl_wait_;
+  std::map<uint64_t,ctl_ans> ctl_ans_;
+  uint64_t ctl_n_=0;
+  std::condition_variable ctl_cv_;
+  int send_to(const std::string&id,const std::string&msg);   // signed-in connections reached; call without mu_
   bool meta_loaded_=false;
   std::mutex io_;                    // serializes writes of machines.json
   void load_meta();

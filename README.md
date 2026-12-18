@@ -38,7 +38,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Stat history and per-machine baseline, to flag abnormal usage
 - [x] Grouped alerts (e.g. a whole row goes offline → likely a switch problem)
 - [x] On-demand screen streaming with adaptive quality (Linux X11 / Wayland with grim, Windows, macOS 14+)
-- [ ] Limited host control (send message, lock screen) with authentication
+- [x] Limited host control (send message, lock screen) with authentication
 ## How it works
  
 ```
@@ -216,7 +216,8 @@ The dashboard only shows student PCs after logging in with the teacher password.
   the teacher's name.
 - **Audit log:** `audit.log` next to the server gets one line per event, with the time and
   address: logins (and failed ones), log outs, password changes, renames, removals, revokes,
-  seat-map saves, new join keys, and agents that joined, rotated their key or were refused.
+  seat-map saves, new join keys, screen viewing (start and stop), messages and screen locks,
+  and agents that joined, rotated their key or were refused.
 
 ## History and abnormal usage
 
@@ -305,6 +306,51 @@ On Linux all monitors are captured as one picture, so several side by side look 
 The dashboard uses `POST /watch` (start or renew, every 5 s), `POST /unwatch` and
 `GET /frame?id=...` (the newest JPEG, `204` while there is none yet).
 
+## Host control
+
+Two actions only, on each online card of a logged-in teacher:
+
+- **Message:** a window on the student's computer that stays until they close it, titled
+  "ข้อความจากครู / Message from your teacher". Up to 500 characters; line breaks are kept,
+  other control characters are dropped. At most 3 can be open on one computer at once.
+- **Lock screen:** after a confirmation in the dashboard. The student unlocks it with their
+  own password; open work stays as it is.
+
+There is no shutdown, remote typing or file access.
+
+Safety:
+
+- **Who can:** only a logged-in teacher (see "Teacher login"), and only a computer that has
+  signed in with its own key (see "Joining and keys"). Everything travels over TLS.
+- **Logged:** each message (its first 200 bytes) and each lock is written to `audit.log` with
+  the teacher's address and the result ("done", "refused", "failed", "no answer").
+- **Rate limit:** one action per computer every 2 seconds.
+- **Refusing:** start the agent with `--no-control` and it refuses both actions; the
+  dashboard says so.
+- **Text is data:** the agent never passes the message through a shell. It goes to the
+  dialog program as a single argument (`osascript`, `zenity` / `kdialog`) or straight into
+  `MessageBoxW`.
+
+The server waits up to 4 seconds for the computer to confirm, so the dashboard shows what
+really happened: done, refused, offline, failed on the computer (with the reason), or no
+answer (an agent older than this feature ignores the request).
+
+What each system uses:
+
+| System | Message | Lock |
+|---|---|---|
+| Windows | `MessageBoxW` (on top) | `LockWorkStation()` |
+| macOS | `osascript` dialog (closes itself after an hour) | the Lock Screen call from the Apple menu; if that is missing, `pmset displaysleepnow` (locks when a password is required right after sleep) |
+| Linux | `zenity`, else `kdialog`, else a `notify-send` notice that stays until clicked | `loginctl lock-session`, else `xdg-screensaver`, `gnome-screensaver-command`, `xscreensaver-command` or `dm-tool` |
+
+As with screen viewing, the agent must run in the student's desktop session: a service
+(Windows session 0) or an SSH session cannot show windows or lock the screen.
+
+The dashboard uses `POST /control` with `{"id": "...", "action": "message", "text": "..."}`
+or `{"id": "...", "action": "lock"}`. Answers: `200` done, `400` bad request (empty or too
+long text), `403` refused (`--no-control`), `404` unknown computer, `409` offline, `429`
+too soon, `502` failed on the computer (`why` says how), `504` no answer.
+
 ## Seat map
 
 The dashboard can show the room as a seat map, each seat colored by status. The map is
@@ -361,7 +407,9 @@ is read again on every page load.
  
 Intended for classrooms where users know the system is running. Screen viewing happens
 only while a logged-in teacher is watching, shows a notice on the student's computer, is
-written to the audit log, and nothing is recorded (see "Screen viewing").
+written to the audit log, and nothing is recorded (see "Screen viewing"). Messages and
+screen locks (see "Host control") are logged the same way. An agent started with
+`--no-view` / `--no-control` refuses them.
  
 ## License
  

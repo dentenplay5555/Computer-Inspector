@@ -570,6 +570,18 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
         if (auth_) auth_->audit(ip,"watch refused by agent "+c.id+" (no-view)");
       }
     }
+    else if (type=="control_ack") {
+      // the answer to a host-control command; only for a number we sent to this same computer
+      if (!j.contains("n")||!j["n"].is_number_unsigned()||!j.contains("ok")||!j["ok"].is_boolean()) return;
+      uint64_t n=j["n"].get<uint64_t>();
+      std::string why=str("why");
+      if (why.size()>200) why.resize(200);
+      std::lock_guard<std::mutex> lock(mu_);
+      auto it=ctl_wait_.find(n);
+      if (it==ctl_wait_.end()||it->second!=c.id) return;
+      ctl_ans_[n]={j["ok"].get<bool>(),why};
+      ctl_cv_.notify_all();
+    }
     return;
   }
   if (type!="join"&&type!="auth") return;     // nothing else counts before signing in
@@ -610,6 +622,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
     it->second.authed=true;
     it->second.id=id;
     noview_.erase(id);                        // the agent restarted; it may no longer use --no-view
+    noctl_.erase(id);                         // nor --no-control
     resume=watch_.count(id)>0;                // the teacher is watching while the agent reconnects
   }
   if (type=="join") ws.send(json{{"type","welcome"},{"id",id},{"key",key}}.dump());
@@ -680,6 +693,46 @@ void core::send_stream(const std::string&id,bool on,int fps,int q,int w) {
   std::string s=j.dump();
   for (auto&x:to) x->send(s);
 }
+int core::send_to(const std::string&id,const std::string&msg) {
+  std::vector<std::shared_ptr<ix::WebSocket>> to;
+  if (wsr_) for (const auto&c:wsr_->getClients()) {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto it=conns_.find(c.get());
+    if (it!=conns_.end()&&it->second.authed&&it->second.id==id) to.push_back(c);
+  }
+  for (auto&x:to) x->send(msg);
+  return (int)to.size();
+}
+
+int core::control(const std::string&id,const std::string&action,const std::string&text,std::string&why) {
+  uint64_t n=0;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (!mah_.count(id)||removed_.count(id)) return 404;
+    if (noctl_.count(id)) return 403;
+    int64_t t=steady_ms();
+    auto it=ctl_last_.find(id);
+    if (it!=ctl_last_.end()&&t-it->second<2000) return 429;   // one command per computer every 2 s
+    ctl_last_[id]=t;
+    n=++ctl_n_;
+    ctl_wait_[n]=id;
+  }
+  json j={{"type","control"},{"n",n},{"action",action}};
+  if (action=="message") j["text"]=text;
+  int sent=send_to(id,j.dump());
+  std::unique_lock<std::mutex> lock(mu_);
+  bool got=sent>0&&ctl_cv_.wait_for(lock,std::chrono::seconds(4),[&]{return ctl_ans_.count(n)>0;});
+  ctl_wait_.erase(n);
+  ctl_ans a=ctl_ans_[n];
+  ctl_ans_.erase(n);                         // also an answer that came just after the wait ended
+  if (sent==0) return 409;
+  if (!got) return 504;
+  why=a.why;
+  if (a.ok) return 200;
+  if (a.why=="no-control") {noctl_.insert(id); return 403;}
+  return 502;
+}
+
 std::string core::join_key() const {return keys_?keys_->join_key():std::string();}
 std::string core::new_join_key() {
   if (!keys_) return std::string();
@@ -727,6 +780,24 @@ static std::string cookie_of(const ix::HttpRequestPtr&rq,const std::string&name)
     p=e+1;
   }
   return std::string();
+}
+
+// a teacher's message for host control: control characters dropped (tabs become spaces,
+// line breaks stay), trimmed, 1 to 500 characters. why is set when it cannot be used
+static std::string clean_message(const std::string&in,std::string&why) {
+  std::string s;
+  for (char ch:in) {
+    unsigned char c=(unsigned char)ch;
+    if (c=='\t') s+=' ';
+    else if (c=='\n'||(c>=0x20&&c!=0x7f)) s+=ch;
+  }
+  size_t a=s.find_first_not_of(" \n"), b=s.find_last_not_of(" \n");
+  s=a==std::string::npos?std::string():s.substr(a,b-a+1);
+  size_t chars=0;
+  for (unsigned char c:s) if ((c&0xC0)!=0x80) chars++;   // utf-8: count characters, not bytes
+  if (s.empty()) why="empty message";
+  else if (chars>500) why="too long (500 characters at most)";
+  return s;
 }
 
 ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
@@ -872,6 +943,35 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     }
     if (had) {send_stream(id,false,0,0,0); auth_->audit(ip,"watch stop "+id);}
     return reply(200,"OK",{{"ok",true}});
+  }
+  if (post&&u=="/control") {
+    std::string id=str("id"), action=str("action"), text;
+    if (id.empty()||(action!="message"&&action!="lock"))
+      return reply(400,"Bad Request",{{"error","needs {\"id\": \"...\", \"action\": \"message\" or \"lock\"}"}});
+    if (action=="message") {
+      std::string why;
+      text=clean_message(str("text"),why);
+      if (!why.empty()) return reply(400,"Bad Request",{{"error",why}});
+    }
+    std::string why;
+    int st=control(id,action,text,why);
+    std::string shown=text;
+    if (shown.size()>200) {                   // cut on a character boundary, not inside one
+      size_t k=200;
+      while (k>0&&((unsigned char)shown[k]&0xC0)==0x80) k--;
+      shown=shown.substr(0,k)+"...";
+    }
+    std::string what=action=="lock"?"lock screen of "+id:"message to "+id+": \""+shown+"\"";
+    const char* res=st==200?"done":st==403?"refused by the agent (--no-control)":st==409?"computer offline"
+      :st==502?"failed on the computer":st==504?"no answer from the agent":nullptr;
+    if (res) auth_->audit(ip,what+" ("+res+(why.empty()||st==403?"":": "+why)+")");
+    if (st==200) {log(lvl::info,(action=="lock"?"Screen locked: ":"Message sent to ")+id); return reply(200,"OK",{{"ok",true}});}
+    if (st==404) return reply(404,"Not Found",{{"error","unknown id"}});
+    if (st==403) return reply(403,"Forbidden",{{"error","no-control"}});
+    if (st==409) return reply(409,"Conflict",{{"error","offline"}});
+    if (st==429) return reply(429,"Too Many Requests",{{"error","too soon"}});
+    if (st==502) return reply(502,"Bad Gateway",{{"error","failed"},{"why",why}});
+    return reply(504,"Gateway Timeout",{{"error","no answer"}});
   }
   if (!post&&u=="/snapshot") {
     // the dashboard polls this once a second (same port and certificate as the page)

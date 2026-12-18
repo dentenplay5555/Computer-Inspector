@@ -11,6 +11,7 @@
 #include "pin.hpp"
 #include "keystore.hpp"
 #include "stream.hpp"
+#include "desk.hpp"
 #include "common/tlspin.hpp"
 #include "common/keys.hpp"
 #include "common/exedir.hpp"
@@ -41,6 +42,7 @@ int main(int argc, char *argv[]) {
   std::string id=hn,port="8080",host="127.0.0.1",surl,pin,joinkey,keyfile=exe_dir()+"/agent.key";
   bool id_given=false;
   bool no_view=false;                    // --no-view: refuse screen viewing
+  bool no_control=false;                 // --no-control: refuse messages and locking
   for (int i=1;i<argc;i++) {
     if (std::string(argv[i])=="--server"&&i+1<argc) surl=argv[++i];
     else if (std::string(argv[i])=="--id"&&i+1<argc) {
@@ -72,6 +74,7 @@ int main(int argc, char *argv[]) {
     }
     else if (std::string(argv[i])=="--key-file"&&i+1<argc) keyfile=argv[++i];
     else if (std::string(argv[i])=="--no-view") no_view=true;
+    else if (std::string(argv[i])=="--no-control") no_control=true;
     else if (std::string(argv[i])=="--pin-file"&&i+1<argc) {
       // on the server pc itself: take the pin from the server's certificate file
       std::string err;
@@ -210,6 +213,26 @@ int main(int argc, char *argv[]) {
         } else if (type=="stream") {
           if (!authed) break;            // only a signed-in connection may start viewing
           streamer.handle(m);            // checks every field itself
+        } else if (type=="control") {
+          // host control from the teacher (README "Host control"); only after signing in
+          if (!authed||!m.contains("n")||!m["n"].is_number_unsigned()) break;
+          std::string action=m.contains("action")&&m["action"].is_string()?m["action"].get<std::string>():std::string();
+          std::string why;
+          if (no_control) why="no-control";
+          else if (action=="lock") {
+            std::cout<<"The teacher locked the screen\n";
+            why=desk_lock();
+          } else if (action=="message"&&m.contains("text")&&m["text"].is_string()) {
+            std::string text=m["text"].get<std::string>();
+            if (text.empty()||text.size()>4000) why="bad message";
+            else {
+              std::cout<<"Message from the teacher: "<<text<<'\n';
+              why=desk_message("ข้อความจากครู / Message from your teacher",text);
+            }
+          } else why="unknown action";
+          json a={{"type","control_ack"},{"n",m["n"]},{"ok",why.empty()}};
+          if (!why.empty()) a["why"]=why;
+          ws.send(a.dump());
         }
         break;
       }

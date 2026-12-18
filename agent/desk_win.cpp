@@ -1,4 +1,5 @@
-// desktop notices on windows: a small message box on its own thread, so the agent never waits
+// desktop notices, messages and locking on windows. message boxes run on their own thread,
+// so the agent never waits for the student to close them
 #include "desk.hpp"
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -15,6 +16,7 @@ std::wstring wide(const std::string& s) {
   if (n>0) MultiByteToWideChar(CP_UTF8,0,s.data(),(int)s.size(),&w[0],n);
   return w;
 }
+std::atomic<int> open_msgs{0};
 }
 
 void desk_notify(const std::string& title,const std::string& text) {
@@ -33,4 +35,24 @@ void desk_notify(const std::string& title,const std::string& text) {
       open=false;
     }).detach();
   } catch (...) {}
+}
+
+std::string desk_message(const std::string& title,const std::string& text) {
+  try {
+    if (open_msgs>=3) return "busy";
+    std::wstring t=wide(title),x=wide(text);
+    open_msgs++;
+    std::thread([t,x]{
+      MessageBoxW(nullptr,x.c_str(),t.c_str(),MB_OK|MB_ICONINFORMATION|MB_TOPMOST|MB_SETFOREGROUND);
+      open_msgs--;
+    }).detach();
+    return "";
+  } catch (...) {
+    return "error";
+  }
+}
+
+std::string desk_lock() {
+  if (LockWorkStation()) return "";
+  return "LockWorkStation failed (error "+std::to_string(GetLastError())+")";
 }
