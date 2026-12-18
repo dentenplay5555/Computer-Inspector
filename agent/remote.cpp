@@ -58,10 +58,9 @@ void Remote::handle(const std::string& type,const json& j) {
       int64_t t=now_us();
       std::lock_guard<std::mutex> lock(mu_);
       while (!sent_.empty()&&sent_.front().seq<=n) {
-        if (sent_.front().seq==n) {
-          double d=(double)(t-sent_.front().at)/1000.0;
-          delay_=delay_>0?delay_*0.8+d*0.2:d;
-        }
+        double d=(double)(t-sent_.front().at)/1000.0;
+        seen_.min=seen_.count?std::min(seen_.min,d):d;
+        seen_.sum+=d; seen_.count++;
         sent_.pop_front();
       }
       cv_.notify_all();
@@ -87,10 +86,14 @@ void Remote::loop() {
   desk_banner("");
 }
 
+// pacing: a steady 60 pictures a second while this computer and the network keep up, else a
+// steady half of that. a rate in between, or one that keeps changing, looks like stutter.
+// a still screen is sent 30 times a second too, so the view never falls asleep (cheap: such a
+// frame is a few hundred bytes)
 void Remote::session() {
   const int64_t gen=gen_;
   const int fps=fps_,kmax=kbps_;
-  int kbps=kmax;
+  int kbps=std::min(kmax,15000);
   auto src=make_video_source();
   std::string why;
   if (!src->open(fps,kbps,why)) {
@@ -100,65 +103,97 @@ void Remote::session() {
     return;
   }
   std::fprintf(stderr,"[remote] %dx%d, %s\n",src->width(),src->height(),src->name().c_str());
-  {std::lock_guard<std::mutex> lock(mu_); sent_.clear(); delay_=0;}
+  {std::lock_guard<std::mutex> lock(mu_); sent_.clear(); seen_=seen_t{};}
   state("on",src->name());
   want_key_=false;
-  // at most a quarter of a second of frames on the way (3 at least): this bounds the delay
-  const size_t ahead=(size_t)std::max(3,fps/4);
-  const int64_t gap=1000000/fps;
-  int64_t due=now_us(),stat_at=due+1000000,calm=due,enc_us=0;
-  size_t bytes=0;
-  int frames=0,held=0;
-  bool paused=false;
+
+  bool half=false,paused=false;
+  int rate=fps,slow=0;                       // slow: checks in a row where the work took too long
+  int64_t due=now_us(),last_sent=0,ctl_at=due+250000,stat_at=due+1000000;
+  int64_t calm=due,up_at=due,cut_at=0,fast_at=due,back_off=3000000;    // when things were last bad, raised, may speed up
+  double base=0;                             // the shortest delay seen lately: what is above it is waiting in line
+  struct {size_t bytes=0; int frames=0,held=0; int64_t cap=0,conv=0,enc=0;} c,a;   // per 250 ms, per second
+  double stat_delay=0; int stat_acks=0;
   std::string data;
   while (live(gen)) {
+    int64_t t=now_us();
+    if (t<due) {std::this_thread::sleep_for(std::chrono::microseconds(due-t)); continue;}
+    const int64_t gap=1000000/rate;
+    due+=gap;
+    if (due<t) due=t+gap;                    // too late to catch up: start a new beat
+
+    // frames on the way: at most 150 ms of them (4 at least). this bounds the delay
+    const size_t ahead=(size_t)std::max(4,rate*150/1000);
+    bool full=false;
     {
       std::unique_lock<std::mutex> lock(mu_);
       if (sent_.size()>=ahead) {
-        held++;
-        cv_.wait_for(lock,std::chrono::milliseconds(200),[&]{return sent_.size()<ahead||!live(gen);});
+        c.held++;
+        cv_.wait_for(lock,std::chrono::milliseconds(50),[&]{return sent_.size()<ahead||!live(gen);});
+        full=sent_.size()>=ahead;
         // nothing confirmed for 5 s: the browser may have dropped them; begin again with a key frame
-        if (sent_.size()>=ahead&&now_us()-sent_.back().at>5000000) {sent_.clear(); want_key_=true;}
+        if (full&&now_us()-sent_.back().at>5000000) {sent_.clear(); want_key_=true; full=false;}
       }
     }
     if (!live(gen)) break;
-    int64_t t=now_us();
-    if (t<due) std::this_thread::sleep_for(std::chrono::microseconds(due-t));
-    if (want_key_.exchange(false)) src->force_key();
-    bool full;
-    {std::lock_guard<std::mutex> lock(mu_); full=sent_.size()>=ahead;}
     if (!full) {
-      int64_t at=now_us();
+      if (want_key_.exchange(false)) src->force_key();
+      const int64_t at=now_us();
       bool key=false;
-      auto r=src->next(15,data,key);
+      auto r=src->next(at-last_sent>=1000000/30-3000,data,key);
       if (r==video_source::got::unavailable) {
         if (!paused) {paused=true; state("paused");}
         src->force_key();
         std::unique_lock<std::mutex> lock(mu_);
-        cv_.wait_for(lock,std::chrono::milliseconds(500),[&]{return !live(gen);});
+        cv_.wait_for(lock,std::chrono::milliseconds(300),[&]{return !live(gen);});
+      } else if (r==video_source::got::none) {
+        due=at+2000;                         // look again soon: this way the beat follows the display's
       } else if (r==video_source::got::frame&&data.size()<=rp::MAX_FRAME) {
         if (paused) {paused=false; state("on",src->name());}
-        int64_t end=now_us();
-        due=std::max(due+gap,end-gap);
         {std::lock_guard<std::mutex> lock(mu_); sent_.push_back({++seq_,at});}
         bin_(rp::pack(key,(uint16_t)src->width(),(uint16_t)src->height(),seq_,data));
-        frames++; bytes+=data.size(); enc_us+=end-at;
+        last_sent=at;
+        c.frames++; c.bytes+=data.size();
+        c.cap+=src->last.cap; c.conv+=src->last.conv; c.enc+=src->last.enc;
       }
     }
+
     t=now_us();
+    if (t<ctl_at) continue;
+    const double secs=(double)(t-ctl_at+250000)/1e6;
+    ctl_at=t+250000;
+    seen_t n;
+    {std::lock_guard<std::mutex> lock(mu_); n=seen_; seen_=seen_t{};}
+    const double d=n.count?n.sum/n.count:0;
+    if (n.count) base=base>0?std::min(base+0.5,n.min):n.min;
+    const double line=n.count?d-base:0;      // ms spent waiting in line
+    const int used=(int)((double)c.bytes*8/1000/secs);
+    const bool bad=c.held>0||line>50;
+    if (bad) calm=t;
+    int want=kbps;
+    // congested by what is sent here (a hiccup of the network itself is no reason for a worse picture)
+    if (bad&&used>3000&&t>cut_at+700000) {cut_at=t; want=std::max(rp::KBPS_MIN,std::min(kbps,std::max(used,3000))*3/4);}   // then see if it helped
+    else if (t-calm>1500000&&t-up_at>500000&&used>kbps/2&&kbps<kmax) {want=std::min(kmax,kbps*23/20); up_at=t;}
+    if (want!=kbps) {kbps=want; src->set_kbps(kbps);}
+    a.bytes+=c.bytes; a.frames+=c.frames; a.held+=c.held; a.cap+=c.cap; a.conv+=c.conv; a.enc+=c.enc;
+    stat_delay+=n.sum; stat_acks+=n.count;
+    // between full and half rate
+    const int64_t work=c.frames?(c.cap+c.conv+c.enc)/c.frames:0;
+    slow=c.frames>3&&work>1000000/fps*92/100?slow+1:0;
+    if (!half&&(slow>=3||(bad&&kbps<8000))) {
+      half=true; fast_at=t+back_off; back_off=std::min<int64_t>(back_off*2,60000000);
+    } else if (half&&t>fast_at&&t-calm>3000000&&c.frames&&work<1000000/fps*80/100&&(kbps>=8000||used<kbps/2)) half=false;
+    rate=half?std::max(fps/2,rp::FPS_MIN):fps;
+    c={};
     if (t>=stat_at) {
-      double d;
-      {std::lock_guard<std::mutex> lock(mu_); d=delay_;}
-      // quality follows the delay: down at once, up slowly after 3 calm seconds
-      int want=kbps;
-      if (held>2||d>250) {want=std::max(rp::KBPS_MIN,kbps*7/10); calm=t;}
-      else if (d>120) calm=t;
-      else if (t-calm>3000000&&kbps<kmax) want=std::min(kmax,kbps*12/10+100);
-      if (want!=kbps) {kbps=want; src->set_kbps(kbps);}
-      json j={{"type","remote_state"},{"state","stat"},{"fps",frames},{"kbps",(int)(bytes*8/1000)},
-        {"limit",kbps},{"delay",(int)d},{"enc",frames?(int)(enc_us/frames/1000):0}};
+      const int f=std::max(1,a.frames);
+      const double sec=(double)(t-stat_at+1000000)/1e6;
+      stat_at=t+1000000;
+      json j={{"type","remote_state"},{"state","stat"},{"fps",(int)(a.frames/sec+0.5)},{"kbps",(int)((double)a.bytes*8/1000/sec)},
+        {"limit",kbps},{"delay",stat_acks?(int)(stat_delay/stat_acks):0},{"held",a.held},
+        {"cap",(int)(a.cap/f/100)},{"conv",(int)(a.conv/f/100)},{"enc",(int)(a.enc/f/100)}};   // 0.1 ms each
       text_(j.dump());
-      frames=0; bytes=0; held=0; enc_us=0; stat_at=t+1000000;
+      a={}; stat_delay=0; stat_acks=0;
     }
   }
 }

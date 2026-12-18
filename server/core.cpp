@@ -632,7 +632,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       json o={{"type","remote_state"},{"state",st}};
       std::string why=str("why");
       if (!why.empty()) o["why"]=why.substr(0,200);
-      for (const char*k:{"fps","kbps","limit","delay","enc"})
+      for (const char*k:{"fps","kbps","limit","delay","held","cap","conv","enc"})
         if (j.contains(k)&&j[k].is_number_integer()) o[k]=j[k];
       std::shared_ptr<ix::WebSocket> view;
       {

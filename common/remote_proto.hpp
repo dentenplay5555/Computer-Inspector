@@ -6,7 +6,7 @@
 // full-resolution viewing (README "Full-resolution view"): h.264 from the agent, passed on
 // unchanged by the server, decoded in the browser.
 //
-//  server -> agent   {"type":"remote","on":true,"fps":30,"kbps":8000} / {"type":"remote","on":false}
+//  server -> agent   {"type":"remote","on":true,"fps":60,"kbps":40000}    (upper limits) / {"type":"remote","on":false}
 //                    {"type":"remote_ack","seq":n}      the browser has shown frame n
 //                    {"type":"remote_key"}              the browser needs a key frame
 //  agent -> server   binary frames (below) and
@@ -19,8 +19,8 @@ constexpr uint8_t MAGIC=0xA2;
 constexpr size_t HDR=10;
 constexpr size_t MAX_FRAME=4*1024*1024;
 
-constexpr int FPS_MIN=5, FPS_MAX=60, FPS_DEF=30;
-constexpr int KBPS_MIN=800, KBPS_MAX=20000, KBPS_DEF=10000;
+constexpr int FPS_MIN=5, FPS_MAX=60, FPS_DEF=60;
+constexpr int KBPS_MIN=1000, KBPS_MAX=60000, KBPS_DEF=40000;
 constexpr int MAX_SESSIONS=4;        // on the server, all computers together; one per computer
 
 inline std::string pack(bool key,uint16_t w,uint16_t h,uint32_t seq,const std::string& data) {

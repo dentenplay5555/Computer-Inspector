@@ -312,7 +312,7 @@ The dashboard uses `POST /watch` (start or renew, every 5 s), `POST /unwatch` an
 ## Full-resolution view
 
 **Full resolution** on a card opens the computer's screen at its real size as H.264 video, up
-to 30 frames a second, with the mouse pointer. It is for viewing only. The button appears on
+to 60 frames a second, with the mouse pointer. It is for viewing only. The button appears on
 computers whose agent can do it: **Windows only so far**. A Linux or macOS agent has the
 small view above.
 
@@ -320,23 +320,29 @@ small view above.
   viewing, for as long as the view is open. It can be dragged aside but not closed.
 - **Nothing is recorded.** The server passes the video on and keeps none of it. Start, stop,
   duration and amount of data are in `audit.log`.
+- **Steady pace:** 60 frames a second, or a steady 30 when the computer or the network
+  cannot keep up with 60. An unchanged screen is sent 30 times a second too.
 - **Delay before quality:** the browser confirms every frame it has shown, and the agent
-  waits when too many are unconfirmed. On a slow network the picture gets coarser and less
-  frequent instead of falling behind. An unchanged screen sends nothing.
+  waits when too many are unconfirmed. On a slow network the picture gets coarser instead of
+  falling behind.
+- **Use a cable if you can**, on both computers. Over 2.4 GHz Wi-Fi it works, but the network
+  itself delivers in bursts, and that shows as stutter. A computer with both has two
+  addresses: give the agent (`--host`) the server's cable address.
 - **Limits:** one viewer per computer, 4 full-resolution views at once on the server, up to
-  about 10 Mbit/s each. Logging out ends the view within a second or so.
+  about 40 Mbit/s each. Logging out ends the view within a second or so.
 - **Refusing:** start the agent with `--no-remote` (or `--no-view`, which refuses both kinds).
 - **Browser:** a recent Chrome, Edge, Firefox or Safari (it needs WebCodecs).
 - While the computer is locked, or Windows asks for an administrator, the screen cannot be
   read; the view says so and continues afterwards. Only the primary monitor is sent.
 
-Measured on one Windows 10 virtual machine (1676×912, local network), from capture until a
-test program on the server computer confirmed the frame (a browser adds a few ms to decode):
+Measured on one Windows 10 virtual machine (1676×912, gigabit cable all the way), from capture
+until a test program on the server computer confirmed the frame (a browser adds a few ms to
+decode and show it):
 
 | Screen | Frames a second | Network | Delay | Agent CPU |
 |---|---|---|---|---|
-| Text scrolling over most of the screen | 30 | about 10 Mbit/s | 30 to 75 ms | about 80% of one core |
-| Nearly still (a blinking cursor) | 6 | about 0.03 Mbit/s | 35 to 65 ms | not measured |
+| Text scrolling over most of the screen | 51 to 60 | about 25 Mbit/s | 14 to 16 ms | about 130% of one core |
+| Still | 30 or a little more | about 0.3 Mbit/s | 8 to 10 ms | about 65% of one core |
 
 Encoding runs on the CPU (the H.264 encoder that comes with Windows); graphics cards are not
 used yet. The video goes over a WebSocket, `wss://<server>:8081/remote?id=...`, which needs the

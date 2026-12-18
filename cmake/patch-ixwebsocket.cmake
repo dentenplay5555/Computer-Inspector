@@ -1,12 +1,16 @@
-# two faults of ixwebsocket 11.4.5 that break connections when more is sent than the network
-# takes at once (the full-resolution view does that all the time). applied to the downloaded
-# source when configuring; doing it twice changes nothing
+# changes to ixwebsocket 11.4.5. 1 and 2 are faults that break connections when more is sent
+# than the network takes at once (the full-resolution view does that all the time); 3 and 4
+# make video arrive evenly. applied to the downloaded source when configuring; doing it twice
+# changes nothing
 #
 #  1. after a blocked write, mbedtls must be called again with the same length. the library
 #     called it with everything queued since, and mbedtls then reports bytes as sent that were
 #     not: the other side gets a damaged stream
 #  2. what was still unsent when a connection broke was sent first on the next connection,
 #     ahead of the handshake, so signing in again failed until it was used up
+#  3. the server left nagle's algorithm on: the end of every message could wait for the other
+#     side's next acknowledgement, tens of ms. the client side had it off already
+#  4. sending moved the whole unsent rest to the front after every 16 kb
 function(ix_patch file from to)
   file(READ "${file}" s)
   string(FIND "${s}" "${to}" done)
@@ -47,4 +51,51 @@ ix_patch("${IX_DIR}/IXWebSocketTransport.cpp"
         _rxbuf.clear();
         _chunks.clear();
         std::lock_guard<std::mutex> lock(_socketMutex);
+")
+ix_patch("${IX_DIR}/IXSocketServer.cpp"
+"            if (getConnectedClientsCount() >= _maxConnections)
+"
+"            { // patched: send small messages at once
+                int flag = 1;
+                setsockopt(clientFd, IPPROTO_TCP, TCP_NODELAY, (char*) &flag, sizeof(flag));
+            }
+            if (getConnectedClientsCount() >= _maxConnections)
+")
+ix_patch("${IX_DIR}/IXSocketServer.cpp"
+"#include <stdio.h>
+"
+"#include <stdio.h>
+#ifndef _WIN32 // patched: TCP_NODELAY
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#endif
+")
+ix_patch("${IX_DIR}/IXWebSocketTransport.cpp"
+"        while (_txbuf.size())
+        {
+            ssize_t ret = 0;
+            {
+                std::lock_guard<std::mutex> lock(_socketMutex);
+                ret = _socket->send((char*) &_txbuf[0], _txbuf.size());
+            }
+"
+"        size_t sent = 0; // patched: what was sent is removed once, at the end
+        struct Trim
+        {
+            std::vector<uint8_t>& buf;
+            size_t& n;
+            ~Trim() { buf.erase(buf.begin(), buf.begin() + n); }
+        } trim {_txbuf, sent};
+        while (sent < _txbuf.size())
+        {
+            ssize_t ret = 0;
+            {
+                std::lock_guard<std::mutex> lock(_socketMutex);
+                ret = _socket->send((char*) &_txbuf[sent], _txbuf.size() - sent);
+            }
+")
+ix_patch("${IX_DIR}/IXWebSocketTransport.cpp"
+"                _txbuf.erase(_txbuf.begin(), _txbuf.begin() + ret);
+"
+"                sent += (size_t) ret; // patched
 ")

@@ -24,6 +24,7 @@ public:
 
 private:
   struct sent_t {uint32_t seq; int64_t at;};
+  struct seen_t {double sum=0,min=0; int count=0;};   // delays, capture to shown and confirmed, ms
   void loop();
   void session();
   void state(const char* s,const std::string& why=std::string());
@@ -33,9 +34,9 @@ private:
   std::atomic<bool> run_{false},on_{false},want_key_{false};
   std::atomic<int64_t> gen_{0};              // counts starts, so a quick off/on is seen as a new one
   std::atomic<int> fps_{30},kbps_{8000};
-  std::mutex mu_;                            // guards sent_, delay_
+  std::mutex mu_;                            // guards sent_, seen_
   std::condition_variable cv_;
   std::deque<sent_t> sent_;                  // frames the browser has not confirmed yet
-  double delay_=0;                           // capture to shown and confirmed, ms, smoothed
+  seen_t seen_;                              // since last looked at
   uint32_t seq_=0;                           // never starts over, so late answers do no harm
 };
