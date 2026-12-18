@@ -117,7 +117,7 @@ private:
   int  may_watch(const std::string&id,bool&started);   // 200, 403, 404 or 429
   void send_stream(const std::string&id,bool on,int fps,int q,int w);  // call without mu_
   // tries: sign-in attempts on this connection; one that has not signed in after 10 s is closed
-  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0;};
+  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false;};
   std::map<const void*,conn> conns_;  // agent connections, guarded by mu_
   std::unique_ptr<agent_keys> keys_;  // agents.json; has its own lock
   std::unique_ptr<auth> auth_;        // auth.json, sessions, audit.log; has its own lock

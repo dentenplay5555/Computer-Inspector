@@ -609,6 +609,8 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       std::lock_guard<std::mutex> lock(mu_);
       if (removed_.count(c.id)) return;
       specs_[c.id]={model,static_cast<int16_t>(core_count),ram_mb,j.contains("remote")&&j["remote"]==true,j.contains("input")&&j["input"]==true};
+      auto cn=conns_.find(&ws);
+      if (cn!=conns_.end()) cn->second.old=!j.contains("thumb");    // from before the card previews
     }
     else if (type=="rekeyed") {
       bool ok=keys_->finish_rotation(c.id,c.nonce,str("sig"),now_ms());
@@ -1176,7 +1178,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
   }
   if (post&&u=="/thumbs") {
     // the dashboard shows its cards: keep the previews coming, and say which ones are new
-    json ver=json::object(),none=json::array(),no=json::array();
+    json ver=json::object(),none=json::array(),no=json::array(),old=json::array();
     bool started=false; int every;
     {
       std::lock_guard<std::mutex> lock(mu_);
@@ -1184,10 +1186,11 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
       thumb_until_=steady_ms()+sp::THUMB_LEASE_MS;
       for (const auto&[id,b]:thumbs_) {if (b.none) none.push_back(id); else if (b.ver) ver[id]=b.ver;}
       for (const auto&id:noview_) no.push_back(id);
+      for (const auto&[k,c]:conns_) if (c.authed&&c.old&&!thumbs_.count(c.id)) old.push_back(c.id);
       every=thumb_every_;
     }
     if (started) auth_->audit(ip,"card previews start");
-    return reply(200,"OK",{{"ok",true},{"every",every},{"ver",ver},{"none",none},{"refused",no}});
+    return reply(200,"OK",{{"ok",true},{"every",every},{"ver",ver},{"none",none},{"refused",no},{"old",old}});
   }
   if (post&&u=="/control") {
     std::string id=str("id"), action=str("action"), text;

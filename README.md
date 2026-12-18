@@ -294,8 +294,9 @@ second. The agent captures only while a logged-in teacher's dashboard asks for i
 - JPEG at most 640 px wide, in our test 12 to 28 KB each. An unchanged screen sends nothing.
 - The server keeps the newest picture of each computer in memory only. `audit.log` has one
   "card previews start" and "stop" line for the whole room, not one per computer.
-- Agents from before this feature keep working, but their card stays at "Waiting for the
-  screen...". Update the agent to see the picture.
+- Agents from before this feature keep working, but their card says that the agent is an older
+  version: update and restart it. The same goes for a server that has not been restarted since
+  the update.
 
 **The live view**
 

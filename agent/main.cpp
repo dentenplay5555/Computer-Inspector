@@ -161,6 +161,7 @@ int main(int argc, char *argv[]) {
     a["cpu_model"]=cp_ne();
     a["core"]=std::thread::hardware_concurrency();
     a["ram_tot_mb"]=tot/1024;
+    a["thumb"]=true;                       // knows the card previews
     a["remote"]=Remote::supported()&&!remote.disabled;
     a["input"]=a["remote"]==true&&Remote::can_control()&&!remote.no_input;
     try {

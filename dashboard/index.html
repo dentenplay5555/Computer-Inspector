@@ -809,7 +809,8 @@
     watchTitle: n => `หน้าจอ ${n}`, watchStop: "หยุดดู", watchWait: "รอภาพจากเครื่อง...",
     watchFull: "มีผู้ดูครบจำนวนแล้ว ลองใหม่ภายหลัง", watchDenied: "เครื่องนี้ปฏิเสธการดูจอ (--no-view)",
     watchFail: "เริ่มดูจอไม่สำเร็จ", watchNote: "นักเรียนจะเห็นข้อความว่าครูกำลังดูจอ และระบบบันทึกประวัติการดู",
-    prevOpen: n => `เปิดหน้าจอ ${n} ขนาดใหญ่`, prevWait: "รอภาพหน้าจอ...", prevNone: "ตอนนี้อ่านหน้าจอไม่ได้ (อาจล็อกอยู่)", prevNo: "เครื่องนี้ปฏิเสธการดูจอ (--no-view)",
+    prevOpen: n => `เปิดหน้าจอ ${n} ขนาดใหญ่`, prevWait: "รอภาพหน้าจอ...", prevNone: "ตอนนี้อ่านหน้าจอไม่ได้ (อาจล็อกอยู่)", prevOld: "agent บนเครื่องนี้เป็นรุ่นเก่า อัปเดตแล้วเปิดใหม่เพื่อดูภาพ", prevSrv: "server ที่กำลังทำงานเป็นรุ่นเก่า ปิดแล้วเปิดใหม่เพื่อดูภาพ",
+    prevNo: "เครื่องนี้ปฏิเสธการดูจอ (--no-view)",
     hdBtn: "ดูจอเต็มความละเอียด", hdFull: "เต็มจอ", hdCtl: "ควบคุม", hdCtlOff: "หยุดควบคุม", hdWin: "ปุ่ม Windows",
     hdCtlHint: "เมาส์และคีย์บอร์ดของคุณใช้กับเครื่องนี้อยู่ กด Ctrl+Alt+Shift พร้อมกันเพื่อหยุด", hdCtlNo: "เครื่องนี้ไม่อนุญาตให้ควบคุม (--no-control)", hdWait: "กำลังเชื่อมต่อ...",
     hdPaused: "ตอนนี้อ่านหน้าจอไม่ได้ (เครื่องล็อกอยู่ หรือ Windows กำลังขอสิทธิ์ผู้ดูแล) ภาพจะกลับมาเอง",
@@ -832,7 +833,8 @@
     watchTitle: n => `Screen of ${n}`, watchStop: "Stop viewing", watchWait: "Waiting for a frame...",
     watchFull: "Too many viewers right now. Try again later", watchDenied: "This computer refuses viewing (--no-view)",
     watchFail: "Could not start viewing", watchNote: "The student sees that the teacher is watching, and each view is logged.",
-    prevOpen: n => `Open the screen of ${n}`, prevWait: "Waiting for the screen...", prevNone: "The screen cannot be read right now (it may be locked)", prevNo: "This computer refuses viewing (--no-view)",
+    prevOpen: n => `Open the screen of ${n}`, prevWait: "Waiting for the screen...", prevNone: "The screen cannot be read right now (it may be locked)", prevOld: "The agent on this computer is an older version. Update and restart it to see the screen.", prevSrv: "The running server is an older version. Restart it to see the screen.",
+    prevNo: "This computer refuses viewing (--no-view)",
     hdBtn: "Full resolution", hdFull: "Full screen", hdCtl: "Control", hdCtlOff: "Stop control", hdWin: "Windows key",
     hdCtlHint: "Your mouse and keyboard work on this computer. Press Ctrl+Alt+Shift together to stop", hdCtlNo: "This computer does not allow control (--no-control)", hdWait: "Connecting...",
     hdPaused: "The screen cannot be read right now (locked, or Windows is asking for an administrator). The picture comes back by itself.",
@@ -1791,7 +1793,7 @@
       seen.add(id);
       let p = prev.get(id);
       if (!p) { p = { cv: document.createElement("canvas"), ver: 0, state: "wait" }; p.cv.setAttribute("aria-hidden", "true"); prev.set(id, p); }
-      const text = p.state === "ok" ? "" : p.state === "none" ? T.prevNone : p.state === "no" ? T.prevNo : T.prevWait;
+      const text = p.state === "ok" ? "" : p.state === "none" ? T.prevNone : p.state === "no" ? T.prevNo : p.state === "old" ? T.prevOld : p.state === "srv" ? T.prevSrv : T.prevWait;
       if (text) {
         if (b.textContent !== text || b.contains(p.cv)) { const x = document.createElement("span"); x.textContent = text; b.replaceChildren(x); }
       } else if (b.firstChild !== p.cv) b.replaceChildren(p.cv);
@@ -1815,10 +1817,15 @@
     if (prevOn()) {
       const r = await post("/thumbs", {});
       const j = r && r.j;
-      if (j && j.ver) {
-        const no = new Set(j.refused || []), none = new Set(j.none || []), todo = [];
+      if (r && r.status === 404) {            // a server from before the previews, with a newer page
+        for (const p of prev.values()) p.state = "srv";
+        placePrev();
+      } else if (j && j.ver) {
+        const old = new Set(j.old || []), no = new Set(j.refused || []), none = new Set(j.none || []), todo = [];
         for (const [id, p] of prev) {
           if (no.has(id)) p.state = "no";
+          else if (old.has(id)) p.state = "old";
+          else if (p.state === "srv" || p.state === "old") { p.state = "wait"; p.ver = 0; }
           else if (none.has(id)) { p.state = "none"; p.ver = 0; }
           else if (j.ver[id] && j.ver[id] !== p.ver) todo.push([id, j.ver[id]]);
         }
