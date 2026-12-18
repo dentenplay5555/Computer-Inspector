@@ -13,6 +13,9 @@
 #include "stream.hpp"
 #include "desk.hpp"
 #include "remote.hpp"
+#if defined(HAVE_WAYLAND_FEED)||defined(HAVE_X11_FEED)
+#include "feed.hpp"
+#endif
 #include "common/tlspin.hpp"
 #include "common/keys.hpp"
 #include "common/exedir.hpp"
@@ -78,6 +81,9 @@ int main(int argc, char *argv[]) {
     else if (std::string(argv[i])=="--no-view") no_view=true;
     else if (std::string(argv[i])=="--no-control") no_control=true;
     else if (std::string(argv[i])=="--no-remote") no_remote=true;
+#if defined(HAVE_WAYLAND_FEED)||defined(HAVE_X11_FEED)
+    else if (std::string(argv[i])=="--monitor"&&i+1<argc) set_monitor(argv[++i]);
+#endif
     else if (std::string(argv[i])=="--pin-file"&&i+1<argc) {
       // on the server pc itself: take the pin from the server's certificate file
       std::string err;

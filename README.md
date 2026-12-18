@@ -39,9 +39,9 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Grouped alerts (e.g. a whole row goes offline → likely a switch problem)
 - [x] On-demand screen streaming with adaptive quality (Linux X11 / Wayland with grim, Windows, macOS 14+)
 - [x] Limited host control (send message, lock screen) with authentication
-- [x] Full-resolution view with low delay (Windows)
-- [x] Remote mouse and keyboard (Windows)
-- [ ] Full-resolution view, mouse and keyboard on Linux and macOS
+- [x] Full-resolution view with low delay (Windows, Linux)
+- [x] Remote mouse and keyboard (Windows, Linux)
+- [ ] Full-resolution view, mouse and keyboard on macOS
 ## How it works
  
 ```
@@ -57,6 +57,7 @@ server/      receives data from agents and serves the dashboard
 server/gui/  native window for the server (Dear ImGui + GLFW)
 common/      code shared by agent and server (TLS certificate pin)
 dashboard/   web page for the teacher
+protocols/   Wayland protocols the Linux agent speaks
 docs/        API reference and test notes
 ```
  
@@ -332,11 +333,12 @@ The dashboard uses `POST /watch` (start or renew, every 5 s), `POST /unwatch` an
 
 **Full resolution** on a card opens the computer's screen at its real size as H.264 video, up
 to 60 frames a second, with the mouse pointer. The button appears on
-computers whose agent can do it: **Windows only so far**. A Linux or macOS agent has the
+computers whose agent can do it: Windows, and Linux as described below. A macOS agent has the
 small view above.
 
 - **On the student's computer** a red banner at the top of the screen says the teacher is
-  viewing, for as long as the view is open. It can be dragged aside but not closed.
+  viewing, for as long as the view is open. It can be dragged aside but not closed. On Linux it
+  is a notification that stays until viewing ends; the student can dismiss it.
 - **Nothing is recorded.** The server passes the video on and keeps none of it. Start, stop,
   duration and amount of data are in `audit.log`.
 - **Steady pace:** 60 frames a second, or a steady 30 when the computer or the network
@@ -352,7 +354,8 @@ small view above.
 - **Refusing:** start the agent with `--no-remote` (or `--no-view`, which refuses both kinds).
 - **Browser:** a recent Chrome, Edge, Firefox or Safari (it needs WebCodecs).
 - While the computer is locked, or Windows asks for an administrator, the screen cannot be
-  read; the view says so and continues afterwards. Only the primary monitor is sent.
+  read; the view says so and continues afterwards. Only one monitor is sent: the primary one, or
+  on Linux the one given with `--monitor`.
 
 Measured on one Windows 10 virtual machine (1676×912, gigabit cable all the way), from capture
 until a test program on the server computer confirmed the frame (a browser adds a few ms to
@@ -362,6 +365,38 @@ decode and show it):
 |---|---|---|---|---|
 | Text scrolling over most of the screen | 51 to 60 | about 25 Mbit/s | 14 to 16 ms | about 130% of one core |
 | Still | 30 or a little more | about 0.3 Mbit/s | 8 to 10 ms | about 65% of one core |
+
+On a Linux laptop (i5-12500H, Hyprland, 1920×1080, same cable and method), text scrolling over
+the whole screen ran at about 59 frames a second with 7 to 13 ms delay and 80 to 120% of one
+core; a still screen took 25 to 45%.
+
+#### Linux
+
+| Session | Capture | Mouse and keyboard |
+|---|---|---|
+| Wayland with `wlr-screencopy`: Hyprland, Sway, ... | `wlr-screencopy` | virtual pointer and keyboard of the compositor |
+| X11 | shared memory (`XShm`) | `XTest` |
+| Wayland on GNOME or KDE | not possible yet: log in to an X11 session | |
+
+The video is encoded by the system's libavcodec (FFmpeg) with x264, or OpenH264 where that is
+missing. Nothing needs root. The agent must be built where these are installed; without them
+it is built without the full-resolution view, and CMake says so:
+
+```
+sudo pacman -S pkgconf ffmpeg wayland libxkbcommon libx11 libxext libxfixes libxrandr libxtst
+```
+
+```
+sudo apt install pkg-config libavcodec-dev libavutil-dev libwayland-dev libxkbcommon-dev libx11-dev libxext-dev libxfixes-dev libxrandr-dev libxtst-dev
+```
+
+With several monitors, `--monitor <name>` picks one (`HDMI-A-1`, `eDP-1`; `hyprctl monitors` or
+`xrandr` lists them). Without it, X11 sends the primary one and Wayland the first one the
+compositor names. A monitor turned on its side is sent as it is, not turned upright.
+
+Tested on Arch Linux with Hyprland. X11 was tested with a full Xwayland server, which ignores
+Shift, Ctrl and Alt from `XTest`, so key combinations are still to be tried on a real X.Org
+desktop. Sway, other distributions and OpenH264 have not been tried.
 
 ### Mouse and keyboard
 

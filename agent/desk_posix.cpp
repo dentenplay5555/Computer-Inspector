@@ -4,11 +4,15 @@
 #include "desk.hpp"
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
+#include <cstdio>
 #include <fcntl.h>
 #include <functional>
+#include <mutex>
 #include <spawn.h>
 #include <sys/wait.h>
 #include <thread>
+#include <unistd.h>
 #include <vector>
 #ifdef __APPLE__
 #include <dlfcn.h>
@@ -17,15 +21,16 @@
 extern char** environ;
 
 namespace {
-// starts args[0] (looked up in PATH); -1 if it could not be started, else its pid
-pid_t spawn(const std::vector<std::string>& args) {
+// starts args[0] (looked up in PATH), its output to out; -1 if it could not be started, else its pid
+pid_t spawn(const std::vector<std::string>& args,int out=-1) {
   std::vector<char*> av;
   for (const auto& a:args) av.push_back(const_cast<char*>(a.c_str()));
   av.push_back(nullptr);
   posix_spawn_file_actions_t fa;
   posix_spawn_file_actions_init(&fa);
   posix_spawn_file_actions_addopen(&fa,0,"/dev/null",O_RDONLY,0);
-  posix_spawn_file_actions_addopen(&fa,1,"/dev/null",O_WRONLY,0);
+  if (out>=0) posix_spawn_file_actions_adddup2(&fa,out,1);
+  else posix_spawn_file_actions_addopen(&fa,1,"/dev/null",O_WRONLY,0);
   posix_spawn_file_actions_addopen(&fa,2,"/dev/null",O_WRONLY,0);
   pid_t pid=0;
   int rc=posix_spawnp(&pid,av[0],&fa,nullptr,av.data(),environ);
@@ -66,7 +71,74 @@ void desk_notify(const std::string& title,const std::string& text) {
   } catch (...) {}
 }
 
-void desk_banner(const std::string&) {}
+#ifdef __APPLE__
+void desk_banner(const std::string&) {}      // no full-resolution view yet
+#else
+namespace {
+// a notification that stays until it is taken away again. gdbus comes with every desktop that
+// has notifications. its own thread, as a desktop without them answers late or never
+class banner {
+public:
+  ~banner() {
+    {std::lock_guard<std::mutex> l(mu_); end_=true; want_.clear();}
+    cv_.notify_all();
+    if (th_.joinable()) th_.join();
+  }
+  void set(const std::string& text) {
+    std::lock_guard<std::mutex> l(mu_);
+    if (text==want_) return;
+    want_=text;
+    if (!th_.joinable()) th_=std::thread([this]{run();});
+    cv_.notify_all();
+  }
+private:
+  void run() {
+    std::unique_lock<std::mutex> l(mu_);
+    for (;;) {
+      cv_.wait(l,[&]{return end_||want_!=shown_;});
+      if (want_==shown_) return;             // end_, and nothing left to take away
+      shown_=want_;
+      const std::string t=shown_;
+      l.unlock();
+      if (t.empty()) {if (id_) call("CloseNotification",{std::to_string(id_)}); id_=0;}
+      else {
+        // the id in the answer "(uint32 7,)" lets the next call replace this one
+        std::string a=call("Notify",{"'Computer Inspector'",std::to_string(id_),"''","'Computer Inspector'","'"+t+"'",
+          "@as []","{'urgency': <byte 2>, 'resident': <true>}","0"});
+        unsigned n=0;
+        if (std::sscanf(a.c_str(),"(uint32 %u",&n)==1) id_=n;
+        else desk_notify("Computer Inspector",t);
+      }
+      l.lock();
+    }
+  }
+  static std::string call(const char* method,const std::vector<std::string>& args) {
+    std::vector<std::string> v={"gdbus","call","--session","--timeout","3","--dest","org.freedesktop.Notifications",
+      "--object-path","/org/freedesktop/Notifications","--method",std::string("org.freedesktop.Notifications.")+method,"--"};
+    v.insert(v.end(),args.begin(),args.end());
+    int p[2];
+    if (pipe2(p,O_CLOEXEC)!=0) return "";
+    pid_t pid=spawn(v,p[1]);
+    close(p[1]);
+    std::string out;
+    char b[256];
+    for (ssize_t n;pid>0&&(n=read(p[0],b,sizeof b))>0;) out.append(b,(size_t)n);
+    close(p[0]);
+    if (pid>0) {int st=0; waitpid(pid,&st,0);}
+    return out;
+  }
+  std::mutex mu_;
+  std::condition_variable cv_;
+  std::thread th_;
+  std::string want_,shown_;                  // "": nothing
+  unsigned id_=0;                            // the notification on the screen
+  bool end_=false;
+};
+}
+void desk_banner(const std::string& text) {
+  try {static banner b; b.set(text);} catch (...) {}
+}
+#endif
 
 std::string desk_message(const std::string& title,const std::string& text) {
   try {

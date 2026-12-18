@@ -13,6 +13,13 @@ nlohmann/json (agent/json.hpp, https://github.com/nlohmann/json)
 stb_image_write 1.19 (third_party/stb_image_write.h, https://github.com/nothings/stb)
   License: public domain or MIT, at your choice. Used by agent (JPEG frames for screen viewing).
 
+FFmpeg libavcodec / libavutil (https://ffmpeg.org)
+  License: LGPL 2.1 or later; GPL if your system's copy was built with x264. Not included:
+  the Linux agent links to the copy installed on the system (full-resolution view).
+
+libwayland, libxkbcommon, libX11, libXext, libXfixes, libXrandr, libXtst
+  License: MIT / X11. Not included: the Linux agent links to the system's copies.
+
 Dear ImGui (https://github.com/ocornut/imgui)
   License: MIT. Used by server_gui.
 

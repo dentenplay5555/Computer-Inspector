@@ -5,8 +5,8 @@
 // a short notice that goes away by itself; returns at once, never throws
 void desk_notify(const std::string& title,const std::string& text);
 
-// a small banner that stays on top of everything until called with "" (windows only so far;
-// the full-resolution view is too)
+// says who is watching until called with "": a banner on top of everything on windows, a
+// notification that stays on linux (macos: not yet)
 void desk_banner(const std::string& text);
 
 // host control. both return "" when done, else why not; they never throw

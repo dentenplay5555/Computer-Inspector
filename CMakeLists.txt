@@ -83,8 +83,8 @@ endif()
 # on linux, and grim (a program, looked up when viewing starts) in wayland sessions. without
 # the x11 headers linux uses the stub: only wayland sessions can be viewed
 set(AGENT_SCREEN agent/screen_stub.cpp)
-set(AGENT_VIDEO  agent/video_stub.cpp)   # full-resolution view: windows only so far
-set(AGENT_INPUT  agent/input_stub.cpp)   # remote mouse and keyboard: likewise
+set(AGENT_VIDEO  agent/video_stub.cpp)   # full-resolution view
+set(AGENT_INPUT  agent/input_stub.cpp)   # remote mouse and keyboard
 if(WIN32)
   set(AGENT_SCREEN agent/screen_win.cpp)
   set(AGENT_DESK   agent/desk_win.cpp)
@@ -127,6 +127,47 @@ if(NOT WIN32 AND NOT APPLE)
   else()
     message(WARNING "X11 development files not found (Debian/Ubuntu: libx11-dev): X11 sessions cannot be viewed")
   endif()
+  # full-resolution view, mouse and keyboard: libavcodec encodes; wayland sessions need
+  # wayland-client, wayland-scanner and xkbcommon, x11 sessions a few small x libraries
+  find_package(PkgConfig)
+  if(PKG_CONFIG_FOUND)
+    pkg_check_modules(AV     IMPORTED_TARGET libavcodec>=58.134 libavutil)
+    pkg_check_modules(WLC    IMPORTED_TARGET wayland-client xkbcommon)
+    pkg_check_modules(XFULL  IMPORTED_TARGET x11 xext xfixes xrandr xtst)
+  endif()
+  find_program(WAYLAND_SCANNER wayland-scanner)
+  set(AGENT_FULL_LIBS)
+  if(AV_FOUND AND WLC_FOUND AND WAYLAND_SCANNER)
+    list(APPEND AGENT_FULL agent/wayland_link.cpp agent/feed_wayland.cpp)
+    list(APPEND AGENT_FULL_INPUT agent/input_wayland.cpp)
+    list(APPEND AGENT_FULL_LIBS PkgConfig::WLC)
+    list(APPEND AGENT_FULL_DEFS HAVE_WAYLAND_FEED)
+    set(WL_GEN ${CMAKE_BINARY_DIR}/protocols)
+    file(MAKE_DIRECTORY ${WL_GEN})
+    foreach(p wlr-screencopy-unstable-v1 wlr-virtual-pointer-unstable-v1 virtual-keyboard-unstable-v1)
+      set(xml ${CMAKE_SOURCE_DIR}/protocols/${p}.xml)
+      add_custom_command(OUTPUT ${WL_GEN}/${p}.c ${WL_GEN}/${p}-client-protocol.h
+        COMMAND ${WAYLAND_SCANNER} client-header ${xml} ${WL_GEN}/${p}-client-protocol.h
+        COMMAND ${WAYLAND_SCANNER} private-code ${xml} ${WL_GEN}/${p}.c
+        DEPENDS ${xml})
+      list(APPEND AGENT_FULL ${WL_GEN}/${p}.c ${WL_GEN}/${p}-client-protocol.h)
+    endforeach()
+  endif()
+  if(AV_FOUND AND XFULL_FOUND)
+    list(APPEND AGENT_FULL agent/feed_x11.cpp)
+    list(APPEND AGENT_FULL_INPUT agent/input_x11.cpp)
+    list(APPEND AGENT_FULL_LIBS PkgConfig::XFULL)
+    list(APPEND AGENT_FULL_DEFS HAVE_X11_FEED)
+  endif()
+  if(AGENT_FULL)
+    list(APPEND AGENT_FULL_LIBS PkgConfig::AV)
+    set(AGENT_VIDEO agent/video_linux.cpp ${AGENT_FULL})
+    set(AGENT_INPUT agent/input_linux.cpp ${AGENT_FULL_INPUT})
+    message(STATUS "Full-resolution view: ${AGENT_FULL_DEFS}")
+  else()
+    message(WARNING "No full-resolution view or remote control: needs libavcodec, and either "
+      "wayland-client + xkbcommon or the x11 libraries (README, \"Full-resolution view\")")
+  endif()
 endif()
 # warning flags: GCC / Clang / MinGW use -Wall -Wextra, Visual Studio's cl.exe does not know them.
 # cl.exe also needs /utf-8 (the Thai strings are UTF-8) and NOMINMAX (windows.h defines
@@ -159,6 +200,11 @@ target_include_directories(agent PRIVATE ${CMAKE_SOURCE_DIR})
 target_compile_options(agent PRIVATE ${WARN_FLAGS})
 if(AGENT_SCREEN STREQUAL "agent/screen_x11.cpp")
   target_link_libraries(agent PRIVATE X11::X11)
+endif()
+if(AGENT_FULL)
+  target_link_libraries(agent PRIVATE ${AGENT_FULL_LIBS})
+  target_compile_definitions(agent PRIVATE ${AGENT_FULL_DEFS})
+  target_include_directories(agent PRIVATE ${CMAKE_BINARY_DIR}/protocols ${CMAKE_SOURCE_DIR}/agent)
 endif()
 if(APPLE)
   target_link_libraries(agent PRIVATE "-framework Foundation" "-framework CoreGraphics" "-framework ScreenCaptureKit")
