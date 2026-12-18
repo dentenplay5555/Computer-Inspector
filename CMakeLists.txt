@@ -78,7 +78,8 @@ else()
   set(SERVER_PLATFORM server/netinfo_linux.cpp)
 endif()
 # screen capture for the agent (live viewing): gdi on windows, screencapturekit on macos, x11
-# on linux. without x11 headers linux uses the stub (grab() returns false: viewing never starts)
+# on linux, and grim (a program, looked up when viewing starts) in wayland sessions. without
+# the x11 headers linux uses the stub: only wayland sessions can be viewed
 set(AGENT_SCREEN agent/screen_stub.cpp)
 if(WIN32)
   set(AGENT_SCREEN agent/screen_win.cpp)
@@ -91,14 +92,14 @@ elseif(APPLE)
   set_source_files_properties(agent/screen_mac.mm PROPERTIES LANGUAGE CXX
     COMPILE_OPTIONS "-xobjective-c++;-fobjc-arc")
 else()
-  set(AGENT_DESK   agent/desk_posix.cpp)
+  set(AGENT_DESK   agent/desk_posix.cpp agent/screen_wayland.cpp)
 endif()
 if(NOT WIN32 AND NOT APPLE)
   find_package(X11)
   if(X11_FOUND)
     set(AGENT_SCREEN agent/screen_x11.cpp)
   else()
-    message(WARNING "X11 development files not found (Debian/Ubuntu: libx11-dev): screen viewing disabled")
+    message(WARNING "X11 development files not found (Debian/Ubuntu: libx11-dev): X11 sessions cannot be viewed")
   endif()
 endif()
 # warning flags: GCC / Clang / MinGW use -Wall -Wextra, Visual Studio's cl.exe does not know them.

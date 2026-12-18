@@ -37,7 +37,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Classroom seat map
 - [x] Stat history and per-machine baseline, to flag abnormal usage
 - [x] Grouped alerts (e.g. a whole row goes offline → likely a switch problem)
-- [x] On-demand screen streaming with adaptive quality (Linux X11, Windows, macOS 14+)
+- [x] On-demand screen streaming with adaptive quality (Linux X11 / Wayland with grim, Windows, macOS 14+)
 - [ ] Limited host control (send message, lock screen) with authentication
 ## How it works
  
@@ -295,9 +295,12 @@ What each system needs:
 
 | System | Capture | Needs |
 |---|---|---|
-| Linux | X11 (`XGetImage`) | `libx11-dev` when building. Wayland sessions are not supported yet: start an X11 session (Xorg), or viewing shows nothing. |
+| Linux, X11 session | `XGetImage` | `libx11-dev` when building. |
+| Linux, Wayland session | the `grim` program | `grim` installed, and a compositor that supports it (Hyprland, Sway, ...). GNOME and KDE do not: log in to an X11 session there. |
 | Windows | GDI, primary monitor | Nothing extra. The agent must run in the student's own session (not as a service): the lock screen and session 0 cannot be captured. |
 | macOS 14+ | ScreenCaptureKit, main display | **Screen recording permission** for the app that starts the agent (Terminal, for example): System Settings > Privacy & Security > Screen & System Audio Recording. The first view asks for it; start the agent again after allowing it. |
+
+On Linux all monitors are captured as one picture, so several side by side look small.
 
 The dashboard uses `POST /watch` (start or renew, every 5 s), `POST /unwatch` and
 `GET /frame?id=...` (the newest JPEG, `204` while there is none yet).
