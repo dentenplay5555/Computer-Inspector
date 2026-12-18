@@ -335,10 +335,9 @@ The dashboard uses `POST /watch` (start or renew, every 5 s), `POST /unwatch` an
 
 ## Full-resolution view
 
-**Full resolution** on a card opens the computer's screen at its real size as H.264 video, up
-to 60 frames a second, with the mouse pointer. The button appears on
-computers whose agent can do it: Windows, and Linux as described below. A macOS agent has the
-small view above.
+Clicking the picture on a card ("Click to view") opens the computer's screen at its real size
+as H.264 video, up to 60 frames a second, with the mouse pointer, on computers whose agent can
+do it: Windows, and Linux as described below. A macOS agent has the small live view above.
 
 - **On the student's computer** a red banner at the top of the screen says the teacher is
   viewing, for as long as the view is open. It can be dragged aside but not closed. On Linux it

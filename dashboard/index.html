@@ -477,11 +477,18 @@
     .prev { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; margin: 0 0 12px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--track); overflow: hidden; cursor: pointer; font: inherit; }
     .prev:hover { border-color: var(--text); }
     .prev canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
-    .prev span { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px 16px; font-size: 13px; color: var(--muted); text-align: center; }
+    .prev:disabled { cursor: default; border-color: var(--line); }
+    /* "click to view" on the picture, always there (a touch screen has no hover) */
+    .prev .cue { position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: rgba(10, 14, 15, .78); color: #fff; font-size: 13px; font-weight: 600; line-height: 1.2; }
+    .prev .cue svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .prev:hover .cue, .prev:focus-visible .cue { background: #fff; color: #10201e; }
+    .prev:disabled .cue { display: none; }
+    .prev .say { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px 16px 34px; font-size: 13px; color: var(--muted); text-align: center; }
+    .prev:disabled .say { padding-bottom: 8px; }
         /* live screen viewer */
     #vdlg { width: min(900px, calc(100vw - 32px)); }
     .vimg { display: block; width: 100%; height: auto; min-height: 120px; margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--track); }
-    .watchrow { margin: -6px 0 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+    .watchrow { margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 8px; }
     /* full-resolution view */
     #rdlg { width: calc(100vw - 32px); max-width: none; height: calc(100dvh - 32px); max-height: none; padding: 12px; box-sizing: border-box; }
     #rdlg[open] { display: flex; flex-direction: column; gap: 8px; }
@@ -809,9 +816,9 @@
     watchTitle: n => `หน้าจอ ${n}`, watchStop: "หยุดดู", watchWait: "รอภาพจากเครื่อง...",
     watchFull: "มีผู้ดูครบจำนวนแล้ว ลองใหม่ภายหลัง", watchDenied: "เครื่องนี้ปฏิเสธการดูจอ (--no-view)",
     watchFail: "เริ่มดูจอไม่สำเร็จ", watchNote: "นักเรียนจะเห็นข้อความว่าครูกำลังดูจอ และระบบบันทึกประวัติการดู",
-    prevOpen: n => `เปิดหน้าจอ ${n} ขนาดใหญ่`, prevWait: "รอภาพหน้าจอ...", prevNone: "ตอนนี้อ่านหน้าจอไม่ได้ (อาจล็อกอยู่)", prevOld: "agent บนเครื่องนี้เป็นรุ่นเก่า อัปเดตแล้วเปิดใหม่เพื่อดูภาพ", prevSrv: "server ที่กำลังทำงานเป็นรุ่นเก่า ปิดแล้วเปิดใหม่เพื่อดูภาพ",
+    prevOpen: n => `เปิดหน้าจอ ${n} ขนาดใหญ่`, prevCue: "คลิกเพื่อดู", prevWait: "รอภาพหน้าจอ...", prevNone: "ตอนนี้อ่านหน้าจอไม่ได้ (อาจล็อกอยู่)", prevOld: "agent บนเครื่องนี้เป็นรุ่นเก่า อัปเดตแล้วเปิดใหม่เพื่อดูภาพ", prevSrv: "server ที่กำลังทำงานเป็นรุ่นเก่า ปิดแล้วเปิดใหม่เพื่อดูภาพ",
     prevNo: "เครื่องนี้ปฏิเสธการดูจอ (--no-view)",
-    hdBtn: "ดูจอเต็มความละเอียด", hdFull: "เต็มจอ", hdCtl: "ควบคุม", hdCtlOff: "หยุดควบคุม", hdWin: "ปุ่ม Windows",
+    hdFull: "เต็มจอ", hdCtl: "ควบคุม", hdCtlOff: "หยุดควบคุม", hdWin: "ปุ่ม Windows",
     hdCtlHint: "เมาส์และคีย์บอร์ดของคุณใช้กับเครื่องนี้อยู่ กด Ctrl+Alt+Shift พร้อมกันเพื่อหยุด", hdCtlNo: "เครื่องนี้ไม่อนุญาตให้ควบคุม (--no-control)", hdWait: "กำลังเชื่อมต่อ...",
     hdPaused: "ตอนนี้อ่านหน้าจอไม่ได้ (เครื่องล็อกอยู่ หรือ Windows กำลังขอสิทธิ์ผู้ดูแล) ภาพจะกลับมาเอง",
     hdStat: s => `${s.w}×${s.h} · ${s.fps} fps · ${(s.kbps / 1000).toFixed(1)} Mbit/s · หน่วง ${s.delay} ms`,
@@ -833,9 +840,9 @@
     watchTitle: n => `Screen of ${n}`, watchStop: "Stop viewing", watchWait: "Waiting for a frame...",
     watchFull: "Too many viewers right now. Try again later", watchDenied: "This computer refuses viewing (--no-view)",
     watchFail: "Could not start viewing", watchNote: "The student sees that the teacher is watching, and each view is logged.",
-    prevOpen: n => `Open the screen of ${n}`, prevWait: "Waiting for the screen...", prevNone: "The screen cannot be read right now (it may be locked)", prevOld: "The agent on this computer is an older version. Update and restart it to see the screen.", prevSrv: "The running server is an older version. Restart it to see the screen.",
+    prevOpen: n => `Open the screen of ${n}`, prevCue: "Click to view", prevWait: "Waiting for the screen...", prevNone: "The screen cannot be read right now (it may be locked)", prevOld: "The agent on this computer is an older version. Update and restart it to see the screen.", prevSrv: "The running server is an older version. Restart it to see the screen.",
     prevNo: "This computer refuses viewing (--no-view)",
-    hdBtn: "Full resolution", hdFull: "Full screen", hdCtl: "Control", hdCtlOff: "Stop control", hdWin: "Windows key",
+    hdFull: "Full screen", hdCtl: "Control", hdCtlOff: "Stop control", hdWin: "Windows key",
     hdCtlHint: "Your mouse and keyboard work on this computer. Press Ctrl+Alt+Shift together to stop", hdCtlNo: "This computer does not allow control (--no-control)", hdWait: "Connecting...",
     hdPaused: "The screen cannot be read right now (locked, or Windows is asking for an administrator). The picture comes back by itself.",
     hdStat: s => `${s.w}×${s.h} · ${s.fps} fps · ${(s.kbps / 1000).toFixed(1)} Mbit/s · delay ${s.delay} ms`,
@@ -919,6 +926,7 @@
   // simple stroke icons drawn for this page (24x24 grid)
   const ICON = {
     alert: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5L2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></svg>`,
+    expand: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>`,
     globe: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>`,
     user: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>`,
     moon: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>`,
@@ -1028,10 +1036,10 @@
       <div class="head"><div class="name">${esc(nm(m))}</div>${edit}</div>
       <div class="sub"><span class="state ${st}"><span class="dot"></span>${esc(T[st])}</span><span class="meta">${meta}</span></div>
       <div class="spec">${spec}</div>
-      ${off ? "" : `<button type="button" class="prev" data-key="watch:${esc(m.id)}" aria-label="${esc(T.prevOpen(nm(m)))}" title="${esc(T.prevOpen(nm(m)))}"></button>`}
-      ${off ? "" : `<div class="watchrow">${m.remote ? `<button type="button" class="btn" data-key="hd:${esc(m.id)}">${esc(T.hdBtn)}</button>` : ""}${can ? `
+      ${off ? "" : `<button type="button" class="prev" data-key="watch:${esc(m.id)}" aria-label="${esc(T.prevOpen(nm(m)))}" title="${esc(T.prevOpen(nm(m)))}"><span class="cue" aria-hidden="true">${ICON.expand}${esc(T.prevCue)}</span></button>`}
+      ${off || !can ? "" : `<div class="watchrow">
         <button type="button" class="btn" data-key="msg:${esc(m.id)}">${esc(T.msgBtn)}</button>
-        <button type="button" class="btn danger" data-key="lock:${esc(m.id)}">${esc(T.lockBtn)}</button>` : ""}</div>`}
+        <button type="button" class="btn danger" data-key="lock:${esc(m.id)}">${esc(T.lockBtn)}</button></div>`}
       ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ""}
       ${off ? `<div class="offrow small">${esc(T.noData(fmtDur(m.age)))}</div>` : ""}
       <div class="metrics">
@@ -1794,9 +1802,12 @@
       let p = prev.get(id);
       if (!p) { p = { cv: document.createElement("canvas"), ver: 0, state: "wait" }; p.cv.setAttribute("aria-hidden", "true"); prev.set(id, p); }
       const text = p.state === "ok" ? "" : p.state === "none" ? T.prevNone : p.state === "no" ? T.prevNo : p.state === "old" ? T.prevOld : p.state === "srv" ? T.prevSrv : T.prevWait;
-      if (text) {
-        if (b.textContent !== text || b.contains(p.cv)) { const x = document.createElement("span"); x.textContent = text; b.replaceChildren(x); }
-      } else if (b.firstChild !== p.cv) b.replaceChildren(p.cv);
+      b.disabled = p.state === "no";          // nothing to open there
+      const cue = b.querySelector(".cue"), is = b.firstChild === cue ? null : b.firstChild;
+      if (text ? is && is !== p.cv && is.textContent === text : is === p.cv) continue;
+      let x = p.cv;
+      if (text) { x = document.createElement("span"); x.className = "say"; x.textContent = text; }
+      b.replaceChildren(x, cue);
     }
     for (const id of prev.keys()) if (!seen.has(id)) prev.delete(id);   // offline or removed: no old picture
   }
@@ -2008,7 +2019,7 @@
     if (s.ws) s.ws.close();
     if (s.dec && s.dec.state !== "closed") s.dec.close();
     const c = $("rcv"); c.width = 16; c.height = 9;       // also wipes the last picture
-    const b = ctlBtnOf("hd", s.id); if (b) b.focus();
+    const b = watchBtnOf(s.id); if (b) b.focus();
   }
   // the close event may come late (a tab in the background): end the view at once, and do not
   // let a late event end one that was opened since
@@ -2183,8 +2194,6 @@
       const id = w.dataset.key.slice(6), m = lastDt && lastDt.machines.find(x => x.id === id);
       return m && m.remote ? openHd(id) : openView(id);
     }
-    const hd = e.target.closest("button[data-key^='hd:']");
-    if (hd) return openHd(hd.dataset.key.slice(3));
     const c = e.target.closest("button[data-key^='msg:']");
     if (c) return openMsg(c.dataset.key.slice(4));
     const l = e.target.closest("button[data-key^='lock:']");
