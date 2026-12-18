@@ -11,6 +11,11 @@
 #include "pin.hpp"
 #include "keystore.hpp"
 #include "stream.hpp"
+#include "desk.hpp"
+#include "remote.hpp"
+#if defined(HAVE_WAYLAND_FEED)||defined(HAVE_X11_FEED)
+#include "feed.hpp"
+#endif
 #include "common/tlspin.hpp"
 #include "common/keys.hpp"
 #include "common/exedir.hpp"
@@ -41,6 +46,8 @@ int main(int argc, char *argv[]) {
   std::string id=hn,port="8080",host="127.0.0.1",surl,pin,joinkey,keyfile=exe_dir()+"/agent.key";
   bool id_given=false;
   bool no_view=false;                    // --no-view: refuse screen viewing
+  bool no_remote=false;                  // --no-remote: refuse the full-resolution view
+  bool no_control=false;                 // --no-control: refuse messages, locking, mouse and keyboard
   for (int i=1;i<argc;i++) {
     if (std::string(argv[i])=="--server"&&i+1<argc) surl=argv[++i];
     else if (std::string(argv[i])=="--id"&&i+1<argc) {
@@ -72,6 +79,11 @@ int main(int argc, char *argv[]) {
     }
     else if (std::string(argv[i])=="--key-file"&&i+1<argc) keyfile=argv[++i];
     else if (std::string(argv[i])=="--no-view") no_view=true;
+    else if (std::string(argv[i])=="--no-control") no_control=true;
+    else if (std::string(argv[i])=="--no-remote") no_remote=true;
+#if defined(HAVE_WAYLAND_FEED)||defined(HAVE_X11_FEED)
+    else if (std::string(argv[i])=="--monitor"&&i+1<argc) set_monitor(argv[++i]);
+#endif
     else if (std::string(argv[i])=="--pin-file"&&i+1<argc) {
       // on the server pc itself: take the pin from the server's certificate file
       std::string err;
@@ -133,7 +145,13 @@ int main(int argc, char *argv[]) {
     [&ws](const std::string&s){ ws.send(s); });
   streamer.disabled=no_view;
   streamer.start();
-  auto send_head=[&ws,&id] {
+  Remote remote(
+    [&ws](const std::string&s){ ws.sendBinary(s); },
+    [&ws](const std::string&s){ ws.send(s); });
+  remote.disabled=no_view||no_remote;     // --no-view refuses every kind of viewing
+  remote.no_input=no_control;
+  remote.start();
+  auto send_head=[&ws,&id,&remote] {
     json a;
     uint64_t tot=0,av=0;
     if(remem(tot,av)) tot=0;
@@ -143,6 +161,9 @@ int main(int argc, char *argv[]) {
     a["cpu_model"]=cp_ne();
     a["core"]=std::thread::hardware_concurrency();
     a["ram_tot_mb"]=tot/1024;
+    a["thumb"]=true;                       // knows the card previews
+    a["remote"]=Remote::supported()&&!remote.disabled;
+    a["input"]=a["remote"]==true&&Remote::can_control()&&!remote.no_input;
     try {
       ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));
     } catch (const json::exception&e) {std::cerr<<"JSON ERROR: "<<e.what()<<'\n';}
@@ -161,6 +182,7 @@ int main(int argc, char *argv[]) {
       case ix::WebSocketMessageType::Close: 
         authed=false;
         streamer.off();                  // connection lost: stop streaming at once
+        remote.off();
         std::cout<<"Disconnected\n"; 
         break;
       case ix::WebSocketMessageType::Message: {
@@ -207,9 +229,33 @@ int main(int argc, char *argv[]) {
             refused=true;
             r=0;
           }
+        } else if (type=="thumb") {
+          if (authed) streamer.thumb(m.contains("fresh")&&m["fresh"]==true);
         } else if (type=="stream") {
           if (!authed) break;            // only a signed-in connection may start viewing
           streamer.handle(m);            // checks every field itself
+        } else if (type=="remote"||type=="remote_ack"||type=="remote_key"||type=="remote_ctl"||type=="remote_in") {
+          if (authed) remote.handle(type,m);
+        } else if (type=="control") {
+          // host control from the teacher (README "Host control"); only after signing in
+          if (!authed||!m.contains("n")||!m["n"].is_number_unsigned()) break;
+          std::string action=m.contains("action")&&m["action"].is_string()?m["action"].get<std::string>():std::string();
+          std::string why;
+          if (no_control) why="no-control";
+          else if (action=="lock") {
+            std::cout<<"The teacher locked the screen\n";
+            why=desk_lock();
+          } else if (action=="message"&&m.contains("text")&&m["text"].is_string()) {
+            std::string text=m["text"].get<std::string>();
+            if (text.empty()||text.size()>4000) why="bad message";
+            else {
+              std::cout<<"Message from the teacher: "<<text<<'\n';
+              why=desk_message("ข้อความจากครู / Message from your teacher",text);
+            }
+          } else why="unknown action";
+          json a={{"type","control_ack"},{"n",m["n"]},{"ok",why.empty()}};
+          if (!why.empty()) a["why"]=why;
+          ws.send(a.dump());
         }
         break;
       }
@@ -243,6 +289,7 @@ int main(int argc, char *argv[]) {
   std::cerr<<"Stopping agent...\n";
   streamer.off();
   streamer.stop();
+  remote.stop();
   ws.stop();
   ix::uninitNetSystem();
   return refused?3:0;

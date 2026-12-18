@@ -322,6 +322,8 @@
       overflow-wrap: anywhere;
       user-select: all;
     }
+    .ask .cmdh { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; color: var(--text); }
+    .ask .cmdh + code { margin-top: 6px; }
     /* after removing a computer: how to add it back*/
     .notice {
       display: flex;
@@ -396,6 +398,14 @@
     }
     .ask textarea { resize: vertical; }
     .ask .small { margin-top: 4px; }
+    .ask h3 { margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--line); font-size: 16px; line-height: 1.3; }
+    /* on/off switch */
+    .ask .sw { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 32px; cursor: pointer; }
+    .sw input { appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 46px; height: 26px; margin: 0; border: 2px solid var(--muted); border-radius: 999px; background: var(--track); cursor: pointer; }
+    .sw input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: transform .15s; }
+    .sw input:checked { background: var(--accent); border-color: var(--accent); }
+    .sw input:checked::after { transform: translateX(20px); background: var(--panel); }
+    @media (prefers-reduced-motion: reduce) { .sw input::after { transition: none; } }
     .ask .err { color: var(--crit); font-weight: 600; font-size: 14px; margin: 10px 0 0; min-height: 0; }
     .ask .acts .grow { flex: 1; }
     .ask input[type="password"], .gate input[type="password"] {
@@ -471,10 +481,38 @@
     .addrow input { flex: 1; min-width: 0; }
     .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 
+    /* small screen picture on every card */
+    .prev { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; margin: 0 0 12px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--track); overflow: hidden; cursor: pointer; font: inherit; }
+    .prev:hover { border-color: var(--text); }
+    .prev canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
+    .prev:disabled { cursor: default; border-color: var(--line); }
+    /* "click to view" on the picture, always there (a touch screen has no hover) */
+    .prev .cue { position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: rgba(10, 14, 15, .78); color: #fff; font-size: 13px; font-weight: 600; line-height: 1.2; }
+    .prev .cue svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .prev:hover .cue, .prev:focus-visible .cue { background: #fff; color: #10201e; }
+    .prev:disabled .cue { display: none; }
+    .prev .say { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px 16px 34px; font-size: 13px; color: var(--muted); text-align: center; }
+    .prev:disabled .say { padding-bottom: 8px; }
         /* live screen viewer */
     #vdlg { width: min(900px, calc(100vw - 32px)); }
     .vimg { display: block; width: 100%; height: auto; min-height: 120px; margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--track); }
-    .watchrow { margin: -6px 0 12px; }
+    .watchrow { margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+    /* full-resolution view */
+    #rdlg { width: calc(100vw - 32px); max-width: none; height: calc(100dvh - 32px); max-height: none; padding: 12px; box-sizing: border-box; }
+    #rdlg[open] { display: flex; flex-direction: column; gap: 8px; }
+    .rbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .rbar h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #rbox { position: relative; flex: 1; min-height: 0; background: #000; border-radius: 8px; overflow: hidden; }
+    #rcv { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    #rctl[aria-pressed="true"] { background: #b02020; border-color: transparent; color: #fff; }
+    #rbox.ctl { outline: 3px solid #b02020; outline-offset: -1px; }
+    #rbox.ctl #rcv { cursor: none; touch-action: none; }
+    #rmsg { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; text-align: center; color: #fff; background: rgb(0 0 0 / .6); }
+    #rmsg[hidden] { display: none; }
+    #rstat { margin: 0; min-height: 1.4em; font-variant-numeric: tabular-nums; }
+    /* host control: message to one computer */
+    #cdlg { width: min(520px, calc(100vw - 32px)); }
+    #ctext { width: 100%; box-sizing: border-box; }
     @media (max-width: 600px) {
       header { padding: 12px 16px; }
       main { padding: 16px 16px 32px; }
@@ -522,6 +560,7 @@
     <section class="strip" aria-live="polite">
       <div class="conn"><span class="dot wait" id="conndot"></span><span id="conntext"></span></div>
       <div id="counts" style="display:contents"></div>
+      <button type="button" class="btn" id="addpc"></button>
     </section>
     <div class="banner" id="lost" hidden></div>
     <div class="notice" id="notice" role="status" hidden>
@@ -545,6 +584,9 @@
     <dialog class="ask" id="adlg" aria-labelledby="aq">
       <form id="aform" novalidate>
         <h2 id="aq"></h2>
+        <label class="sw" for="swin"><span id="swinl"></span><input type="checkbox" role="switch" id="swin" aria-describedby="swinh"></label>
+        <p class="small" id="swinh"></p>
+        <h3 id="aq2"></h3>
         <input type="text" name="username" value="teacher" autocomplete="username" hidden>
         <label for="apw0" id="apw0l"></label>
         <input type="password" id="apw0" maxlength="256" autocomplete="current-password">
@@ -560,6 +602,21 @@
           <button type="submit" class="btn primary" id="achg"></button>
         </div>
       </form>
+    </dialog>
+    <dialog class="ask" id="ndlg" aria-labelledby="nq">
+      <h2 id="nq"></h2>
+      <p class="small" id="np"></p>
+      <label for="nhost" id="nhostl"></label>
+      <input type="text" id="nhost" maxlength="255" autocomplete="off" spellcheck="false">
+      <p class="small" id="nhosth"></p>
+      <label for="nid" id="nidl"></label>
+      <input type="text" id="nid" maxlength="64" autocomplete="off" spellcheck="false">
+      <p class="cmdh"><b>macOS / Linux</b><button type="button" class="btn" data-copy="ncmd1"></button></p>
+      <code id="ncmd1"></code>
+      <p class="cmdh"><b>Windows</b><button type="button" class="btn" data-copy="ncmd2"></button></p>
+      <code id="ncmd2"></code>
+      <p class="small" id="nnote"></p>
+      <div class="acts"><button type="button" class="btn" id="nclose"></button></div>
     </dialog>
     <dialog class="ask" id="mdlg" aria-labelledby="mq">
       <form id="mform" novalidate>
@@ -596,6 +653,30 @@
       <p class="err" id="verr" role="alert"></p>
       <div class="acts"><button type="button" class="btn primary" id="vclose"></button></div>
     </dialog>
+    <dialog class="ask" id="rdlg" aria-labelledby="rq">
+      <div class="rbar">
+        <h2 id="rq"></h2>
+        <button type="button" class="btn" id="rwin" hidden></button>
+        <button type="button" class="btn" id="rctl" aria-pressed="false" hidden></button>
+        <button type="button" class="btn" id="rfull"></button>
+        <button type="button" class="btn primary" id="rclose"></button>
+      </div>
+      <div id="rbox" tabindex="-1"><canvas id="rcv" width="16" height="9"></canvas><p id="rmsg" role="status"></p></div>
+      <p class="small" id="rstat"></p>
+    </dialog>
+    <dialog class="ask" id="cdlg" aria-labelledby="cq">
+      <form id="cform" novalidate>
+        <h2 id="cq"></h2>
+        <label for="ctext" id="ctextl"></label>
+        <textarea id="ctext" maxlength="500" rows="4"></textarea>
+        <p class="small" id="chint"></p>
+        <p class="err" id="cerr" role="alert"></p>
+        <div class="acts">
+          <button type="button" class="btn" id="ccancel"></button>
+          <button type="submit" class="btn primary" id="csend"></button>
+        </div>
+      </form>
+    </dialog>
   </main>
 
   <script>
@@ -609,6 +690,10 @@
       lost: "หลุดการเชื่อมต่อ กำลังต่อใหม่... ข้อมูลด้านล่างอาจไม่เป็นปัจจุบัน",
       ok: "ปกติ", warn: "เฝ้าระวัง", crit: "วิกฤต", offline: "ออฟไลน์",
       waiting: "รอข้อมูลจากเซิร์ฟเวอร์...",
+      addPc: "เพิ่มเครื่อง", addTitle: "เพิ่มเครื่องนักเรียน", addBody: "รันคำสั่งนี้บนเครื่องใหม่ ในโฟลเดอร์ที่มีโปรแกรม agent",
+      addHost: "ที่อยู่ของเครื่อง server", addHostHint: "ถ้า server ต่อทั้งสายแลนและ Wi-Fi ให้ใช้ที่อยู่ของสายแลน",
+      addId: "ชื่อเครื่อง (ไม่บังคับ)", addNote: "ต้องใช้คีย์สำหรับเข้าร่วมเฉพาะครั้งแรก ครั้งต่อไปรันโดยไม่ต้องใส่ --join-key อย่าเผยแพร่คีย์นี้ให้คนอื่น",
+      copy: "คัดลอก", copied: "คัดลอกแล้ว", copyFail: "กด Ctrl+C",
       empty: "ยังไม่มีเครื่องเชื่อมต่อ", emptyHint: "รันคำสั่งนี้บนเครื่องนักเรียนแต่ละเครื่อง (ดู pin ได้ในหน้าต่าง server):",
       down: "รับ", up: "ส่ง", noData: d => `ไม่ได้รับข้อมูลมา ${d}`,
       unit: { s: "วินาที", m: "นาที", h: "ชั่วโมง", d: () => "วัน" },
@@ -624,7 +709,10 @@
       checking: "กำลังตรวจสอบ...", errWrong: "รหัสผ่านไม่ถูกต้อง", errLocked: n => `ลองผิดหลายครั้ง รออีก ${n} วินาที`,
       errShort: "อย่างน้อย 8 ตัวอักษร", errSame: "รหัสผ่านสองช่องไม่ตรงกัน", errNet: "ติดต่อเซิร์ฟเวอร์ไม่ได้",
       expired: "หมดเวลาการเข้าสู่ระบบ กรุณาเข้าสู่ระบบอีกครั้ง",
-      acct: "บัญชีครู", chgTitle: "เปลี่ยนรหัสผ่านครู", pwOld: "รหัสผ่านปัจจุบัน", pwNew: "รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)",
+      acct: "การตั้งค่าและบัญชีครู", setTitle: "การตั้งค่า", setWin: "ส่งปุ่ม Windows ขณะควบคุมเครื่อง",
+      setWinHint: "ปุ่ม Windows บนคีย์บอร์ดนี้จะใช้กับเครื่องนักเรียน ดูแบบเต็มจอใน Chrome หรือ Edge จะได้ผลดีที่สุด เพราะปกติระบบของเครื่องนี้ใช้ปุ่มนี้เอง",
+      setWinMac: "เปิด: ปุ่ม Cmd เป็นปุ่ม Windows ของเครื่องนักเรียน ปิด: ปุ่ม Cmd เป็น Ctrl ระบบ macOS ยังใช้บางปุ่มเอง เช่น Cmd+Tab",
+      chgTitle: "เปลี่ยนรหัสผ่านครู", pwOld: "รหัสผ่านปัจจุบัน", pwNew: "รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)",
       chgBtn: "เปลี่ยนรหัสผ่าน", chgDone: "เปลี่ยนรหัสผ่านแล้ว เบราว์เซอร์อื่นที่เข้าสู่ระบบไว้ต้องเข้าสู่ระบบใหม่",
       errOld: "รหัสผ่านปัจจุบันไม่ถูกต้อง", logout: "ออกจากระบบ",
       rmBody: "เครื่องนี้จะถูกซ่อน และเซิร์ฟเวอร์จะไม่รับข้อมูลจากเครื่องนี้จนกว่าจะกด เพิ่มกลับ ใน แสดงเครื่องที่เอาออก ด้านล่างของหน้านี้ ประวัติของเครื่องยังเก็บไว้",
@@ -675,6 +763,10 @@
       lost: "Connection lost, reconnecting... The data below may be out of date.",
       ok: "Normal", warn: "Watch", crit: "Critical", offline: "Offline",
       waiting: "Waiting for data from the server...",
+      addPc: "Add a computer", addTitle: "Add a student computer", addBody: "Run this on the new computer, in the folder that has the agent program.",
+      addHost: "Address of the server", addHostHint: "If the server has both a cable and Wi-Fi, use the address of the cable.",
+      addId: "Name for the computer (optional)", addNote: "The join key is needed the first time only; after that, leave out --join-key. Keep the key private.",
+      copy: "Copy", copied: "Copied", copyFail: "Press Ctrl+C",
       empty: "No computers have connected yet", emptyHint: "Run this on each student PC (the pin is in the server window):",
       down: "Down", up: "Up", noData: d => `No data for ${d}`,
       unit: { s: "s", m: "min", h: "h", d: n => n === 1 ? "day" : "days" },
@@ -690,7 +782,10 @@
       checking: "Checking...", errWrong: "Wrong password", errLocked: n => `Too many wrong tries. Wait ${n} s.`,
       errShort: "At least 8 characters", errSame: "The two passwords are not the same", errNet: "Cannot reach the server",
       expired: "Your session ended. Please log in again.",
-      acct: "Teacher account", chgTitle: "Change the teacher password", pwOld: "Current password", pwNew: "New password (at least 8 characters)",
+      acct: "Settings and account", setTitle: "Settings", setWin: "Send the Windows key while controlling",
+      setWinHint: "The Windows key on this keyboard works on the student's computer. Best in full screen in Chrome or Edge, as this computer's own system normally takes the key.",
+      setWinMac: "On: Cmd is the Windows key of the student's computer. Off: Cmd is Ctrl. macOS keeps some shortcuts for itself, such as Cmd+Tab.",
+      chgTitle: "Change the teacher password", pwOld: "Current password", pwNew: "New password (at least 8 characters)",
       chgBtn: "Change password", chgDone: "Password changed. Other logged-in browsers must log in again.",
       errOld: "The current password is wrong", logout: "Log out",
       rmBody: "It is hidden, and the server ignores its data, until you press Add back under Show removed computers at the bottom of this page. Its history is kept.",
@@ -735,14 +830,52 @@
     },
   };
   Object.assign(TXT.th, {
-    watchBtn: "ดูจอ", watchTitle: n => `หน้าจอ ${n}`, watchStop: "หยุดดู", watchWait: "รอภาพจากเครื่อง...",
+    watchTitle: n => `หน้าจอ ${n}`, watchStop: "หยุดดู", watchWait: "รอภาพจากเครื่อง...",
     watchFull: "มีผู้ดูครบจำนวนแล้ว ลองใหม่ภายหลัง", watchDenied: "เครื่องนี้ปฏิเสธการดูจอ (--no-view)",
     watchFail: "เริ่มดูจอไม่สำเร็จ", watchNote: "นักเรียนจะเห็นข้อความว่าครูกำลังดูจอ และระบบบันทึกประวัติการดู",
+    prevOpen: n => `เปิดหน้าจอ ${n} ขนาดใหญ่`, prevCue: "คลิกเพื่อดู", prevWait: "รอภาพหน้าจอ...", prevNone: "ตอนนี้อ่านหน้าจอไม่ได้ (อาจล็อกอยู่)", prevOld: "agent บนเครื่องนี้เป็นรุ่นเก่า อัปเดตแล้วเปิดใหม่เพื่อดูภาพ", prevSrv: "server ที่กำลังทำงานเป็นรุ่นเก่า ปิดแล้วเปิดใหม่เพื่อดูภาพ",
+    prevNo: "เครื่องนี้ปฏิเสธการดูจอ (--no-view)",
+    hdFull: "เต็มจอ", hdCtl: "ควบคุม", hdCtlOff: "หยุดควบคุม", hdWin: "ปุ่ม Windows",
+    hdCtlHint: "เมาส์และคีย์บอร์ดของคุณใช้กับเครื่องนี้อยู่ กด Ctrl+Alt+Shift พร้อมกันเพื่อหยุด", hdCtlNo: "เครื่องนี้ไม่อนุญาตให้ควบคุม (--no-control)", hdWait: "กำลังเชื่อมต่อ...",
+    hdPaused: "ตอนนี้อ่านหน้าจอไม่ได้ (เครื่องล็อกอยู่ หรือ Windows กำลังขอสิทธิ์ผู้ดูแล) ภาพจะกลับมาเอง",
+    hdStat: s => `${s.w}×${s.h} · ${s.fps} fps · ${(s.kbps / 1000).toFixed(1)} Mbit/s · หน่วง ${s.delay} ms`,
+    hdEnd: { 4401: "หมดเวลาการเข้าสู่ระบบ กรุณาเข้าสู่ระบบอีกครั้ง", 4404: "ไม่พบเครื่องนี้", 4409: "มีคนกำลังดูเครื่องนี้แบบเต็มความละเอียดอยู่", 4410: "เครื่องนี้หลุดการเชื่อมต่อ", 4429: "มีการดูแบบเต็มความละเอียดครบจำนวนแล้ว ลองใหม่ภายหลัง" },
+    hdLost: "การเชื่อมต่อขาด ปิดแล้วเปิดใหม่อีกครั้ง", hdRefused: "เครื่องนี้ปฏิเสธการดูจอ (--no-view / --no-remote)",
+    hdFailed: w => `เครื่องนี้ส่งภาพไม่ได้${w ? `: ${w}` : ""}`, hdNoCodec: "เบราว์เซอร์นี้เล่นวิดีโอแบบนี้ไม่ได้ ใช้ Chrome, Edge, Firefox หรือ Safari รุ่นใหม่",
+    msgBtn: "ส่งข้อความ", msgTitle: n => `ส่งข้อความถึง ${n}`, msgLabel: "ข้อความ",
+    msgHint: "แสดงเป็นหน้าต่างบนเครื่องนักเรียนจนกว่าจะกดปิด (ไม่เกิน 500 ตัวอักษร) และระบบบันทึกไว้ในประวัติ",
+    msgSend: "ส่ง", msgEmpty: "พิมพ์ข้อความก่อนส่ง", msgDone: x => `ส่งข้อความถึง ${x.n} แล้ว`,
+    lockBtn: "ล็อกหน้าจอ", lockTitle: n => `ล็อกหน้าจอของ ${n}?`,
+    lockBody: "นักเรียนต้องใช้รหัสผ่านของตัวเองเพื่อปลดล็อก งานที่เปิดไว้ยังอยู่ครบ และระบบบันทึกไว้ในประวัติ",
+    lockYes: "ล็อกหน้าจอ", lockDone: x => `ล็อกหน้าจอของ ${x.n} แล้ว`,
+    ctlFail: x => `${x.n}: ${({
+      403: "เครื่องนี้ปฏิเสธการควบคุม (--no-control)", 404: "ไม่พบเครื่องนี้", 409: "เครื่องนี้ออฟไลน์อยู่",
+      429: "ส่งถี่เกินไป รอ 2 วินาทีแล้วลองใหม่", 502: "ทำบนเครื่องนักเรียนไม่สำเร็จ", 504: "เครื่องไม่ตอบ (agent อาจเป็นรุ่นเก่า)",
+      401: "หมดเวลาการเข้าสู่ระบบ" })[x.st] || "ไม่สำเร็จ"}${x.why ? ` (${x.why})` : ""}`,
   });
   Object.assign(TXT.en, {
-    watchBtn: "View screen", watchTitle: n => `Screen of ${n}`, watchStop: "Stop viewing", watchWait: "Waiting for a frame...",
+    watchTitle: n => `Screen of ${n}`, watchStop: "Stop viewing", watchWait: "Waiting for a frame...",
     watchFull: "Too many viewers right now. Try again later", watchDenied: "This computer refuses viewing (--no-view)",
     watchFail: "Could not start viewing", watchNote: "The student sees that the teacher is watching, and each view is logged.",
+    prevOpen: n => `Open the screen of ${n}`, prevCue: "Click to view", prevWait: "Waiting for the screen...", prevNone: "The screen cannot be read right now (it may be locked)", prevOld: "The agent on this computer is an older version. Update and restart it to see the screen.", prevSrv: "The running server is an older version. Restart it to see the screen.",
+    prevNo: "This computer refuses viewing (--no-view)",
+    hdFull: "Full screen", hdCtl: "Control", hdCtlOff: "Stop control", hdWin: "Windows key",
+    hdCtlHint: "Your mouse and keyboard work on this computer. Press Ctrl+Alt+Shift together to stop", hdCtlNo: "This computer does not allow control (--no-control)", hdWait: "Connecting...",
+    hdPaused: "The screen cannot be read right now (locked, or Windows is asking for an administrator). The picture comes back by itself.",
+    hdStat: s => `${s.w}×${s.h} · ${s.fps} fps · ${(s.kbps / 1000).toFixed(1)} Mbit/s · delay ${s.delay} ms`,
+    hdEnd: { 4401: "Your session ended. Please log in again.", 4404: "Unknown computer", 4409: "Someone is already viewing this computer in full resolution", 4410: "The computer disconnected", 4429: "Too many full-resolution views right now. Try again later" },
+    hdLost: "The connection was lost. Close this and open it again.", hdRefused: "This computer refuses viewing (--no-view / --no-remote)",
+    hdFailed: w => `This computer cannot send its screen${w ? `: ${w}` : ""}`, hdNoCodec: "This browser cannot play this video. Use a recent Chrome, Edge, Firefox or Safari.",
+    msgBtn: "Message", msgTitle: n => `Message to ${n}`, msgLabel: "Message",
+    msgHint: "Shown in a window on the student's computer until they close it (500 characters at most), and logged.",
+    msgSend: "Send", msgEmpty: "Type a message first", msgDone: x => `Message sent to ${x.n}`,
+    lockBtn: "Lock screen", lockTitle: n => `Lock the screen of ${n}?`,
+    lockBody: "The student unlocks it with their own password; open work stays as it is. This is logged.",
+    lockYes: "Lock screen", lockDone: x => `${x.n}'s screen is locked`,
+    ctlFail: x => `${x.n}: ${({
+      403: "this computer refuses control (--no-control)", 404: "unknown computer", 409: "the computer is offline",
+      429: "too soon, wait 2 seconds and try again", 502: "it did not work on the computer", 504: "no answer (the agent may be too old)",
+      401: "your session ended" })[x.st] || "it did not work"}${x.why ? ` (${x.why})` : ""}`,
   });
   const STATES = ["ok", "warn", "crit", "offline"];
   // group alerts: texts per kind. Always "likely", never a certain cause.
@@ -810,6 +943,7 @@
   // simple stroke icons drawn for this page (24x24 grid)
   const ICON = {
     alert: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5L2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></svg>`,
+    expand: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>`,
     globe: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>`,
     user: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>`,
     moon: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>`,
@@ -837,6 +971,7 @@
   let isLocal = false;          // this browser is on the server computer (first set-up only)
   let gateErr = "";             // message under the set-up / login form
   let polling = false;
+  let serverIp = "";            // the server's own network address, for a logged-in teacher
   let joinKey = "";             // join key, for a logged-in teacher
   let pin = "";                 // agent pin, for a logged-in teacher
   let can = false;              // this browser may manage computers (it is on the server computer)
@@ -918,7 +1053,10 @@
       <div class="head"><div class="name">${esc(nm(m))}</div>${edit}</div>
       <div class="sub"><span class="state ${st}"><span class="dot"></span>${esc(T[st])}</span><span class="meta">${meta}</span></div>
       <div class="spec">${spec}</div>
-      ${off ? "" : `<div class="watchrow"><button type="button" class="btn" data-key="watch:${esc(m.id)}">${esc(T.watchBtn)}</button></div>`}
+      ${off ? "" : `<button type="button" class="prev" data-key="watch:${esc(m.id)}" aria-label="${esc(T.prevOpen(nm(m)))}" title="${esc(T.prevOpen(nm(m)))}"><span class="cue" aria-hidden="true">${ICON.expand}${esc(T.prevCue)}</span></button>`}
+      ${off || !can ? "" : `<div class="watchrow">
+        <button type="button" class="btn" data-key="msg:${esc(m.id)}">${esc(T.msgBtn)}</button>
+        <button type="button" class="btn danger" data-key="lock:${esc(m.id)}">${esc(T.lockBtn)}</button></div>`}
       ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ""}
       ${off ? `<div class="offrow small">${esc(T.noData(fmtDur(m.age)))}</div>` : ""}
       <div class="metrics">
@@ -1451,7 +1589,7 @@
     try {
       const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
       const j = await r.json().catch(() => null);
-      return { ok: r.ok && !!j && j.ok === true, status: r.status, error: j && j.error };
+      return { ok: r.ok && !!j && j.ok === true, status: r.status, error: j && j.error, why: j && typeof j.why === "string" ? j.why : "", j };
     } catch (e) { return { ok: false, status: 0 }; }
   }
   const editBtnOf = id => [...document.querySelectorAll("button[data-key]")].find(b => b.dataset.key === "edit:" + id);
@@ -1576,6 +1714,7 @@
     $("gate").hidden = !gated || authState === "unknown";
     $("app").hidden = gated;
     $("acct").hidden = gated;
+    $("addpc").textContent = T.addPc;
     $("acct").innerHTML = ICON.user;
     $("acct").setAttribute("aria-label", T.acct);
     $("acct").title = T.acct;
@@ -1644,14 +1783,13 @@
     }
     if (!ms.length) {
       $("grid").hidden = false; $("map").hidden = true;
-      const host = location.hostname || "<server-ip>";
       setHTML($("grid"), `<div class="empty" style="grid-column:1/-1"><h2>${esc(T.empty)}</h2>
-        <p>${esc(T.emptyHint)}</p><code>./agent --host ${esc(host)} --pin ${esc(pin || "<pin>")} --join-key ${esc(joinKey || "<join key>")}</code></div>`);
+        <p>${esc(T.emptyHint)}</p><code>${esc(agentCmd("./agent", serverHost(), ""))}</code></div>`);
       return;
     }
     if (mapOn) setHTML($("map"), layout ? renderMap(ms)
       : `<div class="empty"><h2>${esc(T.noMap)}</h2><p>${esc(T.noMapHint)}</p></div>`);
-    else { const inAlert = alertsById(); setHTML($("grid"), ms.map(m => card(m, inAlert)).join("")); }
+    else { const inAlert = alertsById(); setHTML($("grid"), ms.map(m => card(m, inAlert)).join("")); placePrev(); }
   }
 
   for (const b of document.querySelectorAll("#views button"))
@@ -1667,6 +1805,67 @@
   });
   $("askdlg").addEventListener("cancel", e => { e.preventDefault(); answer(false); });   // esc
   $("askdlg").addEventListener("close", () => { if (askDone) answer(false); });
+
+  // the small pictures on the cards. asking for them (POST /thumbs, every 2 s) is what keeps
+  // the server collecting them, so it stops while the cards are not on screen. each picture is
+  // a canvas that outlives the redrawing of its card
+  const prev = new Map();                     // computer id -> {cv, ver, state}
+  const prevOn = () => authState === "in" && view !== "map" && !ed && !document.hidden;
+  function placePrev() {
+    const T = t(), seen = new Set();
+    for (const b of $("grid").querySelectorAll(".prev")) {
+      const id = b.dataset.key.slice(6);
+      seen.add(id);
+      let p = prev.get(id);
+      if (!p) { p = { cv: document.createElement("canvas"), ver: 0, state: "wait" }; p.cv.setAttribute("aria-hidden", "true"); prev.set(id, p); }
+      const text = p.state === "ok" ? "" : p.state === "none" ? T.prevNone : p.state === "no" ? T.prevNo : p.state === "old" ? T.prevOld : p.state === "srv" ? T.prevSrv : T.prevWait;
+      b.disabled = p.state === "no";          // nothing to open there
+      const cue = b.querySelector(".cue"), is = b.firstChild === cue ? null : b.firstChild;
+      if (text ? is && is !== p.cv && is.textContent === text : is === p.cv) continue;
+      let x = p.cv;
+      if (text) { x = document.createElement("span"); x.className = "say"; x.textContent = text; }
+      b.replaceChildren(x, cue);
+    }
+    for (const id of prev.keys()) if (!seen.has(id)) prev.delete(id);   // offline or removed: no old picture
+  }
+  async function prevLoad(id, ver) {
+    const p = prev.get(id);
+    if (!p) return;
+    try {
+      const r = await fetch("/thumb?id=" + encodeURIComponent(id), { cache: "no-store" });
+      if (r.status !== 200) return;
+      const bmp = await createImageBitmap(await r.blob());
+      p.cv.width = bmp.width; p.cv.height = bmp.height;
+      p.cv.getContext("2d").drawImage(bmp, 0, 0);
+      bmp.close();
+      p.ver = ver; p.state = "ok";
+    } catch (e) {}
+  }
+  async function prevTick() {
+    if (prevOn()) {
+      const r = await post("/thumbs", {});
+      const j = r && r.j;
+      if (r && r.status === 404) {            // a server from before the previews, with a newer page
+        for (const p of prev.values()) p.state = "srv";
+        placePrev();
+      } else if (j && j.ver) {
+        const old = new Set(j.old || []), no = new Set(j.refused || []), none = new Set(j.none || []), todo = [];
+        for (const [id, p] of prev) {
+          if (no.has(id)) p.state = "no";
+          else if (old.has(id)) p.state = "old";
+          else if (p.state === "srv" || p.state === "old") { p.state = "wait"; p.ver = 0; }
+          else if (none.has(id)) { p.state = "none"; p.ver = 0; }
+          else if (j.ver[id] && j.ver[id] !== p.ver) todo.push([id, j.ver[id]]);
+        }
+        const next = async () => { while (todo.length) await prevLoad(...todo.shift()); };
+        await Promise.all([next(), next(), next(), next()]);
+        placePrev();
+      }
+    }
+    prevTimer = setTimeout(prevTick, prevOn() ? 1000 : 500);
+  }
+  let prevTimer = setTimeout(prevTick, 500);
+
     // live viewing: POST /watch renews the lease every 5 s, GET /frame one request at a time
   // (the next timer starts only after the previous request finished)
   let v = null;
@@ -1732,11 +1931,310 @@
   $("vclose").addEventListener("click", () => $("vdlg").close());
   $("vdlg").addEventListener("close", closeView);   // covers both Esc and the button
 
+  // full-resolution view: h.264 frames over a websocket on this same port, decoded by the
+  // browser (webcodecs). every shown frame is confirmed, which keeps the delay short: the
+  // computer waits instead of filling the network (see common/remote_proto.hpp)
+  let rv = null;
+  // "avc1.PPCCLL" from the sps inside a key frame
+  function avcCodec(u8) {
+    for (let i = 0; i + 6 < u8.length && i < 512; i++)
+      if (u8[i] === 0 && u8[i + 1] === 0 && u8[i + 2] === 1 && (u8[i + 3] & 31) === 7)
+        return "avc1." + [u8[i + 4], u8[i + 5], u8[i + 6]].map(x => x.toString(16).padStart(2, "0")).join("");
+    return "";
+  }
+  function hdMsg(text) { $("rmsg").textContent = text; $("rmsg").hidden = !text; }
+  function hdFail(s, text) {
+    s.dead = true; s.ctl = false;
+    hdCtlShow(s);
+    $("rctl").hidden = true;
+    hdMsg(text);
+    $("rstat").textContent = "";
+    try { s.ws.close(); } catch (e) {}
+  }
+  function hdDecoder(s, codec) {
+    if (s.dec && s.dec.state !== "closed") s.dec.close();
+    const g = $("rcv").getContext("2d", { alpha: false, desynchronized: true });
+    const dec = s.dec = new VideoDecoder({
+      output: f => {
+        if (rv === s && s.dec === dec) {
+          const c = $("rcv");
+          if (c.width !== f.displayWidth || c.height !== f.displayHeight) { c.width = f.displayWidth; c.height = f.displayHeight; }
+          g.drawImage(f, 0, 0);
+          s.ack(f.timestamp);
+          s.w = c.width; s.h = c.height;
+          if (!s.dead && !s.paused) hdMsg("");
+        }
+        f.close();
+      },
+      error: () => { if (rv === s && s.dec === dec) hdResync(s); },
+    });
+    // no description: the stream is annex b. it does not name its colours, so they are given here
+    dec.configure({ codec, optimizeForLatency: true, colorSpace: { primaries: "bt709", transfer: "bt709", matrix: "bt709", fullRange: false } });
+    s.codec = codec;
+  }
+  // the decoder gave up: begin again at the next key frame
+  function hdResync(s) {
+    s.need = true; s.codec = "";
+    if (++s.errs > 5) return hdFail(s, t().hdNoCodec);
+    s.send({ type: "key" });
+  }
+  function hdFrame(s, buf) {
+    const d = new DataView(buf);
+    if (buf.byteLength < 15 || d.getUint8(0) !== 0xA2) return;
+    const key = (d.getUint8(1) & 1) === 1, seq = d.getUint32(6), data = new Uint8Array(buf, 10);
+    if (s.need && !key) { s.ack(seq); return; }           // cannot be decoded without its key frame
+    try {
+      if (key) {
+        const codec = avcCodec(data);
+        if (codec && codec !== s.codec) hdDecoder(s, codec);
+        s.need = false;
+      }
+      s.dec.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: seq, data }));
+    } catch (e) { s.ack(seq); hdResync(s); }
+  }
+  function openHd(id) {
+    const T = t();
+    if (rv || !lastDt || !lastDt.machines.some(x => x.id === id)) return;
+    $("rq").textContent = T.watchTitle(labelOf(id));
+    $("rfull").textContent = T.hdFull;
+    $("rclose").textContent = T.watchStop;
+    $("rwin").textContent = T.hdWin;
+    $("rctl").hidden = !lastDt.machines.find(x => x.id === id).input;
+    $("rstat").textContent = "";
+    hdMsg(T.hdWait);
+    $("rdlg").showModal();
+    $("rclose").focus();
+    const s = rv = { id, need: true, codec: "", errs: 0, dec: null, dead: false, paused: false, w: 0, h: 0, ws: null, ctl: false, note: "" };
+    hdCtlShow(s);
+    if (!("VideoDecoder" in window)) { s.dead = true; hdMsg(T.hdNoCodec); return; }
+    const ws = s.ws = new WebSocket(`${location.protocol === "http:" ? "ws" : "wss"}://${location.host}/remote?id=${encodeURIComponent(id)}`);
+    ws.binaryType = "arraybuffer";
+    s.send = o => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
+    s.ack = seq => s.send({ type: "ack", seq });
+    ws.onmessage = e => {
+      if (rv !== s || s.dead) return;
+      if (typeof e.data !== "string") return hdFrame(s, e.data);
+      let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (m.state === "stat") { s.errs = 0; if (s.w && !s.paused) $("rstat").textContent = `${t().hdStat({ ...m, w: s.w, h: s.h })} · ${s.note || (s.ctl ? t().hdCtlHint : t().watchNote)}`; }
+      else if (m.state === "on") { s.paused = false; }
+      else if (m.state === "paused") { s.paused = true; hdMsg(t().hdPaused); }
+      else if (m.state === "control") {
+        s.ctl = m.on === true;
+        s.note = !s.ctl && m.why ? t().hdCtlNo : "";
+        hdCtlShow(s);
+      }
+      else if (m.state === "refused") hdFail(s, t().hdRefused);
+      else if (m.state === "failed") hdFail(s, t().hdFailed(m.why || ""));
+    };
+    ws.onclose = e => { if (rv === s && !s.dead) hdFail(s, t().hdEnd[e.code] || t().hdLost); };
+  }
+  function closeHd() {
+    if (!rv) return;
+    const s = rv; rv = null;
+    s.ctl = false; hdCtlShow(s);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (s.ws) s.ws.close();
+    if (s.dec && s.dec.state !== "closed") s.dec.close();
+    const c = $("rcv"); c.width = 16; c.height = 9;       // also wipes the last picture
+    const b = watchBtnOf(s.id); if (b) b.focus();
+  }
+  // the close event may come late (a tab in the background): end the view at once, and do not
+  // let a late event end one that was opened since
+  $("rclose").addEventListener("click", () => { $("rdlg").close(); closeHd(); });
+  $("rdlg").addEventListener("close", () => { if (!$("rdlg").open) closeHd(); });   // escape key
+  $("rfull").addEventListener("click", () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else $("rbox").requestFullscreen().then(() => { $("rbox").focus(); hdKeysLock(); }).catch(() => {});
+  });
+
+  // remote control: mouse and keyboard, sent as they happen over the same websocket. keys go as
+  // their place on the keyboard (set 1 scan codes), so the other computer's own layout decides
+  // the letter. the computer lets go of everything when control or the view ends
+  const isMac = /mac/i.test(navigator.platform);
+  // setting: is the windows key (cmd on a mac) sent as the windows key? at first as it always
+  // was: yes, but on a mac cmd is ctrl (cmd+c there means ctrl+c here)
+  let winKey = (store.get("ci-winkey") || (isMac ? "0" : "1")) === "1";
+  const SCAN = (() => {
+    const m = {}, row = (from, codes) => codes.split(" ").forEach((c, i) => { m[c] = from + i; });
+    row(0x01, "Escape Digit1 Digit2 Digit3 Digit4 Digit5 Digit6 Digit7 Digit8 Digit9 Digit0 Minus Equal Backspace Tab");
+    row(0x10, "KeyQ KeyW KeyE KeyR KeyT KeyY KeyU KeyI KeyO KeyP BracketLeft BracketRight Enter ControlLeft");
+    row(0x1E, "KeyA KeyS KeyD KeyF KeyG KeyH KeyJ KeyK KeyL Semicolon Quote Backquote ShiftLeft Backslash");
+    row(0x2C, "KeyZ KeyX KeyC KeyV KeyB KeyN KeyM Comma Period Slash ShiftRight NumpadMultiply AltLeft Space CapsLock");
+    row(0x3B, "F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 Pause ScrollLock Numpad7 Numpad8 Numpad9 NumpadSubtract Numpad4 Numpad5 Numpad6 NumpadAdd Numpad1 Numpad2 Numpad3 Numpad0 NumpadDecimal");
+    return Object.assign(m, {
+      IntlBackslash: 0x56, F11: 0x57, F12: 0x58, NumLock: 0xE045, NumpadEnter: 0xE01C, ControlRight: 0xE01D, NumpadDivide: 0xE035,
+      PrintScreen: 0xE037, AltRight: 0xE038, Home: 0xE047, ArrowUp: 0xE048, PageUp: 0xE049, ArrowLeft: 0xE04B, ArrowRight: 0xE04D,
+      End: 0xE04F, ArrowDown: 0xE050, PageDown: 0xE051, Insert: 0xE052, Delete: 0xE053, MetaLeft: 0xE05B, MetaRight: 0xE05C, ContextMenu: 0xE05D,
+    });
+  })();
+  // 0: not for the other computer
+  function scanOf(code) {
+    if (!/^Meta/.test(code) || winKey) return SCAN[code] || 0;
+    return !isMac ? 0 : code === "MetaLeft" ? SCAN.ControlLeft : SCAN.ControlRight;
+  }
+  function hdCtlShow(s) {
+    const T = t();
+    $("rctl").setAttribute("aria-pressed", String(s.ctl));
+    $("rctl").textContent = s.ctl ? T.hdCtlOff : T.hdCtl;
+    $("rwin").hidden = !s.ctl;
+    $("rbox").classList.toggle("ctl", s.ctl);
+    s.pos = null; s.wx = s.wy = s.win = 0;
+    if (s.ctl) $("rbox").focus();
+    hdKeysLock();
+  }
+  // in full screen chrome and edge can also hand over escape, alt+tab and the like
+  function hdKeysLock() {
+    const k = navigator.keyboard;
+    if (!k || !k.lock) return;
+    if (rv && rv.ctl && document.fullscreenElement)
+      k.lock(Object.keys(SCAN).filter(c => scanOf(c))).catch(() => {});
+    else k.unlock();
+  }
+  document.addEventListener("fullscreenchange", hdKeysLock);
+  function hdIn(...e) { if (rv && rv.ctl && !rv.paused) rv.send({ type: "in", e }); }
+  // the windows key goes out only once it is let go or used with something else: when this
+  // computer's own system takes the shortcut (cmd+tab), no start menu opens over there
+  function hdWinNow() { const s = rv; if (s && s.win) { const k = s.win; s.win = 0; hdIn(["k", k, 1]); } }
+  // where the pointer is on the picture, 0..65535; the picture is centred in its box
+  function hdPos(e) {
+    const c = $("rcv"), b = c.getBoundingClientRect(), k = Math.min(b.width / c.width, b.height / c.height);
+    const at = (v, from, size, n) => Math.round(Math.min(1, Math.max(0, (v - from - (size - n * k) / 2) / (n * k))) * 65535);
+    return ["m", at(e.clientX, b.left, b.width, c.width), at(e.clientY, b.top, b.height, c.height)];
+  }
+  function hdMoveNow() {
+    const s = rv;
+    if (!s) return;
+    clearTimeout(s.mt); s.mt = 0;
+    if (s.pos) { hdIn(s.pos); s.pos = null; s.mAt = performance.now(); }
+  }
+  // at most 125 moves a second; a click always goes after the move that led to it
+  $("rcv").addEventListener("pointermove", e => {
+    const s = rv;
+    if (!s || !s.ctl) return;
+    s.pos = hdPos(e);
+    const wait = 8 - (performance.now() - (s.mAt || 0));
+    if (wait <= 0) hdMoveNow(); else if (!s.mt) s.mt = setTimeout(hdMoveNow, wait);
+  });
+  // mouse events, not pointer events: those only report the first of several buttons. (cancelling
+  // pointerdown would stop them)
+  $("rcv").addEventListener("mousedown", e => {
+    if (!rv || !rv.ctl) return;
+    e.preventDefault(); $("rbox").focus();
+    rv.pos = hdPos(e); hdMoveNow(); hdWinNow();
+    hdIn(["b", e.button, 1]);
+  });
+  $("rcv").addEventListener("pointerdown", e => { if (rv && rv.ctl) $("rcv").setPointerCapture(e.pointerId); });   // drags may leave the picture
+  window.addEventListener("mouseup", e => { if (rv && rv.ctl) { hdMoveNow(); hdIn(["b", e.button, 0]); } });
+  $("rcv").addEventListener("contextmenu", e => { if (rv && rv.ctl) e.preventDefault(); });
+  $("rcv").addEventListener("wheel", e => {
+    const s = rv;
+    if (!s || !s.ctl) return;
+    e.preventDefault();
+    const k = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1.2;       // lines, pages, pixels
+    s.wx += e.deltaX * k; s.wy -= e.deltaY * k;
+    const cut = v => Math.max(-1200, Math.min(1200, Math.trunc(v / 40) * 40));   // thirds of a notch: smooth touchpads
+    const x = cut(s.wx), y = cut(s.wy);
+    if (x || y) { s.wx -= x; s.wy -= y; hdMoveNow(); hdWinNow(); hdIn(["w", x, y]); }
+  }, { passive: false });
+  function hdKey(e) {
+    if (!rv || !rv.ctl) return;
+    const down = e.type === "keydown", meta = /^Meta/.test(e.code);
+    // not sent: the key and its shortcuts stay with this computer
+    if (!winKey && !isMac && (meta || (down && e.metaKey))) return;
+    e.preventDefault(); e.stopPropagation();
+    if (down && e.ctrlKey && e.altKey && e.shiftKey) { hdIn(["r"]); rv.send({ type: "ctl", on: false }); return; }
+    const k = scanOf(e.code);
+    if (!k) return;
+    hdMoveNow();
+    if (meta && winKey) {
+      if (down) { if (!e.repeat) rv.win = k; } else { hdWinNow(); hdIn(["k", k, 0]); }
+      return;
+    }
+    if (down) hdWinNow();
+    // macs do not report a key going up while cmd is held, and caps lock only every other time
+    const mod = /^(Meta|Control|Shift|Alt)/.test(e.code);
+    if (e.code === "CapsLock" && isMac) hdIn(["k", k, 1], ["k", k, 0]);
+    else if (isMac && e.metaKey && !mod) { if (down) hdIn(["k", k, 1], ["k", k, 0]); }
+    else hdIn(["k", k, down ? 1 : 0]);
+  }
+  window.addEventListener("keydown", hdKey, true);
+  window.addEventListener("keyup", hdKey, true);
+  const hdLetGo = () => { if (rv && rv.ctl) { rv.win = 0; hdIn(["r"]); } };
+  window.addEventListener("blur", hdLetGo);
+  document.addEventListener("visibilitychange", hdLetGo);
+  $("rdlg").addEventListener("cancel", e => { if (rv && rv.ctl) e.preventDefault(); });   // escape goes to the other computer
+  $("rctl").addEventListener("click", () => { if (rv) { hdLetGo(); rv.send({ type: "ctl", on: !rv.ctl }); } });
+  $("rwin").addEventListener("click", () => { hdIn(["k", 0xE05B, 1], ["k", 0xE05B, 0]); $("rbox").focus(); });
+
+  // host control: POST /control waits for the computer's answer (up to 4 s), so the notice
+  // says what really happened there
+  const ctlBtnOf = (kind, id) => [...document.querySelectorAll("button[data-key]")].find(b => b.dataset.key === kind + ":" + id);
+  let cId = null;               // computer the message pop-up is for
+  function labelOf(id) { const m = lastDt && lastDt.machines.find(x => x.id === id); return m ? nm(m) : id; }
+  function ctlNotice(r, id, doneKey) {
+    const n = labelOf(id);
+    notice = r.ok ? { key: doneKey, id: { n } } : { key: "ctlFail", id: { n, st: r.status, why: r.why }, bad: true };
+    render();
+    $("noticex").focus();
+  }
+  function openMsg(id) {
+    const T = t();
+    cId = id;
+    $("cq").textContent = T.msgTitle(labelOf(id));
+    $("ctextl").textContent = T.msgLabel;
+    $("chint").textContent = T.msgHint;
+    $("ccancel").textContent = T.mCancel;
+    $("csend").textContent = T.msgSend;
+    $("cerr").textContent = "";
+    $("ctext").value = "";
+    $("csend").disabled = false;
+    $("cdlg").showModal();
+    $("ctext").focus();
+  }
+  function closeMsg(refocus) {
+    const id = cId;
+    cId = null;
+    if ($("cdlg").open) $("cdlg").close();
+    if (refocus && id) { const b = ctlBtnOf("msg", id); if (b) b.focus(); }
+  }
+  async function sendMsg() {
+    const id = cId, text = $("ctext").value.trim();
+    if (!id) return;
+    if (!text) { $("cerr").textContent = t().msgEmpty; $("ctext").focus(); return; }
+    $("csend").disabled = true;
+    const r = await post("/control", { id, action: "message", text });
+    $("csend").disabled = false;
+    if (cId !== id) return;                       // closed meanwhile
+    if (!r.ok && (r.status === 400 || r.status === 429)) {   // fixable here: keep the text
+      $("cerr").textContent = r.status === 400 ? (r.error || t().msgEmpty) : t().ctlFail({ n: labelOf(id), st: 429 });
+      return;
+    }
+    closeMsg(false);
+    ctlNotice(r, id, "msgDone");
+  }
+  async function lockScreen(id) {
+    const T = t();
+    const ok = await ask({ title: T.lockTitle(labelOf(id)), body: T.lockBody, yes: T.lockYes, no: T.mCancel, back: () => ctlBtnOf("lock", id) });
+    if (!ok) return;
+    const r = await post("/control", { id, action: "lock" });
+    ctlNotice(r, id, "lockDone");
+  }
+  $("cform").addEventListener("submit", e => { e.preventDefault(); sendMsg(); });
+  $("ccancel").addEventListener("click", () => closeMsg(true));
+  $("cdlg").addEventListener("cancel", e => { e.preventDefault(); closeMsg(true); });
+
   $("grid").addEventListener("click", e => {
     const b = e.target.closest("button[data-key^='edit:']");
     if (b) return openEdit(b.dataset.key.slice(5));
     const w = e.target.closest("button[data-key^='watch:']");
-    if (w) openView(w.dataset.key.slice(6));
+    if (w) {                                  // the picture on the card: opens it large
+      const id = w.dataset.key.slice(6), m = lastDt && lastDt.machines.find(x => x.id === id);
+      return m && m.remote ? openHd(id) : openView(id);
+    }
+    const c = e.target.closest("button[data-key^='msg:']");
+    if (c) return openMsg(c.dataset.key.slice(4));
+    const l = e.target.closest("button[data-key^='lock:']");
+    if (l) lockScreen(l.dataset.key.slice(5));
   });
   $("alerts").addEventListener("click", e => {
     if (!e.target.closest("button[data-key='alert-map']")) return;
@@ -1802,6 +2300,7 @@
       can = j.logged_in === true;
       pin = typeof j.pin === "string" ? j.pin : "";
       joinKey = typeof j.join_key === "string" ? j.join_key : "";
+      serverIp = typeof j.ip === "string" ? j.ip : "";
       authState = j.setup_needed ? "setup" : j.logged_in ? "in" : "login";
     } else if (authState === "unknown") {
       authState = "login"; gateErr = "errNet";
@@ -1836,19 +2335,59 @@
     render();
     $("gpw").focus();
   });
+  // add a computer: the agent's command, ready to copy
+  // opened on the server pc itself the page is "localhost", which means nothing to the others
+  const serverHost = () => /^(localhost|127\.|\[?::1)/.test(location.hostname) || !location.hostname ? serverIp || "<server-ip>" : location.hostname;
+  function agentCmd(prog, host, id) {
+    const q = id.replace(/["'`$\\%]/g, "").trim();
+    return `${prog} --host ${host} --pin ${pin || "<pin>"} --join-key ${joinKey || "<join key>"}${q ? ` --id ${/^[\w.-]+$/.test(q) ? q : `"${q}"`}` : ""}`;
+  }
+  function addCmds() {
+    const host = $("nhost").value.replace(/[^\w.:\[\]-]/g, "") || "<server-ip>", id = $("nid").value;
+    $("ncmd1").textContent = agentCmd("./agent", host, id);
+    $("ncmd2").textContent = agentCmd(".\\agent.exe", host, id);
+    for (const b of document.querySelectorAll("[data-copy]")) b.textContent = t().copy;
+  }
+  async function openAdd() {
+    const T = t();
+    $("nq").textContent = T.addTitle; $("np").textContent = T.addBody;
+    $("nhostl").textContent = T.addHost; $("nhosth").textContent = T.addHostHint; $("nidl").textContent = T.addId;
+    $("nnote").textContent = T.addNote; $("nclose").textContent = T.close;
+    $("nhost").value = serverHost(); $("nid").value = "";
+    addCmds();
+    $("ndlg").showModal();
+    $("nid").focus();
+    await refreshMe();                        // the join key may have been replaced meanwhile
+    if (authState !== "in") $("ndlg").close();
+    else if ($("ndlg").open) addCmds();
+  }
+  $("addpc").addEventListener("click", openAdd);
+  $("nclose").addEventListener("click", () => $("ndlg").close());
+  $("nhost").addEventListener("input", addCmds);
+  $("nid").addEventListener("input", addCmds);
+  $("ndlg").addEventListener("click", async e => {
+    const b = e.target.closest("[data-copy]");
+    if (!b) return;
+    const c = $(b.dataset.copy);
+    try { await navigator.clipboard.writeText(c.textContent); b.textContent = t().copied; }
+    catch (x) { getSelection().selectAllChildren(c); b.textContent = t().copyFail; }   // selected, ready for ctrl+c
+  });
   // account pop-up: change the password, or log out
   function openAcct() {
     const T = t();
-    $("aq").textContent = T.chgTitle;
+    $("aq").textContent = T.setTitle; $("aq2").textContent = T.chgTitle;
+    $("swinl").textContent = T.setWin; $("swinh").textContent = isMac ? T.setWinMac : T.setWinHint;
+    $("swin").checked = winKey;
     $("apw0l").textContent = T.pwOld; $("apw1l").textContent = T.pwNew; $("apw2l").textContent = T.pw2;
     $("aout").textContent = T.logout; $("aclose").textContent = T.close; $("achg").textContent = T.chgBtn;
     for (const id of ["apw0", "apw1", "apw2"]) $(id).value = "";
     $("aerr").textContent = ""; $("aerr").className = "err";
     $("adlg").showModal();
-    $("apw0").focus();
+    $("swin").focus();
   }
   function closeAcct() { if ($("adlg").open) $("adlg").close(); $("acct").focus(); }
   $("acct").addEventListener("click", openAcct);
+  $("swin").addEventListener("change", () => { winKey = $("swin").checked; store.set("ci-winkey", winKey ? "1" : "0"); });
   $("aclose").addEventListener("click", closeAcct);
   $("adlg").addEventListener("cancel", e => { e.preventDefault(); closeAcct(); });
   $("aform").addEventListener("submit", async e => {
@@ -1865,7 +2404,7 @@
   $("aout").addEventListener("click", async () => {
     await post("/logout", {});
     if ($("adlg").open) $("adlg").close();
-    polling = false; lastDt = null; can = false; pin = ""; joinKey = ""; gateErr = "";
+    polling = false; lastDt = null; can = false; pin = ""; joinKey = ""; serverIp = ""; gateErr = "";
     await refreshMe();
   });
   render();

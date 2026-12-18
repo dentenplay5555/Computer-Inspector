@@ -37,8 +37,11 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Classroom seat map
 - [x] Stat history and per-machine baseline, to flag abnormal usage
 - [x] Grouped alerts (e.g. a whole row goes offline → likely a switch problem)
-- [ ] On-demand screen streaming with adaptive quality
-- [ ] Limited host control (send message, lock screen) with authentication
+- [x] On-demand screen streaming with adaptive quality (Linux X11 / Wayland with grim, Windows, macOS 14+)
+- [x] Limited host control (send message, lock screen) with authentication
+- [x] Full-resolution view with low delay (Windows, Linux)
+- [x] Remote mouse and keyboard (Windows, Linux)
+- [ ] Full-resolution view, mouse and keyboard on macOS
 ## How it works
  
 ```
@@ -54,6 +57,7 @@ server/      receives data from agents and serves the dashboard
 server/gui/  native window for the server (Dear ImGui + GLFW)
 common/      code shared by agent and server (TLS certificate pin)
 dashboard/   web page for the teacher
+protocols/   Wayland protocols the Linux agent speaks
 docs/        API reference and test notes
 ```
  
@@ -160,6 +164,9 @@ Only PCs that joined may send data. The server keeps who may join and each PC's 
    ./agent --host 192.168.1.10 --pin 40d9-… --join-key 5Y7X-J9FB-…
    ```
 
+   **Add a computer** at the top of the dashboard has this command ready to copy, for macOS /
+   Linux and for Windows, with the server's address, pin and current join key filled in.
+
    The PC then gets **its own key**, saved in `agent.key` next to the agent (owner-only on
    Mac / Linux; `--key-file` to put it elsewhere). From then on `--join-key` is not needed.
    **New join key** in the server window replaces it; PCs that already joined keep working.
@@ -216,7 +223,8 @@ The dashboard only shows student PCs after logging in with the teacher password.
   the teacher's name.
 - **Audit log:** `audit.log` next to the server gets one line per event, with the time and
   address: logins (and failed ones), log outs, password changes, renames, removals, revokes,
-  seat-map saves, new join keys, and agents that joined, rotated their key or were refused.
+  seat-map saves, new join keys, card previews and screen viewing (start and stop), messages and screen locks,
+  and agents that joined, rotated their key or were refused.
 
 ## History and abnormal usage
 
@@ -268,6 +276,213 @@ executable, so they survive a restart.
 
 All of this needs the teacher login (see below). The dashboard uses `GET /me` and
 `POST /meta`, `/forget`, `/restore`, `/revoke` with `{"id": "..."}`.
+
+## Screen viewing
+
+Every online card shows a **small picture of the screen**, renewed every 2 seconds (every
+5 seconds with more than 15 computers online). Clicking it opens the screen large: the
+full-resolution view where the computer supports it, else a live view of up to 3 frames a
+second. The agent captures only while a logged-in teacher's dashboard asks for it.
+
+**The pictures on the cards**
+
+- They are collected only while a dashboard shows its cards. With the room map open, the tab
+  in the background, or the dashboard closed or logged out, they stop within about 10 seconds.
+- A notice on the student's computer says that the teacher can see a small preview ("ครูเห็น
+  ภาพย่อของหน้าจอนี้ / Your teacher can see a small preview of this screen"). It shows when
+  previews start, and again after a pause of more than a minute.
+- JPEG at most 640 px wide, in our test 12 to 28 KB each. An unchanged screen sends nothing.
+- The server keeps the newest picture of each computer in memory only. `audit.log` has one
+  "card previews start" and "stop" line for the whole room, not one per computer.
+- Agents from before this feature keep working, but their card says that the agent is an older
+  version: update and restart it. The same goes for a server that has not been restarted since
+  the update.
+
+**The live view**
+
+- **On the student's computer** a notice says the teacher is viewing ("ครูกำลังดูหน้าจอนี้ /
+  Your teacher is viewing this screen"): a desktop notification on Linux and macOS, a small
+  message box on Windows that closes itself after 10 seconds. macOS also shows its own screen-recording indicator in the menu bar.
+- **Nothing is recorded.** The server keeps only the newest frame of each computer being
+  watched, in memory, and drops it when viewing stops. Every start and stop is in
+  `audit.log`.
+- **Adaptive quality:** JPEG at most 640 px wide and 1 to 3 frames a second. When frames
+  pile up or encoding gets slow, the agent lowers quality, then size, then frame rate;
+  it raises them again slowly once things are calm. An unchanged screen sends only a
+  keep-alive frame every 5 s.
+- **Limits on the server:** at most 4 computers watched at once, 4 frames a second and 200 KB
+  per frame from each. Above about 400 KB/s in total (or 150 KB/s from one computer), the
+  busiest computer is asked for lower quality. Viewing stops by itself 10 s after the
+  dashboard stops asking (closed tab, lost connection).
+- **Refusing:** start the agent with `--no-view` and the dashboard says this computer
+  refuses viewing.
+
+What each system needs:
+
+| System | Capture | Needs |
+|---|---|---|
+| Linux, X11 session | `XGetImage` | `libx11-dev` when building. |
+| Linux, Wayland session | the `grim` program | `grim` installed, and a compositor that supports it (Hyprland, Sway, ...). GNOME and KDE do not: log in to an X11 session there. |
+| Windows | GDI, primary monitor | Nothing extra. The agent must run in the student's own session (not as a service). |
+| macOS 14+ | ScreenCaptureKit, main display | **Screen recording permission** for the app that starts the agent (Terminal, for example): System Settings > Privacy & Security > Screen & System Audio Recording. The first view asks for it; start the agent again after allowing it. |
+
+On Linux all monitors are captured as one picture, so several side by side look small.
+
+The dashboard uses `POST /watch` (start or renew, every 5 s), `POST /unwatch` and
+`GET /frame?id=...` (the newest JPEG, `204` while there is none yet). For the cards it uses
+`POST /thumbs` (keeps the previews coming; answers with a version number per computer) and
+`GET /thumb?id=...`.
+
+## Full-resolution view
+
+Clicking the picture on a card ("Click to view") opens the computer's screen at its real size
+as H.264 video, up to 60 frames a second, with the mouse pointer, on computers whose agent can
+do it: Windows, and Linux as described below. A macOS agent has the small live view above.
+
+- **On the student's computer** a red banner at the top of the screen says the teacher is
+  viewing, for as long as the view is open. It can be dragged aside but not closed. On Linux it
+  is a notification that stays until viewing ends; the student can dismiss it.
+- **Nothing is recorded.** The server passes the video on and keeps none of it. Start, stop,
+  duration and amount of data are in `audit.log`.
+- **Steady pace:** 60 frames a second, or a steady 30 when the computer or the network
+  cannot keep up with 60. An unchanged screen is sent 30 times a second too.
+- **Delay before quality:** the browser confirms every frame it has shown, and the agent
+  waits when too many are unconfirmed. On a slow network the picture gets coarser instead of
+  falling behind.
+- **Use a cable if you can**, on both computers. Over 2.4 GHz Wi-Fi it works, but the network
+  itself delivers in bursts, and that shows as stutter. A computer with both has two
+  addresses: give the agent (`--host`) the server's cable address.
+- **Limits:** one viewer per computer, 4 full-resolution views at once on the server, up to
+  about 40 Mbit/s each. Logging out ends the view within a second or so.
+- **Refusing:** start the agent with `--no-remote` (or `--no-view`, which refuses both kinds).
+- **Browser:** a recent Chrome, Edge, Firefox or Safari (it needs WebCodecs).
+- While the computer is locked, or Windows asks for an administrator, the screen cannot be
+  read; the view says so and continues afterwards. Only one monitor is sent: the primary one, or
+  on Linux the one given with `--monitor`.
+
+Measured on one Windows 10 virtual machine (1676×912, gigabit cable all the way), from capture
+until a test program on the server computer confirmed the frame (a browser adds a few ms to
+decode and show it):
+
+| Screen | Frames a second | Network | Delay | Agent CPU |
+|---|---|---|---|---|
+| Text scrolling over most of the screen | 51 to 60 | about 25 Mbit/s | 14 to 16 ms | about 130% of one core |
+| Still | 30 or a little more | about 0.3 Mbit/s | 8 to 10 ms | about 65% of one core |
+
+On a Linux laptop (i5-12500H, Hyprland, 1920×1080, same cable and method), text scrolling over
+the whole screen ran at about 59 frames a second with 7 to 13 ms delay and 80 to 120% of one
+core; a still screen took 25 to 45%.
+
+#### Linux
+
+| Session | Capture | Mouse and keyboard |
+|---|---|---|
+| Wayland with `wlr-screencopy`: Hyprland, Sway, ... | `wlr-screencopy` | virtual pointer and keyboard of the compositor |
+| X11 | shared memory (`XShm`) | `XTest` |
+| Wayland on GNOME or KDE | not possible yet: log in to an X11 session | |
+
+The video is encoded by the system's libavcodec (FFmpeg) with x264, or OpenH264 where that is
+missing. Nothing needs root. The agent must be built where these are installed; without them
+it is built without the full-resolution view, and CMake says so:
+
+```
+sudo pacman -S pkgconf ffmpeg wayland libxkbcommon libx11 libxext libxfixes libxrandr libxtst
+```
+
+```
+sudo apt install pkg-config libavcodec-dev libavutil-dev libwayland-dev libxkbcommon-dev libx11-dev libxext-dev libxfixes-dev libxrandr-dev libxtst-dev
+```
+
+With several monitors, `--monitor <name>` picks one (`HDMI-A-1`, `eDP-1`; `hyprctl monitors` or
+`xrandr` lists them). Without it, X11 sends the primary one and Wayland the first one the
+compositor names. A monitor turned on its side is sent as it is, not turned upright.
+
+Tested on Arch Linux with Hyprland. X11 was tested with a full Xwayland server, which ignores
+Shift, Ctrl and Alt from `XTest`, so key combinations are still to be tried on a real X.Org
+desktop. Sway, other distributions and OpenH264 have not been tried.
+
+### Mouse and keyboard
+
+**Control** in the full-resolution view gives the teacher the student's mouse and keyboard.
+It is off until pressed. While it is on, the picture has a red frame and the student's banner
+says "ครูกำลังควบคุมเครื่องนี้ / Your teacher is controlling this computer". The student's own
+mouse and keyboard keep working too.
+
+- **To stop:** the same button, or Ctrl+Alt+Shift pressed together (in full screen, for
+  example). Closing the view or logging out stops it as well.
+- **Keys** are sent as their place on the keyboard, so the language set on the *student's*
+  computer decides the letter. The browser or the teacher's own
+  system keeps some shortcuts for itself (Alt+Tab, Ctrl+W); in full screen, Chrome and Edge
+  pass most of them on.
+- **Windows key:** the switch "Send the Windows key while controlling" under the account button
+  (top right) decides whether the teacher's own key goes to the student's computer. Off, the
+  key stays with the teacher's computer. On a Mac the key is Cmd: on, it is the Windows key;
+  off (as it starts), it is Ctrl. The browser remembers the choice. The teacher's system often
+  takes the key first; full screen in Chrome or Edge works best. The **Windows key** button in
+  the view works either way.
+- **Nothing stays pressed:** the student's computer lets go of every key and button when
+  control ends, the connection breaks or the browser stops answering.
+- **`audit.log`** has when control started and stopped, never what was typed.
+- **Refusing:** `--no-control`, which refuses messages and locking too.
+- **Not possible:** windows that run as administrator, admin prompts, the lock screen and
+  Ctrl+Alt+Del. Windows keeps normal programs out of those.
+
+On the same virtual machine the pointer in the picture followed a move after about 12 ms
+(half of the time; 95% within 24 ms), a click that repaints a whole window after about 70 ms.
+
+Encoding runs on the CPU (the H.264 encoder that comes with Windows); graphics cards are not
+used yet. The video goes over a WebSocket, `wss://<server>:8081/remote?id=...`, which needs the
+teacher login like everything else; the messages are described in `common/remote_proto.hpp`.
+
+## Host control
+
+Two actions only, on each online card of a logged-in teacher:
+
+- **Message:** a window on the student's computer that stays until they close it, titled
+  "ข้อความจากครู / Message from your teacher". Up to 500 characters; line breaks are kept,
+  other control characters are dropped. At most 3 can be open on one computer at once.
+- **Lock screen:** after a confirmation in the dashboard. The student unlocks it with their
+  own password; open work stays as it is.
+
+There is no shutdown or file access. Mouse and keyboard are part of the full-resolution view
+(see "Mouse and keyboard").
+
+Safety:
+
+- **Who can:** only a logged-in teacher (see "Teacher login"), and only a computer that has
+  signed in with its own key (see "Joining and keys"). Everything travels over TLS.
+- **Logged:** each message (its first 200 bytes) and each lock is written to `audit.log` with
+  the teacher's address and the result ("done", "refused", "failed", "no answer").
+- **Rate limit:** one action per computer every 2 seconds.
+- **Refusing:** start the agent with `--no-control` and it refuses both actions; the
+  dashboard says so.
+- **Text is data:** the agent never passes the message through a shell. It goes to the
+  dialog program as a single argument (`osascript`, `zenity` / `kdialog`) or straight into
+  `MessageBoxW`.
+
+On Linux, "done" for a lock means the desktop was asked to lock. `loginctl lock-session` also
+succeeds when nothing is listening, so on a bare window manager run something that handles it
+(`hypridle` with `hyprlock`, `swayidle` with `swaylock`); GNOME and KDE do it themselves.
+
+The server waits up to 4 seconds for the computer to confirm, so the dashboard shows what
+really happened: done, refused, offline, failed on the computer (with the reason), or no
+answer (an agent older than this feature ignores the request).
+
+What each system uses:
+
+| System | Message | Lock |
+|---|---|---|
+| Windows | `MessageBoxW` (on top) | `LockWorkStation()` |
+| macOS | `osascript` dialog (closes itself after an hour) | the Lock Screen call from the Apple menu; if that is missing, `pmset displaysleepnow` (locks when a password is required right after sleep) |
+| Linux | `zenity`, else `kdialog`, else a `notify-send` notice that stays until clicked | `loginctl lock-session`, else `xdg-screensaver`, `gnome-screensaver-command`, `xscreensaver-command` or `dm-tool` |
+
+As with screen viewing, the agent must run in the student's desktop session: a service
+(Windows session 0) or an SSH session cannot show windows or lock the screen.
+
+The dashboard uses `POST /control` with `{"id": "...", "action": "message", "text": "..."}`
+or `{"id": "...", "action": "lock"}`. Answers: `200` done, `400` bad request (empty or too
+long text), `403` refused (`--no-control`), `404` unknown computer, `409` offline, `429`
+too soon, `502` failed on the computer (`why` says how), `504` no answer.
 
 ## Seat map
 
@@ -323,9 +538,13 @@ is read again on every page load.
 
 ## Privacy
  
-Intended for classrooms where users know the system is running. Screen viewing (when
-implemented) happens only on request, shows an indicator on the student's computer, and
-nothing is recorded.
+Intended for classrooms where users know the system is running. Screens are
+captured only while a logged-in teacher has the dashboard's cards or a view open. That
+includes the small picture of every online computer. The student's computer shows a notice,
+the audit log has the start and stop, and nothing is recorded (see "Screen viewing"). Messages and
+screen locks (see "Host control") are logged the same way. An agent started with
+`--no-view` / `--no-control` refuses them. Remote control shows its own notice, and what is
+typed is never recorded.
  
 ## License
  

@@ -2,6 +2,7 @@
 #include "../third_party/stb_image_write.h"
 #include "stream.hpp"
 #include "screen.hpp"
+#include "desk.hpp"
 #include "common/stream_proto.hpp"
 #include <algorithm>
 #include <chrono>
@@ -109,11 +110,40 @@ void Streamer::handle(const nlohmann::json& j) {
         w_max_ = (w < 400) ? 320 : (w < 560) ? 480 : 640;
         if (!on_.exchange(true)) {
             std::fprintf(stderr, "[stream] *** teacher is viewing this screen ***\n");
-#ifdef __linux__
-            std::system("notify-send 'Computer Inspector' 'ครูกำลังดูหน้าจอ' >/dev/null 2>&1 &");
-#endif
+            desk_notify("Computer Inspector", "ครูกำลังดูหน้าจอนี้ / Your teacher is viewing this screen");
         }
     } catch (...) {}
+}
+
+void Streamer::thumb(bool fresh) {
+    if (disabled) {
+        send_text_(R"({"type":"stream_ack","ok":false,"reason":"no-view"})");
+        return;
+    }
+    int64_t t = now_ms(), last = thumb_at_.exchange(t);
+    if (!last || t - last > sp::THUMB_NOTICE_MS) {
+        std::fprintf(stderr, "[stream] *** the teacher's dashboard shows a small preview of this screen ***\n");
+        desk_notify("Computer Inspector", "ครูเห็นภาพย่อของหน้าจอนี้ / Your teacher can see a small preview of this screen");
+    }
+    thumb_ = fresh ? 2 : 1;
+}
+
+void Streamer::send_thumb(bool fresh) {
+    std::vector<uint8_t> rgb, small;
+    int W = 0, H = 0, nw, nh;
+    if (!grab(rgb, W, H)) {
+        thumb_hash_ = 0;
+        send_text_(R"({"type":"thumb_none"})");
+        return;
+    }
+    downscale(rgb, W, H, sp::THUMB_W, small, nw, nh);
+    uint64_t h = 1469598103934665603ull;                       // fnv-1a
+    for (uint8_t b : small) h = (h ^ b) * 1099511628211ull;
+    if (h == thumb_hash_ && !fresh) return;
+    std::string jpg;
+    stbi_write_jpg_to_func(append_cb, &jpg, nw, nh, 3, small.data(), sp::THUMB_Q);
+    send_bin_(sp::pack((uint16_t)nw, (uint16_t)nh, thumb_seq_++, jpg));
+    thumb_hash_ = h;
 }
 
 void Streamer::loop() {
@@ -126,6 +156,7 @@ void Streamer::loop() {
     while (running_) {
         if (!on_) {
             if (was_on) { ctl = quality_ctl(); prev_th.clear(); was_on = false; }
+            if (int th = thumb_.exchange(0)) send_thumb(th == 2);
             sleep_ms(200);                       // idle when nobody watches
             continue;
         }
@@ -141,7 +172,7 @@ void Streamer::loop() {
 
         int nw, nh;
         downscale(rgb, W, H, wmax, small, nw, nh);
-        thumb(small, nw, nh, th);
+        ::thumb(small, nw, nh, th);
         bool similar = diff_pct(th, prev_th) < sp::SKIP_DIFF_PCT;
         bool keepalive = (t0 - last_sent) >= sp::KEEPALIVE_MS;
         size_t backlog = backlog_();

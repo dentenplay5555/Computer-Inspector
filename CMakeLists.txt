@@ -58,6 +58,8 @@ FetchContent_Declare(ixwebsocket
   GIT_SHALLOW    TRUE
 )
 FetchContent_MakeAvailable(ixwebsocket)
+set(IX_DIR ${ixwebsocket_SOURCE_DIR}/ixwebsocket)
+include(cmake/patch-ixwebsocket.cmake)
 # set by IXWebSocket's find_package path, which is skipped above
 target_compile_definitions(ixwebsocket PRIVATE IXWEBSOCKET_USE_MBED_TLS_MIN_VERSION_3)
 set(CMAKE_CXX_STANDARD 17)
@@ -77,15 +79,94 @@ else()
   set(AGENT_PLATFORM  agent/linux.cpp)
   set(SERVER_PLATFORM server/netinfo_linux.cpp)
 endif()
-# screen capture for the agent (live viewing). Only X11 has a real implementation so far;
-# Windows and macOS use the stub (grab() returns false) until screen_win.cpp / screen_mac.cpp exist
+# screen capture for the agent (live viewing): gdi on windows, screencapturekit on macos, x11
+# on linux, and grim (a program, looked up when viewing starts) in wayland sessions. without
+# the x11 headers linux uses the stub: only wayland sessions can be viewed
 set(AGENT_SCREEN agent/screen_stub.cpp)
+set(AGENT_VIDEO  agent/video_stub.cpp)   # full-resolution view
+set(AGENT_INPUT  agent/input_stub.cpp)   # remote mouse and keyboard
+if(WIN32)
+  set(AGENT_SCREEN agent/screen_win.cpp)
+  set(AGENT_DESK   agent/desk_win.cpp)
+  set(AGENT_INPUT  agent/input_win.cpp)
+  # the full-resolution view needs the media foundation headers (visual studio has them, an
+  # old mingw may not)
+  include(CheckCXXSourceCompiles)
+  set(CMAKE_REQUIRED_DEFINITIONS -DWIN32_LEAN_AND_MEAN)
+  check_cxx_source_compiles("
+    #include <windows.h>
+    #include <d3d11.h>
+    #include <dxgi1_2.h>
+    #include <mfapi.h>
+    #include <mftransform.h>
+    #include <strmif.h>
+    #include <codecapi.h>
+    #include <wrl/client.h>
+    int main() {Microsoft::WRL::ComPtr<IDXGIOutputDuplication> d; GUID g=CODECAPI_AVEncVideoForceKeyFrame; return d||g.Data1==1;}"
+    HAVE_MF_VIDEO)
+  unset(CMAKE_REQUIRED_DEFINITIONS)
+  if(HAVE_MF_VIDEO)
+    set(AGENT_VIDEO agent/video_win.cpp)
+  else()
+    message(WARNING "Media Foundation headers not found: no full-resolution view")
+  endif()
+elseif(APPLE)
+  set(AGENT_SCREEN agent/screen_mac.mm)
+  set(AGENT_DESK   agent/desk_posix.cpp)
+  # objective-c++ for this one file only: enable_language(OBJCXX) would also turn glfw's .m
+  # files (server_gui) into objective-c++, which they do not compile as
+  set_source_files_properties(agent/screen_mac.mm PROPERTIES LANGUAGE CXX
+    COMPILE_OPTIONS "-xobjective-c++;-fobjc-arc")
+else()
+  set(AGENT_DESK   agent/desk_posix.cpp agent/screen_wayland.cpp)
+endif()
 if(NOT WIN32 AND NOT APPLE)
   find_package(X11)
   if(X11_FOUND)
     set(AGENT_SCREEN agent/screen_x11.cpp)
   else()
-    message(WARNING "X11 development files not found (Debian/Ubuntu: libx11-dev): screen viewing disabled")
+    message(WARNING "X11 development files not found (Debian/Ubuntu: libx11-dev): X11 sessions cannot be viewed")
+  endif()
+  # full-resolution view, mouse and keyboard: libavcodec encodes; wayland sessions need
+  # wayland-client, wayland-scanner and xkbcommon, x11 sessions a few small x libraries
+  find_package(PkgConfig)
+  if(PKG_CONFIG_FOUND)
+    pkg_check_modules(AV     IMPORTED_TARGET libavcodec>=58.134 libavutil)
+    pkg_check_modules(WLC    IMPORTED_TARGET wayland-client xkbcommon)
+    pkg_check_modules(XFULL  IMPORTED_TARGET x11 xext xfixes xrandr xtst)
+  endif()
+  find_program(WAYLAND_SCANNER wayland-scanner)
+  set(AGENT_FULL_LIBS)
+  if(AV_FOUND AND WLC_FOUND AND WAYLAND_SCANNER)
+    list(APPEND AGENT_FULL agent/wayland_link.cpp agent/feed_wayland.cpp)
+    list(APPEND AGENT_FULL_INPUT agent/input_wayland.cpp)
+    list(APPEND AGENT_FULL_LIBS PkgConfig::WLC)
+    list(APPEND AGENT_FULL_DEFS HAVE_WAYLAND_FEED)
+    set(WL_GEN ${CMAKE_BINARY_DIR}/protocols)
+    file(MAKE_DIRECTORY ${WL_GEN})
+    foreach(p wlr-screencopy-unstable-v1 wlr-virtual-pointer-unstable-v1 virtual-keyboard-unstable-v1)
+      set(xml ${CMAKE_SOURCE_DIR}/protocols/${p}.xml)
+      add_custom_command(OUTPUT ${WL_GEN}/${p}.c ${WL_GEN}/${p}-client-protocol.h
+        COMMAND ${WAYLAND_SCANNER} client-header ${xml} ${WL_GEN}/${p}-client-protocol.h
+        COMMAND ${WAYLAND_SCANNER} private-code ${xml} ${WL_GEN}/${p}.c
+        DEPENDS ${xml})
+      list(APPEND AGENT_FULL ${WL_GEN}/${p}.c ${WL_GEN}/${p}-client-protocol.h)
+    endforeach()
+  endif()
+  if(AV_FOUND AND XFULL_FOUND)
+    list(APPEND AGENT_FULL agent/feed_x11.cpp)
+    list(APPEND AGENT_FULL_INPUT agent/input_x11.cpp)
+    list(APPEND AGENT_FULL_LIBS PkgConfig::XFULL)
+    list(APPEND AGENT_FULL_DEFS HAVE_X11_FEED)
+  endif()
+  if(AGENT_FULL)
+    list(APPEND AGENT_FULL_LIBS PkgConfig::AV)
+    set(AGENT_VIDEO agent/video_linux.cpp ${AGENT_FULL})
+    set(AGENT_INPUT agent/input_linux.cpp ${AGENT_FULL_INPUT})
+    message(STATUS "Full-resolution view: ${AGENT_FULL_DEFS}")
+  else()
+    message(WARNING "No full-resolution view or remote control: needs libavcodec, and either "
+      "wayland-client + xkbcommon or the x11 libraries (README, \"Full-resolution view\")")
   endif()
 endif()
 # warning flags: GCC / Clang / MinGW use -Wall -Wextra, Visual Studio's cl.exe does not know them.
@@ -107,6 +188,11 @@ add_executable(agent
   common/keys.cpp
   common/exedir.cpp
   agent/stream.cpp
+  agent/remote.cpp
+  ${AGENT_VIDEO}
+  ${AGENT_INPUT}
+  ${AGENT_SCREEN}
+  ${AGENT_DESK}
   ${AGENT_PLATFORM}
 )
 target_link_libraries(agent PRIVATE ixwebsocket ${MBEDTLS_LIBS})
@@ -115,8 +201,17 @@ target_compile_options(agent PRIVATE ${WARN_FLAGS})
 if(AGENT_SCREEN STREQUAL "agent/screen_x11.cpp")
   target_link_libraries(agent PRIVATE X11::X11)
 endif()
+if(AGENT_FULL)
+  target_link_libraries(agent PRIVATE ${AGENT_FULL_LIBS})
+  target_compile_definitions(agent PRIVATE ${AGENT_FULL_DEFS})
+  target_include_directories(agent PRIVATE ${CMAKE_BINARY_DIR}/protocols ${CMAKE_SOURCE_DIR}/agent)
+endif()
+if(APPLE)
+  target_link_libraries(agent PRIVATE "-framework Foundation" "-framework CoreGraphics" "-framework ScreenCaptureKit")
+endif()
 if(WIN32)
-  target_link_libraries(agent PRIVATE iphlpapi ws2_32 advapi32)
+  target_link_libraries(agent PRIVATE iphlpapi ws2_32 advapi32 gdi32 user32
+    d3d11 dxgi mfplat mfuuid ole32 oleaut32 winmm)
 endif()
 
 add_executable(server

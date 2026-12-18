@@ -1,5 +1,6 @@
 #pragma once
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -18,6 +19,7 @@
 #include "auth.hpp"
 #include "alerts.hpp"
 #include "common/stream_proto.hpp"
+#include "common/remote_proto.hpp"
 #include <ixwebsocket/IXHttp.h>
 
 namespace ix { class WebSocketServer; class HttpServer; class WebSocket; }
@@ -29,6 +31,8 @@ struct mah {
   std::string cpu_model;   // copied from specs_ when making a dashboard snapshot
   int16_t cores=0;
   uint64_t ram_tot_mb=0;
+  bool remote=false;       // its agent offers the full-resolution view
+  bool input=false;        // and the mouse and keyboard
   double cpu=0,ram=0,disk=0,rx=0,tx=0;
   int64_t l_s=0;
 };
@@ -90,6 +94,12 @@ public:
   bool revoke_key(const std::string&id);
   bool joined(const std::string&id) const;
 
+  // host control (README "Host control"): action "message" (with text) or "lock". sends it to
+  // the signed-in agent and waits up to 4 s for its answer. returns 200 done, 403 refused
+  // (--no-control), 404 unknown, 409 offline, 429 too soon, 502 failed on the pc (why says
+  // how), 504 no answer (an older agent ignores it). call without mu_
+  int control(const std::string&id,const std::string&action,const std::string&text,std::string&why);
+
   // teacher login (false / "not started" before the first start())
   bool has_password() const;
   // "" when set; else why ("too short", ...). who: for the audit log
@@ -107,7 +117,7 @@ private:
   int  may_watch(const std::string&id,bool&started);   // 200, 403, 404 or 429
   void send_stream(const std::string&id,bool on,int fps,int q,int w);  // call without mu_
   // tries: sign-in attempts on this connection; one that has not signed in after 10 s is closed
-  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0;};
+  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false;};
   std::map<const void*,conn> conns_;  // agent connections, guarded by mu_
   std::unique_ptr<agent_keys> keys_;  // agents.json; has its own lock
   std::unique_ptr<auth> auth_;        // auth.json, sessions, audit.log; has its own lock
@@ -126,7 +136,7 @@ private:
 
   // names, descriptions and removed computers, kept in machines.json next to the executable
   struct meta {std::string name,desc;};
-  struct spec {std::string cpu_model; int16_t cores=0; uint64_t ram_tot_mb=0;};
+  struct spec {std::string cpu_model; int16_t cores=0; uint64_t ram_tot_mb=0; bool remote=false,input=false;};
   std::map<std::string,meta> meta_;  // guarded by mu_
   std::map<std::string,spec> specs_; // hardware identity; kept when a machine is forgotten
   std::set<std::string> removed_;    // guarded by mu_
@@ -134,8 +144,33 @@ private:
   struct frame_t {std::string jpg; int64_t ts=0; uint16_t seq=0,w=0,h=0;};
   std::map<std::string,frame_t> frames_;
   std::map<std::string,int64_t> watch_;      // id -> lease end (steady clock, ms)
+  // small previews on the dashboard's cards: all computers, while a dashboard shows its cards
+  struct thumb_t {frame_t f; uint64_t ver=0; bool none=false;};   // none: the screen cannot be read now
+  std::map<std::string,thumb_t> thumbs_;
+  int64_t thumb_until_=0;                    // lease end (steady clock, ms); 0: off
+  uint64_t thumb_ver_=0;
+  int thumb_every_=0;                        // seconds between two pictures of one computer
+  void thumb_tick(int tick);
   std::set<std::string> noview_;             // agents that refused with --no-view
   std::map<std::string,std::deque<std::pair<int64_t,size_t>>> frate_;  // (time, bytes) of the last second
+  // host control, guarded by mu_: who refuses, the last command per computer (rate limit),
+  // commands waiting for an answer (number -> id) and the answers that came
+  struct ctl_ans {bool ok=false; std::string why;};
+  std::set<std::string> noctl_;              // agents that refused with --no-control
+  std::map<std::string,int64_t> ctl_last_;
+  std::map<uint64_t,std::string> ctl_wait_;
+  std::map<uint64_t,ctl_ans> ctl_ans_;
+  uint64_t ctl_n_=0;
+  std::condition_variable ctl_cv_;
+  int send_to(const std::string&id,const std::string&msg);   // signed-in connections reached; call without mu_
+  // full-resolution view (README): one viewer per computer, a websocket on the dashboard's
+  // port. the server passes h.264 frames on and keeps none of them
+  struct rview {std::shared_ptr<ix::WebSocket> view,agent; std::string ip,token; int64_t since=0; uint64_t bytes=0; bool ctl=false; int64_t ctl_since=0;};
+  std::map<std::string,rview> remote_;       // computer id -> its viewer; guarded by mu_
+  void view_open(const std::shared_ptr<ix::WebSocket>&ws,const std::string&ip,const std::string&uri,const std::string&cookie,const std::string&origin,const std::string&host);
+  void view_msg(ix::WebSocket&ws,const std::string&txt);
+  void view_end(const std::string&id,const ix::WebSocket*view,int code,const std::string&why);  // view: only if it is this one (nullptr: any)
+  void remote_frame(ix::WebSocket&ws,const std::string&bin);
   bool meta_loaded_=false;
   std::mutex io_;                    // serializes writes of machines.json
   void load_meta();
