@@ -84,10 +84,12 @@ if(WIN32)
   set(AGENT_SCREEN agent/screen_win.cpp)
   set(AGENT_DESK   agent/desk_win.cpp)
 elseif(APPLE)
-  enable_language(OBJCXX)
   set(AGENT_SCREEN agent/screen_mac.mm)
   set(AGENT_DESK   agent/desk_posix.cpp)
-  set_source_files_properties(agent/screen_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  # objective-c++ for this one file only: enable_language(OBJCXX) would also turn glfw's .m
+  # files (server_gui) into objective-c++, which they do not compile as
+  set_source_files_properties(agent/screen_mac.mm PROPERTIES LANGUAGE CXX
+    COMPILE_OPTIONS "-xobjective-c++;-fobjc-arc")
 else()
   set(AGENT_DESK   agent/desk_posix.cpp)
 endif()
