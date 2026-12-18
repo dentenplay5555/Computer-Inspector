@@ -41,5 +41,5 @@ bool grab(std::vector<uint8_t>& rgb,int& w,int& h) {
   if (bmp) DeleteObject(bmp);
   if (mem) DeleteDC(mem);
   ReleaseDC(nullptr,screen);
-  return ok;                                 // false e.g. on the lock screen or in session 0
+  return ok;                                 // false e.g. in session 0 (a service)
 }

@@ -277,7 +277,7 @@ watching; otherwise its stream thread is idle and nothing is captured.
 
 - **On the student's computer** a notice says the teacher is viewing ("ครูกำลังดูหน้าจอนี้ /
   Your teacher is viewing this screen"): a desktop notification on Linux and macOS, a small
-  message box on Windows. macOS also shows its own screen-recording indicator in the menu bar.
+  message box on Windows that closes itself after 10 seconds. macOS also shows its own screen-recording indicator in the menu bar.
 - **Nothing is recorded.** The server keeps only the newest frame of each computer being
   watched, in memory, and drops it when viewing stops. Every start and stop is in
   `audit.log`.
@@ -298,7 +298,7 @@ What each system needs:
 |---|---|---|
 | Linux, X11 session | `XGetImage` | `libx11-dev` when building. |
 | Linux, Wayland session | the `grim` program | `grim` installed, and a compositor that supports it (Hyprland, Sway, ...). GNOME and KDE do not: log in to an X11 session there. |
-| Windows | GDI, primary monitor | Nothing extra. The agent must run in the student's own session (not as a service): the lock screen and session 0 cannot be captured. |
+| Windows | GDI, primary monitor | Nothing extra. The agent must run in the student's own session (not as a service). |
 | macOS 14+ | ScreenCaptureKit, main display | **Screen recording permission** for the app that starts the agent (Terminal, for example): System Settings > Privacy & Security > Screen & System Audio Recording. The first view asks for it; start the agent again after allowing it. |
 
 On Linux all monitors are captured as one picture, so several side by side look small.
@@ -330,6 +330,10 @@ Safety:
 - **Text is data:** the agent never passes the message through a shell. It goes to the
   dialog program as a single argument (`osascript`, `zenity` / `kdialog`) or straight into
   `MessageBoxW`.
+
+On Linux, "done" for a lock means the desktop was asked to lock. `loginctl lock-session` also
+succeeds when nothing is listening, so on a bare window manager run something that handles it
+(`hypridle` with `hyprlock`, `swayidle` with `swaylock`); GNOME and KDE do it themselves.
 
 The server waits up to 4 seconds for the computer to confirm, so the dashboard shows what
 really happened: done, refused, offline, failed on the computer (with the reason), or no
