@@ -2,6 +2,7 @@
 #include "../third_party/stb_image_write.h"
 #include "stream.hpp"
 #include "screen.hpp"
+#include "desk.hpp"
 #include "common/stream_proto.hpp"
 #include <algorithm>
 #include <chrono>
@@ -109,9 +110,7 @@ void Streamer::handle(const nlohmann::json& j) {
         w_max_ = (w < 400) ? 320 : (w < 560) ? 480 : 640;
         if (!on_.exchange(true)) {
             std::fprintf(stderr, "[stream] *** teacher is viewing this screen ***\n");
-#ifdef __linux__
-            std::system("notify-send 'Computer Inspector' 'ครูกำลังดูหน้าจอ' >/dev/null 2>&1 &");
-#endif
+            desk_notify("Computer Inspector", "ครูกำลังดูหน้าจอนี้ / Your teacher is viewing this screen");
         }
     } catch (...) {}
 }

@@ -10,6 +10,9 @@ Mbed TLS 3.6 (https://github.com/Mbed-TLS/mbedtls)
 nlohmann/json (agent/json.hpp, https://github.com/nlohmann/json)
   License: MIT.
 
+stb_image_write 1.19 (third_party/stb_image_write.h, https://github.com/nothings/stb)
+  License: public domain or MIT, at your choice. Used by agent (JPEG frames for screen viewing).
+
 Dear ImGui (https://github.com/ocornut/imgui)
   License: MIT. Used by server_gui.
 

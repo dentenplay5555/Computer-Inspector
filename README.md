@@ -37,7 +37,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Classroom seat map
 - [x] Stat history and per-machine baseline, to flag abnormal usage
 - [x] Grouped alerts (e.g. a whole row goes offline → likely a switch problem)
-- [ ] On-demand screen streaming with adaptive quality
+- [x] On-demand screen streaming with adaptive quality (Linux X11, Windows, macOS 14+)
 - [ ] Limited host control (send message, lock screen) with authentication
 ## How it works
  
@@ -269,6 +269,39 @@ executable, so they survive a restart.
 All of this needs the teacher login (see below). The dashboard uses `GET /me` and
 `POST /meta`, `/forget`, `/restore`, `/revoke` with `{"id": "..."}`.
 
+## Screen viewing
+
+Every online card has **View screen**. The agent only captures while a teacher is
+watching; otherwise its stream thread is idle and nothing is captured.
+
+- **On the student's computer** a notice says the teacher is viewing ("ครูกำลังดูหน้าจอนี้ /
+  Your teacher is viewing this screen"): a desktop notification on Linux and macOS, a small
+  message box on Windows. macOS also shows its own screen-recording indicator in the menu bar.
+- **Nothing is recorded.** The server keeps only the newest frame of each computer being
+  watched, in memory, and drops it when viewing stops. Every start and stop is in
+  `audit.log`.
+- **Adaptive quality:** JPEG at most 640 px wide and 1 to 3 frames a second. When frames
+  pile up or encoding gets slow, the agent lowers quality, then size, then frame rate;
+  it raises them again slowly once things are calm. An unchanged screen sends only a
+  keep-alive frame every 5 s.
+- **Limits on the server:** at most 4 computers watched at once, 4 frames a second and 200 KB
+  per frame from each. Above about 400 KB/s in total (or 150 KB/s from one computer), the
+  busiest computer is asked for lower quality. Viewing stops by itself 10 s after the
+  dashboard stops asking (closed tab, lost connection).
+- **Refusing:** start the agent with `--no-view` and the dashboard says this computer
+  refuses viewing.
+
+What each system needs:
+
+| System | Capture | Needs |
+|---|---|---|
+| Linux | X11 (`XGetImage`) | `libx11-dev` when building. Wayland sessions are not supported yet: start an X11 session (Xorg), or viewing shows nothing. |
+| Windows | GDI, primary monitor | Nothing extra. The agent must run in the student's own session (not as a service): the lock screen and session 0 cannot be captured. |
+| macOS 14+ | ScreenCaptureKit, main display | **Screen recording permission** for the app that starts the agent (Terminal, for example): System Settings > Privacy & Security > Screen & System Audio Recording. The first view asks for it; start the agent again after allowing it. |
+
+The dashboard uses `POST /watch` (start or renew, every 5 s), `POST /unwatch` and
+`GET /frame?id=...` (the newest JPEG, `204` while there is none yet).
+
 ## Seat map
 
 The dashboard can show the room as a seat map, each seat colored by status. The map is
@@ -323,9 +356,9 @@ is read again on every page load.
 
 ## Privacy
  
-Intended for classrooms where users know the system is running. Screen viewing (when
-implemented) happens only on request, shows an indicator on the student's computer, and
-nothing is recorded.
+Intended for classrooms where users know the system is running. Screen viewing happens
+only while a logged-in teacher is watching, shows a notice on the student's computer, is
+written to the audit log, and nothing is recorded (see "Screen viewing").
  
 ## License
  

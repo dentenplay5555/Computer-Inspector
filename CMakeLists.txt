@@ -77,9 +77,20 @@ else()
   set(AGENT_PLATFORM  agent/linux.cpp)
   set(SERVER_PLATFORM server/netinfo_linux.cpp)
 endif()
-# screen capture for the agent (live viewing). Only X11 has a real implementation so far;
-# Windows and macOS use the stub (grab() returns false) until screen_win.cpp / screen_mac.cpp exist
+# screen capture for the agent (live viewing): gdi on windows, screencapturekit on macos, x11
+# on linux. without x11 headers linux uses the stub (grab() returns false: viewing never starts)
 set(AGENT_SCREEN agent/screen_stub.cpp)
+if(WIN32)
+  set(AGENT_SCREEN agent/screen_win.cpp)
+  set(AGENT_DESK   agent/desk_win.cpp)
+elseif(APPLE)
+  enable_language(OBJCXX)
+  set(AGENT_SCREEN agent/screen_mac.mm)
+  set(AGENT_DESK   agent/desk_posix.cpp)
+  set_source_files_properties(agent/screen_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+else()
+  set(AGENT_DESK   agent/desk_posix.cpp)
+endif()
 if(NOT WIN32 AND NOT APPLE)
   find_package(X11)
   if(X11_FOUND)
@@ -107,6 +118,8 @@ add_executable(agent
   common/keys.cpp
   common/exedir.cpp
   agent/stream.cpp
+  ${AGENT_SCREEN}
+  ${AGENT_DESK}
   ${AGENT_PLATFORM}
 )
 target_link_libraries(agent PRIVATE ixwebsocket ${MBEDTLS_LIBS})
@@ -115,8 +128,11 @@ target_compile_options(agent PRIVATE ${WARN_FLAGS})
 if(AGENT_SCREEN STREQUAL "agent/screen_x11.cpp")
   target_link_libraries(agent PRIVATE X11::X11)
 endif()
+if(APPLE)
+  target_link_libraries(agent PRIVATE "-framework Foundation" "-framework CoreGraphics" "-framework ScreenCaptureKit")
+endif()
 if(WIN32)
-  target_link_libraries(agent PRIVATE iphlpapi ws2_32 advapi32)
+  target_link_libraries(agent PRIVATE iphlpapi ws2_32 advapi32 gdi32 user32)
 endif()
 
 add_executable(server
