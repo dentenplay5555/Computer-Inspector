@@ -58,6 +58,8 @@ FetchContent_Declare(ixwebsocket
   GIT_SHALLOW    TRUE
 )
 FetchContent_MakeAvailable(ixwebsocket)
+set(IX_DIR ${ixwebsocket_SOURCE_DIR}/ixwebsocket)
+include(cmake/patch-ixwebsocket.cmake)
 # set by IXWebSocket's find_package path, which is skipped above
 target_compile_definitions(ixwebsocket PRIVATE IXWEBSOCKET_USE_MBED_TLS_MIN_VERSION_3)
 set(CMAKE_CXX_STANDARD 17)
