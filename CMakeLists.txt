@@ -112,10 +112,12 @@ if(WIN32)
   endif()
 elseif(APPLE)
   set(AGENT_SCREEN agent/screen_mac.mm)
-  set(AGENT_DESK   agent/desk_posix.cpp)
-  # objective-c++ for this one file only: enable_language(OBJCXX) would also turn glfw's .m
+  set(AGENT_DESK   agent/desk_posix.cpp agent/banner_mac.mm)
+  set(AGENT_VIDEO  agent/video_mac.mm)
+  set(AGENT_INPUT  agent/input_mac.cpp)
+  # objective-c++ for these files only: enable_language(OBJCXX) would also turn glfw's .m
   # files (server_gui) into objective-c++, which they do not compile as
-  set_source_files_properties(agent/screen_mac.mm PROPERTIES LANGUAGE CXX
+  set_source_files_properties(agent/screen_mac.mm agent/video_mac.mm agent/banner_mac.mm PROPERTIES LANGUAGE CXX
     COMPILE_OPTIONS "-xobjective-c++;-fobjc-arc")
 else()
   set(AGENT_DESK   agent/desk_posix.cpp agent/screen_wayland.cpp)
@@ -207,7 +209,9 @@ if(AGENT_FULL)
   target_include_directories(agent PRIVATE ${CMAKE_BINARY_DIR}/protocols ${CMAKE_SOURCE_DIR}/agent)
 endif()
 if(APPLE)
-  target_link_libraries(agent PRIVATE "-framework Foundation" "-framework CoreGraphics" "-framework ScreenCaptureKit")
+  target_link_libraries(agent PRIVATE "-framework Foundation" "-framework CoreGraphics" "-framework ScreenCaptureKit"
+    "-framework CoreMedia" "-framework CoreVideo" "-framework VideoToolbox" "-framework AppKit"
+    "-framework ApplicationServices" "-framework IOKit")
 endif()
 if(WIN32)
   target_link_libraries(agent PRIVATE iphlpapi ws2_32 advapi32 gdi32 user32

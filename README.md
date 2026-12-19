@@ -41,7 +41,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Limited host control (send message, lock screen) with authentication
 - [x] Full-resolution view with low delay (Windows, Linux)
 - [x] Remote mouse and keyboard (Windows, Linux)
-- [ ] Full-resolution view, mouse and keyboard on macOS
+- [x] Full-resolution view, mouse and keyboard on macOS (13+)
 ## How it works
  
 ```
@@ -337,10 +337,10 @@ The dashboard uses `POST /watch` (start or renew, every 5 s), `POST /unwatch` an
 
 Clicking the picture on a card ("Click to view") opens the computer's screen at its real size
 as H.264 video, up to 60 frames a second, with the mouse pointer, on computers whose agent can
-do it: Windows, and Linux as described below. A macOS agent has the small live view above.
+do it: Windows, macOS 13 or newer, and Linux as described below.
 
 - **On the student's computer** a red banner at the top of the screen says the teacher is
-  viewing, for as long as the view is open. It can be dragged aside but not closed. On Linux it
+  viewing, for as long as the view is open (Windows and macOS). It can be dragged aside but not closed. On Linux it
   is a notification that stays until viewing ends; the student can dismiss it.
 - **Nothing is recorded.** The server passes the video on and keeps none of it. Start, stop,
   duration and amount of data are in `audit.log`.
@@ -372,6 +372,26 @@ decode and show it):
 On a Linux laptop (i5-12500H, Hyprland, 1920×1080, same cable and method), text scrolling over
 the whole screen ran at about 59 frames a second with 7 to 13 ms delay and 80 to 120% of one
 core; a still screen took 25 to 45%.
+
+#### macOS
+
+ScreenCaptureKit reads the main display in its real pixels (3840×2160 on a 4K screen that "looks
+like" 1920×1080), and VideoToolbox encodes it, on the graphics chip where there is one that can.
+The app that starts the agent (Terminal, for example) needs two permissions, both under System
+Settings > Privacy & Security; only the person at that Mac can give them:
+
+- **Screen & System Audio Recording** for the view. Start the agent again after allowing it.
+- **Accessibility** for mouse and keyboard. macOS asks the first time the teacher presses Control;
+  after allowing it, press Control again.
+
+macOS asks again from time to time whether the app may go on recording the screen. While the
+Mac is locked the view pauses. The agent prepares the encoder when it starts, because some
+graphics drivers need about ten seconds for that; it then keeps that one in memory.
+
+Tested on one Intel PC running macOS 15.8 with a 4K screen (gigabit cable, same method as above):
+first picture after about 0.3 s, 14 to 18 ms delay. Scrolling ran at about 40 frames a second,
+which is as fast as that computer hands out its screen. Not tried yet: Macs made by Apple, and
+what happens when the screen is locked or its resolution changes during a view.
 
 #### Linux
 
@@ -417,15 +437,16 @@ mouse and keyboard keep working too.
 - **Windows key:** the switch "Send the Windows key while controlling" under the account button
   (top right) decides whether the teacher's own key goes to the student's computer. Off, the
   key stays with the teacher's computer. On a Mac the key is Cmd: on, it is the Windows key;
-  off (as it starts), it is Ctrl. The browser remembers the choice. The teacher's system often
+  off (as it starts), it is Ctrl; from a Mac to a Mac it is always Cmd. The browser remembers the choice. The teacher's system often
   takes the key first; full screen in Chrome or Edge works best. The **Windows key** button in
-  the view works either way.
+  the view works either way (there is none for Macs).
 - **Nothing stays pressed:** the student's computer lets go of every key and button when
   control ends, the connection breaks or the browser stops answering.
 - **`audit.log`** has when control started and stopped, never what was typed.
 - **Refusing:** `--no-control`, which refuses messages and locking too.
 - **Not possible:** windows that run as administrator, admin prompts, the lock screen and
-  Ctrl+Alt+Del. Windows keeps normal programs out of those.
+  Ctrl+Alt+Del. Windows keeps normal programs out of those. On macOS, the
+  lock screen.
 
 On the same virtual machine the pointer in the picture followed a move after about 12 ms
 (half of the time; 95% within 24 ms), a click that repaints a whole window after about 70 ms.

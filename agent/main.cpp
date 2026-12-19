@@ -36,6 +36,9 @@ std::atomic<bool> r{1};
 std::atomic<bool> refused{false};   // the server said no for good: exit with an error
 void hde(int) {r=0;}
 int main(int argc, char *argv[]) {
+#ifdef __APPLE__
+  if (argc==2&&std::string(argv[1])=="--banner-window") return banner_main();
+#endif
   char hn[200+200];
   ix::initNetSystem();
   if (!tls_global_init()) {std::cerr<<"Error: TLS could not be initialised\n"; return 1;}
