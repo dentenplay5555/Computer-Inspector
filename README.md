@@ -79,8 +79,10 @@ Mac / Linux; on Windows, close the server window.
 
 On Windows, `run.bat` builds with [Ninja](https://ninja-build.org/) (`winget install
 Ninja-build.Ninja`, or `pacman -S mingw-w64-ucrt-x86_64-ninja` in MSYS2; Visual Studio's
-Developer Command Prompt already has it). Run it where a compiler is on PATH: MinGW `g++`,
-or the "x64 Native Tools Command Prompt for VS". A `build\` folder made earlier with NMake
+Build Tools already have it). It uses the compiler on PATH (MinGW `g++`, or `cl`); if there is
+none, it finds and loads Visual Studio or its Build Tools by itself, so any command prompt will do.
+To type `cmake` yourself with Visual Studio, use the "x64 Native Tools Command Prompt for VS", since a
+normal prompt does not know it. A `build\` folder made earlier with NMake
 or Visual Studio is switched to Ninja automatically; saved `layout.json` and
 `machines.json` in it are kept.
 
