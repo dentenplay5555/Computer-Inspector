@@ -474,7 +474,8 @@
         /* live screen viewer */
     #vdlg { width: min(900px, calc(100vw - 32px)); }
     .vimg { display: block; width: 100%; height: auto; min-height: 120px; margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--track); }
-    .watchrow { margin: -6px 0 12px; }
+    .watchrow { margin: -6px 0 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
     @media (max-width: 600px) {
       header { padding: 12px 16px; }
       main { padding: 16px 16px 32px; }
@@ -595,6 +596,26 @@
       <p class="small" id="vstat" role="status"></p>
       <p class="err" id="verr" role="alert"></p>
       <div class="acts"><button type="button" class="btn primary" id="vclose"></button></div>
+    </dialog>
+        <dialog class="ask" id="cdlg" aria-labelledby="cq">
+      <form id="cform" novalidate>
+        <h2 id="cq"></h2>
+        <div id="cin" hidden>
+          <label for="ctext" id="ctextl"></label>
+          <textarea id="ctext" maxlength="200" rows="3"></textarea>
+          <p class="small" id="ctexth"></p>
+        </div>
+        <div id="csum" hidden>
+          <p class="small" id="csumh"></p>
+          <code id="csumc" style="white-space:pre-wrap"></code>
+        </div>
+        <p class="small" id="cstat" role="status"></p>
+        <p class="err" id="cerr" role="alert"></p>
+        <div class="acts">
+          <button type="button" class="btn" id="ccancel"></button>
+          <button type="submit" class="btn" id="cgo"></button>
+        </div>
+      </form>
     </dialog>
   </main>
 
@@ -743,6 +764,38 @@
     watchBtn: "View screen", watchTitle: n => `Screen of ${n}`, watchStop: "Stop viewing", watchWait: "Waiting for a frame...",
     watchFull: "Too many viewers right now. Try again later", watchDenied: "This computer refuses viewing (--no-view)",
     watchFail: "Could not start viewing", watchNote: "The student sees that the teacher is watching, and each view is logged.",
+  });
+  Object.assign(TXT.th, {
+    ctlMsgBtn: "ส่งข้อความ", ctlLockBtn: "ล็อกจอ",
+    ctlMsgTitle: n => `ส่งข้อความถึง ${n}`, ctlLockTitle: n => `ล็อกหน้าจอ ${n}`,
+    ctlText: "ข้อความ (ไม่เกิน 200 ตัวอักษร)",
+    ctlTextHint: "นักเรียนจะเห็นข้อความเด้งบนจอ พร้อมบอกว่าครูเป็นผู้สั่ง และระบบบันทึกประวัติทุกครั้ง",
+    ctlNext: "ถัดไป", ctlSend: "ส่งคำสั่ง", ctlNoText: "ใส่ข้อความก่อน",
+    ctlConfirmHint: "ตรวจให้ตรงก่อนกดส่ง (เครื่อง คำสั่ง และข้อความจริงที่จะส่ง)",
+    ctlTarget: "เครื่อง", ctlAction: "คำสั่ง", ctlTextLbl: "ข้อความ",
+    ctlActMsg: "ส่งข้อความเด้งบนจอ", ctlActLock: "ล็อกหน้าจอ (นักเรียนปลดล็อกเองด้วยรหัสของตัวเอง)",
+    ctlSending: "กำลังส่งคำสั่ง...", ctlOk: "สำเร็จ เครื่องนักเรียนทำตามคำสั่งแล้ว",
+    ctlDenied: w => `ถูกปฏิเสธ: ${w}`, ctlTimeout: "หมดเวลา ไม่ได้รับคำตอบจากเครื่อง",
+    ctlErrOffline: "เครื่องออฟไลน์", ctlErrUnknown: "ไม่พบเครื่องนี้ หรือคำขอหมดอายุ", ctlErrRate: "ส่งคำสั่งถี่เกินไป รอสักครู่",
+    ctlErrBad: "คำสั่งไม่ถูกต้อง", ctlErrCsrf: "เซิร์ฟเวอร์ปฏิเสธคำขอ", ctlErrGen: "ส่งไม่สำเร็จ",
+    ctlWhy: { denied_policy: "เครื่องนี้ปิดคำสั่งนี้ไว้ (นโยบายบนเครื่อง)", bad_args: "ข้อมูลคำสั่งไม่ถูกต้อง",
+      expired: "คำสั่งหมดอายุ", unsupported_os: "ระบบปฏิบัติการนี้ยังไม่รองรับ", failed: "ทำไม่สำเร็จ", busy: "เครื่องกำลังทำคำสั่งอื่น" },
+  });
+  Object.assign(TXT.en, {
+    ctlMsgBtn: "Send message", ctlLockBtn: "Lock screen",
+    ctlMsgTitle: n => `Send a message to ${n}`, ctlLockTitle: n => `Lock the screen of ${n}`,
+    ctlText: "Message (up to 200 characters)",
+    ctlTextHint: "The student sees the message on screen, with a note that the teacher sent it. Every use is logged.",
+    ctlNext: "Next", ctlSend: "Send command", ctlNoText: "Type a message first",
+    ctlConfirmHint: "Check it before sending (computer, command and the exact text)",
+    ctlTarget: "Computer", ctlAction: "Command", ctlTextLbl: "Message",
+    ctlActMsg: "Show a message on screen", ctlActLock: "Lock the screen (the student unlocks it with their own password)",
+    ctlSending: "Sending the command...", ctlOk: "Done: the student's computer did it",
+    ctlDenied: w => `Refused: ${w}`, ctlTimeout: "Timed out: no answer from the computer",
+    ctlErrOffline: "The computer is offline", ctlErrUnknown: "Unknown computer, or the request expired", ctlErrRate: "Too many commands, wait a moment",
+    ctlErrBad: "Invalid command", ctlErrCsrf: "The server refused the request", ctlErrGen: "Could not send",
+    ctlWhy: { denied_policy: "This computer has switched this command off (local policy)", bad_args: "Invalid command data",
+      expired: "The command expired", unsupported_os: "This operating system is not supported yet", failed: "It did not work", busy: "The computer is busy with another command" },
   });
   const STATES = ["ok", "warn", "crit", "offline"];
   // group alerts: texts per kind. Always "likely", never a certain cause.
@@ -928,6 +981,7 @@
         <div class="net"><span>${esc(T.down)} ${Number(m.rx).toFixed(1)} KB/s</span><span>${esc(T.up)} ${Number(m.tx).toFixed(1)} KB/s</span></div>
       </div>
       ${off ? "" : `<div class="hist">${histBlock(m)}</div>`}
+            <div class="watchrow"><button type="button" class="btn" data-key="ctl-msg:${esc(m.id)}"${off ? " disabled" : ""}>${esc(T.ctlMsgBtn)}</button><button type="button" class="btn" data-key="ctl-lock:${esc(m.id)}"${off ? " disabled" : ""}>${esc(T.ctlLockBtn)}</button></div>
     </article>`;
   }
 
@@ -1732,11 +1786,112 @@
   $("vclose").addEventListener("click", () => $("vdlg").close());
   $("vdlg").addEventListener("close", closeView);   // covers both Esc and the button
 
+    // limited host control (guide section 6): prepare -> show exactly what will be sent -> confirm -> poll the result
+  const CTL_HDR = { "Content-Type": "application/json", "X-CI-Token": "ci-dashboard" };
+  async function cpost(path, body) {
+    try {
+      const r = await fetch(path, { method: "POST", headers: CTL_HDR, body: JSON.stringify(body), cache: "no-store" });
+      return { status: r.status, j: await r.json().catch(() => null) };
+    } catch (e) { return { status: 0, j: null }; }
+  }
+  let cs = null;                 // {id, act, token, stage, alive}
+  const ctlBtnOf = (act, id) => [...document.querySelectorAll("button[data-key]")].find(b => b.dataset.key === `ctl-${act}:${id}`);
+  function ctlStage(stage) {
+    const T = t();
+    cs.stage = stage;
+    $("cin").hidden = !(stage === "input" && cs.act === "msg");
+    $("csum").hidden = stage !== "confirm";
+    $("cgo").hidden = stage === "sending" || stage === "done";
+    $("cgo").textContent = stage === "input" ? T.ctlNext : T.ctlSend;
+    $("cgo").className = "btn " + (stage === "input" ? "primary" : "danger");
+    $("ccancel").textContent = stage === "done" ? T.close : T.mCancel;
+  }
+  function ctlErr(r) {
+    const T = t();
+    $("cerr").textContent = r.status === 401 ? T.expired : r.status === 404 ? T.ctlErrUnknown : r.status === 409 ? T.ctlErrOffline
+      : r.status === 429 ? T.ctlErrRate : r.status === 403 ? T.ctlErrCsrf : r.status === 400 ? T.ctlErrBad : T.ctlErrGen;
+  }
+  function openCtl(act, id) {
+    const T = t(), m = lastDt && lastDt.machines.find(x => x.id === id);
+    if (!m || cs) return;
+    cs = { id, act, token: "", stage: "", alive: true };
+    $("cq").textContent = (act === "msg" ? T.ctlMsgTitle : T.ctlLockTitle)(nm(m));
+    $("ctextl").textContent = T.ctlText;
+    $("ctexth").textContent = T.ctlTextHint;
+    $("ctext").value = ""; $("cerr").textContent = ""; $("cstat").textContent = "";
+    ctlStage("input");
+    $("cdlg").showModal();
+    if (act === "msg") $("ctext").focus(); else ctlPrepare();
+  }
+  async function ctlPrepare() {
+    const T = t(), s = cs, body = { id: s.id, act: s.act };
+    if (s.act === "msg") {
+      const text = $("ctext").value.trim();
+      if (!text) { $("cerr").textContent = T.ctlNoText; return; }
+      body.args = { text };
+    }
+    $("cerr").textContent = ""; $("cgo").disabled = true;
+    const r = await cpost("/ctl/prepare", body);
+    $("cgo").disabled = false;
+    if (!cs || cs !== s) return;
+    if (r.status !== 200 || !r.j || !r.j.token) return ctlErr(r);
+    s.token = r.j.token;
+    // exactly what the server understood, as plain text (never innerHTML)
+    const a = r.j.args && typeof r.j.args.text === "string" ? `\n${T.ctlTextLbl}: ${r.j.args.text}` : "";
+    $("csumh").textContent = T.ctlConfirmHint;
+    $("csumc").textContent = `${T.ctlTarget}: ${r.j.name || r.j.id} (${r.j.id})\n${T.ctlAction}: ${r.j.act === "msg" ? T.ctlActMsg : T.ctlActLock}${a}`;
+    ctlStage("confirm");
+    $("cgo").focus();
+  }
+  async function ctlConfirm() {
+    const T = t(), s = cs;
+    $("cerr").textContent = ""; $("cgo").disabled = true;
+    const r = await cpost("/ctl/confirm", { token: s.token });
+    $("cgo").disabled = false;
+    if (!cs || cs !== s) return;
+    if (r.status !== 200 || !r.j || !r.j.cid) { ctlErr(r); ctlStage("done"); return; }
+    ctlStage("sending");
+    $("cstat").textContent = T.ctlSending;
+    ctlPoll(s, r.j.cid, 0);
+  }
+  async function ctlPoll(s, cid, n) {
+    if (!s.alive) return;
+    let st = null;
+    try {
+      const r = await fetch("/ctl/result?cid=" + encodeURIComponent(cid), { cache: "no-store" });
+      if (r.status === 200) st = await r.json();
+    } catch (e) {}
+    if (!s.alive) return;
+    const T = t();
+    const end = text => { $("cstat").textContent = text; ctlStage("done"); $("ccancel").focus(); };
+    if (st && st.state === "ok") end(T.ctlOk);
+    else if (st && st.state === "denied") end(T.ctlDenied(T.ctlWhy[st.why] || String(st.why)));
+    else if ((st && st.state === "timeout") || n >= 40) end(T.ctlTimeout);
+    else setTimeout(() => ctlPoll(s, cid, n + 1), 500);
+  }
+  $("cform").addEventListener("submit", e => {
+    e.preventDefault();
+    if (!cs) return;
+    if (cs.stage === "input") ctlPrepare(); else if (cs.stage === "confirm") ctlConfirm();
+  });
+  $("ccancel").addEventListener("click", () => $("cdlg").close());
+  $("cdlg").addEventListener("close", () => {
+    if (!cs) return;
+    const s = cs; cs = null; s.alive = false;
+    const b = ctlBtnOf(s.act, s.id); if (b) b.focus();
+  });
+
   $("grid").addEventListener("click", e => {
     const b = e.target.closest("button[data-key^='edit:']");
     if (b) return openEdit(b.dataset.key.slice(5));
     const w = e.target.closest("button[data-key^='watch:']");
-    if (w) openView(w.dataset.key.slice(6));
+    if (w) return openView(w.dataset.key.slice(6));
+    const c = e.target.closest("button[data-key^='ctl-']");
+    if (c) {
+      const mt = c.dataset.key.match(/^ctl-(msg|lock):(.*)$/);
+      if (mt) openCtl(mt[1], mt[2]);
+    }
+  });
   });
   $("alerts").addEventListener("click", e => {
     if (!e.target.closest("button[data-key='alert-map']")) return;
