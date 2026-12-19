@@ -711,7 +711,7 @@
       expired: "หมดเวลาการเข้าสู่ระบบ กรุณาเข้าสู่ระบบอีกครั้ง",
       acct: "การตั้งค่าและบัญชีครู", setTitle: "การตั้งค่า", setWin: "ส่งปุ่ม Windows ขณะควบคุมเครื่อง",
       setWinHint: "ปุ่ม Windows บนคีย์บอร์ดนี้จะใช้กับเครื่องนักเรียน ดูแบบเต็มจอใน Chrome หรือ Edge จะได้ผลดีที่สุด เพราะปกติระบบของเครื่องนี้ใช้ปุ่มนี้เอง",
-      setWinMac: "เปิด: ปุ่ม Cmd เป็นปุ่ม Windows ของเครื่องนักเรียน ปิด: ปุ่ม Cmd เป็น Ctrl ระบบ macOS ยังใช้บางปุ่มเอง เช่น Cmd+Tab",
+      setWinMac: "เปิด: ปุ่ม Cmd เป็นปุ่ม Windows ของเครื่องนักเรียน ปิด: ปุ่ม Cmd เป็น Ctrl ถ้าเครื่องนั้นเป็น Mac ด้วย ปุ่ม Cmd จะเป็น Cmd เสมอ ระบบ macOS ยังใช้บางปุ่มเอง เช่น Cmd+Tab",
       chgTitle: "เปลี่ยนรหัสผ่านครู", pwOld: "รหัสผ่านปัจจุบัน", pwNew: "รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)",
       chgBtn: "เปลี่ยนรหัสผ่าน", chgDone: "เปลี่ยนรหัสผ่านแล้ว เบราว์เซอร์อื่นที่เข้าสู่ระบบไว้ต้องเข้าสู่ระบบใหม่",
       errOld: "รหัสผ่านปัจจุบันไม่ถูกต้อง", logout: "ออกจากระบบ",
@@ -784,7 +784,7 @@
       expired: "Your session ended. Please log in again.",
       acct: "Settings and account", setTitle: "Settings", setWin: "Send the Windows key while controlling",
       setWinHint: "The Windows key on this keyboard works on the student's computer. Best in full screen in Chrome or Edge, as this computer's own system normally takes the key.",
-      setWinMac: "On: Cmd is the Windows key of the student's computer. Off: Cmd is Ctrl. macOS keeps some shortcuts for itself, such as Cmd+Tab.",
+      setWinMac: "On: Cmd is the Windows key of the student's computer. Off: Cmd is Ctrl. If that computer is a Mac too, Cmd is always Cmd. macOS keeps some shortcuts for itself, such as Cmd+Tab.",
       chgTitle: "Change the teacher password", pwOld: "Current password", pwNew: "New password (at least 8 characters)",
       chgBtn: "Change password", chgDone: "Password changed. Other logged-in browsers must log in again.",
       errOld: "The current password is wrong", logout: "Log out",
@@ -836,7 +836,7 @@
     prevOpen: n => `เปิดหน้าจอ ${n} ขนาดใหญ่`, prevCue: "คลิกเพื่อดู", prevWait: "รอภาพหน้าจอ...", prevNone: "ตอนนี้อ่านหน้าจอไม่ได้ (อาจล็อกอยู่)", prevOld: "agent บนเครื่องนี้เป็นรุ่นเก่า อัปเดตแล้วเปิดใหม่เพื่อดูภาพ", prevSrv: "server ที่กำลังทำงานเป็นรุ่นเก่า ปิดแล้วเปิดใหม่เพื่อดูภาพ",
     prevNo: "เครื่องนี้ปฏิเสธการดูจอ (--no-view)",
     hdFull: "เต็มจอ", hdCtl: "ควบคุม", hdCtlOff: "หยุดควบคุม", hdWin: "ปุ่ม Windows",
-    hdCtlHint: "เมาส์และคีย์บอร์ดของคุณใช้กับเครื่องนี้อยู่ กด Ctrl+Alt+Shift พร้อมกันเพื่อหยุด", hdCtlNo: "เครื่องนี้ไม่อนุญาตให้ควบคุม (--no-control)", hdWait: "กำลังเชื่อมต่อ...",
+    hdCtlHint: "เมาส์และคีย์บอร์ดของคุณใช้กับเครื่องนี้อยู่ กด Ctrl+Alt+Shift พร้อมกันเพื่อหยุด", hdCtlNo: "เครื่องนี้ไม่อนุญาตให้ควบคุม (--no-control)", hdCtlPerm: "macOS บนเครื่องนี้ยังไม่อนุญาตให้ควบคุม: เปิดที่ System Settings > Privacy & Security > Accessibility แล้วลองอีกครั้ง", hdWait: "กำลังเชื่อมต่อ...",
     hdPaused: "ตอนนี้อ่านหน้าจอไม่ได้ (เครื่องล็อกอยู่ หรือ Windows กำลังขอสิทธิ์ผู้ดูแล) ภาพจะกลับมาเอง",
     hdStat: s => `${s.w}×${s.h} · ${s.fps} fps · ${(s.kbps / 1000).toFixed(1)} Mbit/s · หน่วง ${s.delay} ms`,
     hdEnd: { 4401: "หมดเวลาการเข้าสู่ระบบ กรุณาเข้าสู่ระบบอีกครั้ง", 4404: "ไม่พบเครื่องนี้", 4409: "มีคนกำลังดูเครื่องนี้แบบเต็มความละเอียดอยู่", 4410: "เครื่องนี้หลุดการเชื่อมต่อ", 4429: "มีการดูแบบเต็มความละเอียดครบจำนวนแล้ว ลองใหม่ภายหลัง" },
@@ -860,7 +860,7 @@
     prevOpen: n => `Open the screen of ${n}`, prevCue: "Click to view", prevWait: "Waiting for the screen...", prevNone: "The screen cannot be read right now (it may be locked)", prevOld: "The agent on this computer is an older version. Update and restart it to see the screen.", prevSrv: "The running server is an older version. Restart it to see the screen.",
     prevNo: "This computer refuses viewing (--no-view)",
     hdFull: "Full screen", hdCtl: "Control", hdCtlOff: "Stop control", hdWin: "Windows key",
-    hdCtlHint: "Your mouse and keyboard work on this computer. Press Ctrl+Alt+Shift together to stop", hdCtlNo: "This computer does not allow control (--no-control)", hdWait: "Connecting...",
+    hdCtlHint: "Your mouse and keyboard work on this computer. Press Ctrl+Alt+Shift together to stop", hdCtlNo: "This computer does not allow control (--no-control)", hdCtlPerm: "macOS on that computer has not allowed control yet: turn it on there under System Settings > Privacy & Security > Accessibility, then try again", hdWait: "Connecting...",
     hdPaused: "The screen cannot be read right now (locked, or Windows is asking for an administrator). The picture comes back by itself.",
     hdStat: s => `${s.w}×${s.h} · ${s.fps} fps · ${(s.kbps / 1000).toFixed(1)} Mbit/s · delay ${s.delay} ms`,
     hdEnd: { 4401: "Your session ended. Please log in again.", 4404: "Unknown computer", 4409: "Someone is already viewing this computer in full resolution", 4410: "The computer disconnected", 4429: "Too many full-resolution views right now. Try again later" },
@@ -2004,7 +2004,8 @@
     hdMsg(T.hdWait);
     $("rdlg").showModal();
     $("rclose").focus();
-    const s = rv = { id, need: true, codec: "", errs: 0, dec: null, dead: false, paused: false, w: 0, h: 0, ws: null, ctl: false, note: "" };
+    const s = rv = { id, need: true, codec: "", errs: 0, dec: null, dead: false, paused: false, w: 0, h: 0, ws: null, ctl: false, note: "",
+      mac: lastDt.machines.find(x => x.id === id).os === "macos" };
     hdCtlShow(s);
     if (!("VideoDecoder" in window)) { s.dead = true; hdMsg(T.hdNoCodec); return; }
     const ws = s.ws = new WebSocket(`${location.protocol === "http:" ? "ws" : "wss"}://${location.host}/remote?id=${encodeURIComponent(id)}`);
@@ -2020,7 +2021,7 @@
       else if (m.state === "paused") { s.paused = true; hdMsg(t().hdPaused); }
       else if (m.state === "control") {
         s.ctl = m.on === true;
-        s.note = !s.ctl && m.why ? t().hdCtlNo : "";
+        s.note = !s.ctl && m.why ? (m.why === "permission" ? t().hdCtlPerm : t().hdCtlNo) : "";
         hdCtlShow(s);
       }
       else if (m.state === "refused") hdFail(s, t().hdRefused);
@@ -2069,14 +2070,15 @@
   })();
   // 0: not for the other computer
   function scanOf(code) {
-    if (!/^Meta/.test(code) || winKey) return SCAN[code] || 0;
+    // cmd from a mac to a mac stays cmd, whatever the setting
+    if (!/^Meta/.test(code) || winKey || (isMac && rv && rv.mac)) return SCAN[code] || 0;
     return !isMac ? 0 : code === "MetaLeft" ? SCAN.ControlLeft : SCAN.ControlRight;
   }
   function hdCtlShow(s) {
     const T = t();
     $("rctl").setAttribute("aria-pressed", String(s.ctl));
     $("rctl").textContent = s.ctl ? T.hdCtlOff : T.hdCtl;
-    $("rwin").hidden = !s.ctl;
+    $("rwin").hidden = !s.ctl || s.mac;               // cmd alone does nothing on a mac
     $("rbox").classList.toggle("ctl", s.ctl);
     s.pos = null; s.wx = s.wy = s.win = 0;
     if (s.ctl) $("rbox").focus();
@@ -2146,7 +2148,7 @@
     const k = scanOf(e.code);
     if (!k) return;
     hdMoveNow();
-    if (meta && winKey) {
+    if (meta && k === SCAN[e.code]) {
       if (down) { if (!e.repeat) rv.win = k; } else { hdWinNow(); hdIn(["k", k, 0]); }
       return;
     }

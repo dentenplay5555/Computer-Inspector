@@ -71,9 +71,7 @@ void desk_notify(const std::string& title,const std::string& text) {
   } catch (...) {}
 }
 
-#ifdef __APPLE__
-void desk_banner(const std::string&) {}      // no full-resolution view yet
-#else
+#ifndef __APPLE__                            // macos: banner_mac.mm
 namespace {
 // a notification that stays until it is taken away again. gdbus comes with every desktop that
 // has notifications. its own thread, as a desktop without them answers late or never

@@ -81,7 +81,7 @@ void Remote::handle(const std::string& type,const json& j) {
     else if (type=="remote_ctl") {
       if (!j.contains("on")||!j["on"].is_boolean()||!on_) return;
       const bool on=j["on"].get<bool>();
-      const char* no=!on?"":!can_control()?"unsupported":no_input?"no-control":"";
+      const char* no=!on?"":!can_control()?"unsupported":no_input?"no-control":!input_allowed()?"permission":"";
       control(on&&!*no);
       json a={{"type","remote_state"},{"state","control"},{"on",ctl_.load()}};
       if (*no) a["why"]=no;
