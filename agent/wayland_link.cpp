@@ -1,5 +1,4 @@
 #include "wayland_link.hpp"
-#include "feed.hpp"
 #include <algorithm>
 
 namespace {
@@ -8,7 +7,10 @@ void on_name(void* m,wl_output*,const char* name) {((wayland_link::monitor*)m)->
 void on_mode(void* m,wl_output*,uint32_t flags,int32_t w,int32_t h,int32_t) {
   if (flags&WL_OUTPUT_MODE_CURRENT) {((wayland_link::monitor*)m)->w=w; ((wayland_link::monitor*)m)->h=h;}
 }
-const wl_output_listener OUTPUT={nothing,on_mode,nothing,nothing,
+void on_place(void* m,wl_output*,int32_t x,int32_t y,int32_t,int32_t,int32_t,const char*,const char*,int32_t) {
+  ((wayland_link::monitor*)m)->x=x; ((wayland_link::monitor*)m)->y=y;
+}
+const wl_output_listener OUTPUT={on_place,on_mode,nothing,nothing,
 #ifdef WL_OUTPUT_NAME_SINCE_VERSION
   on_name,nothing
 #endif
@@ -51,7 +53,17 @@ uint32_t wayland_link::version(const char* i) const {
   auto it=globals_.find(i);
   return it==globals_.end()?0:it->second.version;
 }
+// old compositors do not tell the names
+static std::string id_of(const wayland_link::monitor& m) {return m.name.empty()?"output-"+std::to_string(m.id):m.name;}
+std::vector<screen_info> wayland_link::screens() const {
+  std::vector<screen_info> v;
+  for (const auto& m:mons_) if (!m->gone&&m->w>0&&m->h>0) v.push_back({id_of(*m),m->x,m->y,m->w,m->h,v.empty()});   // wayland has no main one: the first
+  sort_screens(v);
+  return v;
+}
 const wayland_link::monitor* wayland_link::pick() const {
-  for (const auto& m:mons_) if (!m->gone&&(wanted_monitor().empty()||m->name==wanted_monitor())) return m.get();
+  const auto v=screens();
+  const screen_info* p=pick_screen(v);
+  for (const auto& m:mons_) if (p&&!m->gone&&id_of(*m)==p->id) return m.get();
   return nullptr;
 }

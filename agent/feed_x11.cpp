@@ -13,22 +13,28 @@
 
 void x11_quiet() {XSetErrorHandler([](Display*,XErrorEvent*){return 0;});}
 
+std::vector<screen_info> x11_screens(Display* d) {
+  std::vector<screen_info> v;
+  int n=0;
+  if (XRRMonitorInfo* m=XRRGetMonitors(d,DefaultRootWindow(d),True,&n)) {
+    for (int i=0;i<n;i++) {
+      char* s=XGetAtomName(d,m[i].name);
+      v.push_back({s?s:"monitor-"+std::to_string(i),m[i].x,m[i].y,m[i].width,m[i].height,m[i].primary!=0});
+      if (s) XFree(s);
+    }
+    XRRFreeMonitors(m);
+  }
+  sort_screens(v);
+  return v;
+}
 x11_area x11_monitor(Display* d) {
   const Window root=DefaultRootWindow(d);
   XWindowAttributes a;
   x11_area r;
   if (!XGetWindowAttributes(d,root,&a)) return r;
   r.w=a.width; r.h=a.height;
-  int n=0;
-  if (XRRMonitorInfo* m=XRRGetMonitors(d,root,True,&n)) {
-    for (int i=0;i<n;i++) {
-      char* s=XGetAtomName(d,m[i].name);
-      const bool it=wanted_monitor().empty()?m[i].primary!=0||n==1:s&&wanted_monitor()==s;
-      if (s) XFree(s);
-      if (it) {r={m[i].x,m[i].y,m[i].width,m[i].height}; break;}
-    }
-    XRRFreeMonitors(m);
-  }
+  const auto v=x11_screens(d);
+  if (const screen_info* p=pick_screen(v)) r={p->x,p->y,p->w,p->h};
   // stay on the desktop
   r.x=std::clamp(r.x,0,a.width-1); r.y=std::clamp(r.y,0,a.height-1);
   r.w=std::min(r.w,a.width-r.x); r.h=std::min(r.h,a.height-r.y);

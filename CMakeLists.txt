@@ -88,7 +88,7 @@ set(AGENT_INPUT  agent/input_stub.cpp)   # remote mouse and keyboard
 if(WIN32)
   set(AGENT_SCREEN agent/screen_win.cpp)
   set(AGENT_DESK   agent/desk_win.cpp)
-  set(AGENT_INPUT  agent/input_win.cpp)
+  set(AGENT_INPUT  agent/input_win.cpp agent/screens_win.cpp)
   # the full-resolution view needs the media foundation headers (visual studio has them, an
   # old mingw may not)
   include(CheckCXXSourceCompiles)
@@ -114,7 +114,7 @@ elseif(APPLE)
   set(AGENT_SCREEN agent/screen_mac.mm)
   set(AGENT_DESK   agent/desk_posix.cpp agent/banner_mac.mm)
   set(AGENT_VIDEO  agent/video_mac.mm)
-  set(AGENT_INPUT  agent/input_mac.cpp)
+  set(AGENT_INPUT  agent/input_mac.cpp agent/screens_mac.cpp)
   # objective-c++ for these files only: enable_language(OBJCXX) would also turn glfw's .m
   # files (server_gui) into objective-c++, which they do not compile as
   set_source_files_properties(agent/screen_mac.mm agent/video_mac.mm agent/banner_mac.mm PROPERTIES LANGUAGE CXX
@@ -163,7 +163,7 @@ if(NOT WIN32 AND NOT APPLE)
   endif()
   if(AGENT_FULL)
     list(APPEND AGENT_FULL_LIBS PkgConfig::AV)
-    set(AGENT_VIDEO agent/video_linux.cpp ${AGENT_FULL})
+    set(AGENT_VIDEO agent/video_linux.cpp agent/screens_linux.cpp ${AGENT_FULL})
     set(AGENT_INPUT agent/input_linux.cpp ${AGENT_FULL_INPUT})
     message(STATUS "Full-resolution view: ${AGENT_FULL_DEFS}")
   else()
@@ -191,6 +191,7 @@ add_executable(agent
   common/exedir.cpp
   agent/stream.cpp
   agent/remote.cpp
+  agent/screens.cpp
   ${AGENT_VIDEO}
   ${AGENT_INPUT}
   ${AGENT_SCREEN}

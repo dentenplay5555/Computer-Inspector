@@ -1,6 +1,7 @@
 // mouse and keyboard through SendInput. windows does not let a normal program type into
 // windows that run as administrator, nor into the lock screen and admin prompts
 #include "input.hpp"
+#include "screens.hpp"
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -42,12 +43,17 @@ bool input_supported() {return true;}
 
 void input_move(int x,int y) {
   // the picture has an even size, the screen may have one more line or column (video_win.cpp)
-  const int W=GetSystemMetrics(SM_CXSCREEN),H=GetSystemMetrics(SM_CYSCREEN);
-  if (W<2||H<2) return;
-  const LONGLONG px=((LONGLONG)x*((W&~1)-1)+32767)/65535,py=((LONGLONG)y*((H&~1)-1)+32767)/65535;
-  // windows turns this back into a pixel with v*W/65536: aim at the middle of it
+  const auto v=list_screens();
+  const screen_info* s=pick_screen(v);
+  const int X=GetSystemMetrics(SM_XVIRTUALSCREEN),Y=GetSystemMetrics(SM_YVIRTUALSCREEN),
+    VW=GetSystemMetrics(SM_CXVIRTUALSCREEN),VH=GetSystemMetrics(SM_CYVIRTUALSCREEN);
+  if (!s||s->w<2||s->h<2||VW<2||VH<2) return;
+  const int W=s->w,H=s->h;
+  const LONGLONG px=s->x-X+((LONGLONG)x*((W&~1)-1)+32767)/65535,py=s->y-Y+((LONGLONG)y*((H&~1)-1)+32767)/65535;
+  // counted over all monitors together. windows turns this back into a pixel with v*VW/65536:
+  // aim at the middle of it
   std::lock_guard<std::mutex> l(mu);
-  mouse(MOUSEEVENTF_MOVE|MOUSEEVENTF_ABSOLUTE,(LONG)((px*65536+32768)/W),(LONG)((py*65536+32768)/H));
+  mouse(MOUSEEVENTF_MOVE|MOUSEEVENTF_ABSOLUTE|MOUSEEVENTF_VIRTUALDESK,(LONG)((px*65536+32768)/VW),(LONG)((py*65536+32768)/VH));
 }
 void input_button(int b,bool down) {
   if (b<0||b>4) return;

@@ -3,7 +3,8 @@
 #include <memory>
 #include <string>
 
-// the whole primary screen as h.264. used from one thread only
+// one whole screen as h.264: the one picked in screens.hpp when it is opened (and, if that one
+// goes away, the one picked then). used from one thread only
 class video_source {
 public:
   enum class got {frame,none,unavailable};   // unavailable: try again later (locked, admin prompt)

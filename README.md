@@ -42,6 +42,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Full-resolution view with low delay (Windows, Linux)
 - [x] Remote mouse and keyboard (Windows, Linux)
 - [x] Full-resolution view, mouse and keyboard on macOS (13+)
+- [x] Several monitors: all in the previews, one at a time in the full-resolution view
 ## How it works
  
 ```
@@ -323,10 +324,12 @@ What each system needs:
 |---|---|---|
 | Linux, X11 session | `XGetImage` | `libx11-dev` when building. |
 | Linux, Wayland session | the `grim` program | `grim` installed, and a compositor that supports it (Hyprland, Sway, ...). GNOME and KDE do not: log in to an X11 session there. |
-| Windows | GDI, primary monitor | Nothing extra. The agent must run in the student's own session (not as a service). |
-| macOS 14+ | ScreenCaptureKit, main display | **Screen recording permission** for the app that starts the agent (Terminal, for example): System Settings > Privacy & Security > Screen & System Audio Recording. The first view asks for it; start the agent again after allowing it. |
+| Windows | GDI | Nothing extra. The agent must run in the student's own session (not as a service). |
+| macOS 14+ | ScreenCaptureKit | **Screen recording permission** for the app that starts the agent (Terminal, for example): System Settings > Privacy & Security > Screen & System Audio Recording. The first view asks for it; start the agent again after allowing it. |
 
-On Linux all monitors are captured as one picture, so several side by side look small.
+All monitors are captured as one picture, placed as on the student's desktop, so nothing on a
+second monitor stays out of sight. Several side by side look small; the full-resolution view
+shows them one at a time.
 
 The dashboard uses `POST /watch` (start or renew, every 5 s), `POST /unwatch` and
 `GET /frame?id=...` (the newest JPEG, `204` while there is none yet). For the cards it uses
@@ -357,8 +360,12 @@ do it: Windows, macOS 13 or newer, and Linux as described below.
 - **Refusing:** start the agent with `--no-remote` (or `--no-view`, which refuses both kinds).
 - **Browser:** a recent Chrome, Edge, Firefox or Safari (it needs WebCodecs).
 - While the computer is locked, or Windows asks for an administrator, the screen cannot be
-  read; the view says so and continues afterwards. Only one monitor is sent: the primary one, or
-  on Linux the one given with `--monitor`.
+  read; the view says so and continues afterwards.
+- **Several monitors:** one is sent at a time. Buttons 1, 2, 3... above the picture switch between
+  them, from left to right as they stand on the student's desktop (`Ctrl+Alt+1`, `2`, ... also
+  work in full screen). The mouse goes to the monitor in view. The view begins with the primary
+  one; start the agent with `--monitor <name or number>` to begin with another. A monitor that is
+  plugged in or out shows up within a second or so.
 
 Measured on one Windows 10 virtual machine (1676×912, gigabit cable all the way), from capture
 until a test program on the server computer confirmed the frame (a browser adds a few ms to
@@ -375,8 +382,9 @@ core; a still screen took 25 to 45%.
 
 #### macOS
 
-ScreenCaptureKit reads the main display in its real pixels (3840×2160 on a 4K screen that "looks
-like" 1920×1080), and VideoToolbox encodes it, on the graphics chip where there is one that can.
+ScreenCaptureKit reads the display in its real pixels (3840×2160 on a 4K screen that "looks
+like" 1920×1080; anything with more pixels than 3840×2160 is scaled down, because H.264 ends
+there at 60 frames a second), and VideoToolbox encodes it, on the graphics chip where there is one that can.
 The app that starts the agent (Terminal, for example) needs two permissions, both under System
 Settings > Privacy & Security; only the person at that Mac can give them:
 
@@ -413,11 +421,13 @@ sudo pacman -S pkgconf ffmpeg wayland libxkbcommon libx11 libxext libxfixes libx
 sudo apt install pkg-config libavcodec-dev libavutil-dev libwayland-dev libxkbcommon-dev libx11-dev libxext-dev libxfixes-dev libxrandr-dev libxtst-dev
 ```
 
-With several monitors, `--monitor <name>` picks one (`HDMI-A-1`, `eDP-1`; `hyprctl monitors` or
-`xrandr` lists them). Without it, X11 sends the primary one and Wayland the first one the
-compositor names. A monitor turned on its side is sent as it is, not turned upright.
+For `--monitor`, `hyprctl monitors` or `xrandr` lists the names (`HDMI-A-1`, `eDP-1`). Without it
+the view begins with the primary one on X11, and with the first one the compositor names on
+Wayland, which has no primary one. A monitor turned on its side is sent as it is, not turned upright.
 
-Tested on Arch Linux with Hyprland. X11 was tested with a full Xwayland server, which ignores
+Tested on Arch Linux with Hyprland, also with two monitors at different scales. Choosing between
+monitors on X11 was only tried through Xwayland, without the mouse. X11 itself was tested with a
+full Xwayland server, which ignores
 Shift, Ctrl and Alt from `XTest`, so key combinations are still to be tried on a real X.Org
 desktop. Sway, other distributions and OpenH264 have not been tried.
 
