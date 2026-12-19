@@ -37,7 +37,3 @@ public:
 };
 std::unique_ptr<screen_feed> make_wayland_feed();   // nullptr: this session cannot do it
 std::unique_ptr<screen_feed> make_x11_feed();
-
-// --monitor: which one to show, by its name (empty: the first on wayland, the primary on x11)
-void set_monitor(const std::string& name);
-const std::string& wanted_monitor();

@@ -504,6 +504,13 @@
     .rbar h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #rbox { position: relative; flex: 1; min-height: 0; background: #000; border-radius: 8px; overflow: hidden; }
     #rcv { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    /* one button for each monitor of that computer */
+    .scr { display: inline-flex; border: 1px solid var(--muted); border-radius: 8px; overflow: hidden; }
+    .scr button { min-width: 44px; min-height: 44px; padding: 0 12px; border: 0; border-left: 1px solid var(--muted); background: var(--panel); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+    .scr button:first-child { border-left: 0; }
+    .scr button[aria-pressed="true"] { background: var(--accent); color: var(--panel); }
+    .scr button:focus-visible { outline-offset: -4px; }
+    .scr svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     #rctl[aria-pressed="true"] { background: #b02020; border-color: transparent; color: #fff; }
     #rbox.ctl { outline: 3px solid #b02020; outline-offset: -1px; }
     #rbox.ctl #rcv { cursor: none; touch-action: none; }
@@ -656,6 +663,7 @@
     <dialog class="ask" id="rdlg" aria-labelledby="rq">
       <div class="rbar">
         <h2 id="rq"></h2>
+        <div class="scr" id="rscr" role="group" hidden></div>
         <button type="button" class="btn" id="rwin" hidden></button>
         <button type="button" class="btn" id="rctl" aria-pressed="false" hidden></button>
         <button type="button" class="btn" id="rfull"></button>
@@ -835,6 +843,7 @@
     watchFail: "เริ่มดูจอไม่สำเร็จ", watchNote: "นักเรียนจะเห็นข้อความว่าครูกำลังดูจอ และระบบบันทึกประวัติการดู",
     prevOpen: n => `เปิดหน้าจอ ${n} ขนาดใหญ่`, prevCue: "คลิกเพื่อดู", prevWait: "รอภาพหน้าจอ...", prevNone: "ตอนนี้อ่านหน้าจอไม่ได้ (อาจล็อกอยู่)", prevOld: "agent บนเครื่องนี้เป็นรุ่นเก่า อัปเดตแล้วเปิดใหม่เพื่อดูภาพ", prevSrv: "server ที่กำลังทำงานเป็นรุ่นเก่า ปิดแล้วเปิดใหม่เพื่อดูภาพ",
     prevNo: "เครื่องนี้ปฏิเสธการดูจอ (--no-view)",
+    hdScr: "เลือกจอ", hdScrN: (n, s) => `จอ ${n}${s.w ? ` · ${s.w}×${s.h}` : ""}${s.main ? " · จอหลัก" : ""} (Ctrl+Alt+${n})`,
     hdFull: "เต็มจอ", hdCtl: "ควบคุม", hdCtlOff: "หยุดควบคุม", hdWin: "ปุ่ม Windows",
     hdCtlHint: "เมาส์และคีย์บอร์ดของคุณใช้กับเครื่องนี้อยู่ กด Ctrl+Alt+Shift พร้อมกันเพื่อหยุด", hdCtlNo: "เครื่องนี้ไม่อนุญาตให้ควบคุม (--no-control)", hdCtlPerm: "macOS บนเครื่องนี้ยังไม่อนุญาตให้ควบคุม: เปิดที่ System Settings > Privacy & Security > Accessibility แล้วลองอีกครั้ง", hdWait: "กำลังเชื่อมต่อ...",
     hdPaused: "ตอนนี้อ่านหน้าจอไม่ได้ (เครื่องล็อกอยู่ หรือ Windows กำลังขอสิทธิ์ผู้ดูแล) ภาพจะกลับมาเอง",
@@ -859,6 +868,7 @@
     watchFail: "Could not start viewing", watchNote: "The student sees that the teacher is watching, and each view is logged.",
     prevOpen: n => `Open the screen of ${n}`, prevCue: "Click to view", prevWait: "Waiting for the screen...", prevNone: "The screen cannot be read right now (it may be locked)", prevOld: "The agent on this computer is an older version. Update and restart it to see the screen.", prevSrv: "The running server is an older version. Restart it to see the screen.",
     prevNo: "This computer refuses viewing (--no-view)",
+    hdScr: "Choose a screen", hdScrN: (n, s) => `Screen ${n}${s.w ? ` · ${s.w}×${s.h}` : ""}${s.main ? " · main" : ""} (Ctrl+Alt+${n})`,
     hdFull: "Full screen", hdCtl: "Control", hdCtlOff: "Stop control", hdWin: "Windows key",
     hdCtlHint: "Your mouse and keyboard work on this computer. Press Ctrl+Alt+Shift together to stop", hdCtlNo: "This computer does not allow control (--no-control)", hdCtlPerm: "macOS on that computer has not allowed control yet: turn it on there under System Settings > Privacy & Security > Accessibility, then try again", hdWait: "Connecting...",
     hdPaused: "The screen cannot be read right now (locked, or Windows is asking for an administrator). The picture comes back by itself.",
@@ -944,6 +954,7 @@
   const ICON = {
     alert: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5L2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></svg>`,
     expand: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>`,
+    screen: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/></svg>`,
     globe: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>`,
     user: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>`,
     moon: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>`,
@@ -1992,6 +2003,40 @@
       s.dec.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: seq, data }));
     } catch (e) { s.ack(seq); hdResync(s); }
   }
+  // the monitors from left to right; nothing to choose with only one (or an older agent or server)
+  function hdScreens(s, m) {
+    s.screens = Array.isArray(m.screens) ? m.screens : []; s.screen = m.screen;
+    const T = t(), g = $("rscr"), had = g.contains(document.activeElement);
+    g.hidden = s.screens.length < 2;
+    g.setAttribute("aria-label", T.hdScr);
+    g.replaceChildren(...(g.hidden ? [] : s.screens.map((x, i) => {
+      const b = document.createElement("button"), on = x.id === s.screen;
+      b.type = "button"; b.dataset.n = i; b.title = T.hdScrN(i + 1, x);
+      b.setAttribute("aria-label", b.title); b.setAttribute("aria-pressed", String(on));
+      b.innerHTML = ICON.screen + (i + 1);
+      return b;
+    })));
+    if (had) { const b = g.querySelector("[aria-pressed='true']"); if (b) b.focus(); else $("rclose").focus(); }
+  }
+  function hdScreen(n) {
+    const s = rv, x = s && !s.dead && s.screens && s.screens[n];
+    if (!x || s.screens.length < 2 || x.id === s.screen) return;
+    hdLetGo();
+    s.send({ type: "screen", id: x.id });
+  }
+  $("rscr").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    hdScreen(+b.dataset.n);
+    if (rv && rv.ctl) $("rbox").focus();     // the keyboard goes on working over there
+  });
+  // also in full screen, where the buttons are not in view
+  window.addEventListener("keydown", e => {
+    const n = /^Digit([1-9])$/.exec(e.code);
+    if (!rv || !n || !e.ctrlKey || !e.altKey || e.shiftKey || !rv.screens || n[1] > rv.screens.length || rv.screens.length < 2) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    hdScreen(n[1] - 1);
+  }, true);
   function openHd(id) {
     const T = t();
     if (rv || !lastDt || !lastDt.machines.some(x => x.id === id)) return;
@@ -2001,6 +2046,7 @@
     $("rwin").textContent = T.hdWin;
     $("rctl").hidden = !lastDt.machines.find(x => x.id === id).input;
     $("rstat").textContent = "";
+    $("rscr").hidden = true; $("rscr").replaceChildren();
     hdMsg(T.hdWait);
     $("rdlg").showModal();
     $("rclose").focus();
@@ -2017,7 +2063,8 @@
       if (typeof e.data !== "string") return hdFrame(s, e.data);
       let m; try { m = JSON.parse(e.data); } catch (x) { return; }
       if (m.state === "stat") { s.errs = 0; if (s.w && !s.paused) $("rstat").textContent = `${t().hdStat({ ...m, w: s.w, h: s.h })} · ${s.note || (s.ctl ? t().hdCtlHint : t().watchNote)}`; }
-      else if (m.state === "on") { s.paused = false; }
+      else if (m.state === "on") { s.paused = false; hdScreens(s, m); }
+      else if (m.state === "screens") hdScreens(s, m);
       else if (m.state === "paused") { s.paused = true; hdMsg(t().hdPaused); }
       else if (m.state === "control") {
         s.ctl = m.on === true;

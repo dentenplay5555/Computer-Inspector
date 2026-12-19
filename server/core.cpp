@@ -635,13 +635,26 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
     else if (type=="remote_state") {
       // passed on to the viewer, known fields only
       const std::string st=str("state");
-      static const std::set<std::string> known={"on","paused","refused","failed","stat","control"};
+      static const std::set<std::string> known={"on","paused","refused","failed","stat","control","screens"};
       if (!known.count(st)) return;
       json o={{"type","remote_state"},{"state",st}};
       std::string why=str("why");
       if (!why.empty()) o["why"]=why.substr(0,200);
       for (const char*k:{"fps","kbps","limit","delay","held","cap","conv","enc"})
         if (j.contains(k)&&j[k].is_number_integer()) o[k]=j[k];
+      if ((st=="on"||st=="screens")&&j.contains("screens")&&j["screens"].is_array()) {
+        auto id_of=[](const json&x,const char*k){return x.contains(k)&&x[k].is_string()?x[k].get<std::string>().substr(0,rp::MAX_SCREEN_ID):std::string();};
+        json a=json::array();
+        for (const auto&s:j["screens"]) {
+          if (a.size()>=rp::MAX_SCREENS) break;
+          if (!s.is_object()||id_of(s,"id").empty()) continue;
+          json e={{"id",id_of(s,"id")},{"main",s.contains("main")&&s["main"]==true}};
+          for (const char*k:{"w","h"}) if (s.contains(k)&&s[k].is_number_unsigned()) e[k]=s[k];
+          a.push_back(e);
+        }
+        o["screens"]=a;
+        o["screen"]=id_of(j,"screen");
+      }
       const bool ctl=j.contains("on")&&j["on"]==true;
       if (st=="control") o["on"]=ctl;
       std::shared_ptr<ix::WebSocket> view;
@@ -964,6 +977,7 @@ void core::view_msg(ix::WebSocket&ws,const std::string&txt) {
   json o;
   if (type=="ack"&&j.contains("seq")&&j["seq"].is_number_unsigned()) o={{"type","remote_ack"},{"seq",j["seq"]}};
   else if (type=="key") o={{"type","remote_key"}};
+  else if (type=="screen"&&j.contains("id")&&j["id"].is_string()&&j["id"].get<std::string>().size()<=rp::MAX_SCREEN_ID) o={{"type","remote_screen"},{"id",j["id"]}};
   else if (type=="ctl"&&j.contains("on")&&j["on"].is_boolean()) o={{"type","remote_ctl"},{"on",j["on"]}};
   else if (type=="in"&&j.contains("e")&&j["e"].is_array()&&j["e"].size()<=(size_t)rp::MAX_EVENTS) {
     for (const auto&e:j["e"]) {

@@ -11,7 +11,6 @@ extern "C" {
 }
 
 namespace {
-std::string monitor;
 int64_t us() {
   using namespace std::chrono;
   return duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
@@ -169,9 +168,6 @@ private:
   AVPacket* pkt_=nullptr;
 };
 }
-
-void set_monitor(const std::string& name) {monitor=name;}
-const std::string& wanted_monitor() {return monitor;}
 
 std::unique_ptr<video_source> make_video_source() {
   av_log_set_level(AV_LOG_ERROR);

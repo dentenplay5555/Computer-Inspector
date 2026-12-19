@@ -16,10 +16,14 @@
 //                      ["w",dx,dy]     wheel, 120 a notch; right and up are positive
 //                      ["k",scan,down] key as a set 1 scan code, 0xE0xx for extended keys
 //                      ["r"]           let go of everything
+//                    {"type":"remote_screen","id":...}  show this monitor instead
 //  agent -> server   binary frames (below) and
 //                    {"type":"remote_state","state":"on"|"paused"|"off"|"refused"|"failed"|"stat",...}
 //                    {"type":"remote_state","state":"control","on":true|false,"why":...}
-//  browser <-> server: the same messages (named ack, key, ctl, in) on wss://<server>:8081/remote?id=<computer>
+//                    "on", and "screens" when a monitor came or went, also have the monitors from
+//                    left to right, "screens":[{"id","w","h","main"}], and "screen", the id of the
+//                    one being sent
+//  browser <-> server: the same messages (named ack, key, ctl, in, screen) on wss://<server>:8081/remote?id=<computer>
 namespace rp {
 // header: magic 1, flags 1 (bit 0: key frame), width 2, height 2, seq 4; big-endian, then
 // the frame as annex b (start codes; a key frame carries its sps and pps)
@@ -30,6 +34,7 @@ constexpr size_t MAX_FRAME=4*1024*1024;
 constexpr int FPS_MIN=5, FPS_MAX=60, FPS_DEF=60;
 constexpr int KBPS_MIN=1000, KBPS_MAX=60000, KBPS_DEF=40000;
 constexpr int MAX_EVENTS=32;         // in one "remote_in"
+constexpr size_t MAX_SCREENS=16,MAX_SCREEN_ID=100;
 constexpr int MAX_SESSIONS=4;        // on the server, all computers together; one per computer
 
 inline std::string pack(bool key,uint16_t w,uint16_t h,uint32_t seq,const std::string& data) {

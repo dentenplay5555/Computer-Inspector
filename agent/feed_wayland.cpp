@@ -159,7 +159,7 @@ private:
     auto* shm=(wl_shm*)l.bind(&wl_shm_interface,1);
     const auto* out=l.pick();
     if (!mgr||!shm) return fail("this compositor has no wlr-screencopy");
-    if (!out) return fail(wanted_monitor().empty()?"no monitor":"no monitor named "+wanted_monitor());
+    if (!out) return fail("no monitor");
     const int mw=out->w,mh=out->h;
     const uint32_t ver=zwlr_screencopy_manager_v1_get_version(mgr);
     wl_buffer* buf=nullptr;

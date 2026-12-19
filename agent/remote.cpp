@@ -1,6 +1,7 @@
 #include "remote.hpp"
 #include "desk.hpp"
 #include "input.hpp"
+#include "screens.hpp"
 #include "video.hpp"
 #include "common/remote_proto.hpp"
 #include <algorithm>
@@ -36,6 +37,23 @@ void Remote::off() {
 
 void Remote::state(const char* s,const std::string& why) {
   json j={{"type","remote_state"},{"state",s}};
+  if (!why.empty()) j["why"]=why;
+  text_(j.dump(-1,' ',false,json::error_handler_t::replace));
+}
+
+static json screens_json(std::string& now) {
+  const auto v=list_screens();
+  const screen_info* p=pick_screen(v);
+  now=p?p->id:std::string();
+  json a=json::array();
+  for (size_t i=0;i<v.size()&&i<rp::MAX_SCREENS;i++) a.push_back({{"id",v[i].id},{"w",v[i].w},{"h",v[i].h},{"main",v[i].main}});
+  return a;
+}
+void Remote::screens_state(const char* s,const std::string& why) {
+  std::string now;
+  json j={{"type","remote_state"},{"state",s},{"screens",screens_json(now)}};
+  j["screen"]=now;
+  shown_=j["screens"].dump(-1,' ',false,json::error_handler_t::replace)+now;
   if (!why.empty()) j["why"]=why;
   text_(j.dump(-1,' ',false,json::error_handler_t::replace));
 }
@@ -78,6 +96,12 @@ void Remote::handle(const std::string& type,const json& j) {
       on_=true;
       cv_.notify_all();
     } else if (type=="remote_key") want_key_=true;
+    else if (type=="remote_screen") {
+      if (!on_||!j.contains("id")||!j["id"].is_string()) return;
+      choose_screen(j["id"].get<std::string>());
+      input_release();                       // nothing stays held on the old one; the next move is on the new one
+      switch_=true;
+    }
     else if (type=="remote_ctl") {
       if (!j.contains("on")||!j["on"].is_boolean()||!on_) return;
       const bool on=j["on"].get<bool>();
@@ -132,9 +156,16 @@ void Remote::session() {
   const int64_t gen=gen_;
   const int fps=fps_,kmax=kbps_;
   int kbps=std::min(kmax,15000);
-  auto src=make_video_source();
+  std::unique_ptr<video_source> src;
   std::string why;
-  if (!src->open(fps,kbps,why)) {
+  choose_screen("");                         // every view begins with the main one
+  switch_=false;
+  auto begin=[&]{
+    src.reset();                             // first let go of the old one
+    src=make_video_source();
+    return src&&src->open(fps,kbps,why);
+  };
+  if (!begin()) {
     std::fprintf(stderr,"[remote] cannot start: %s\n",why.c_str());
     state("failed",why);
     off();
@@ -142,7 +173,7 @@ void Remote::session() {
   }
   std::fprintf(stderr,"[remote] %dx%d, %s\n",src->width(),src->height(),src->name().c_str());
   {std::lock_guard<std::mutex> lock(mu_); sent_.clear(); seen_=seen_t{};}
-  state("on",src->name());
+  screens_state("on",src->name());
   want_key_=false;
   paused_=false;
   bool told=false;                           // the banner says "controlling"
@@ -183,6 +214,20 @@ void Remote::session() {
       desk_banner(told?"ครูกำลังควบคุมเครื่องนี้ / Your teacher is controlling this computer":VIEWING);
       std::fprintf(stderr,"[remote] teacher %s\n",told?"controls the mouse and keyboard":"stopped controlling");
     }
+    if (switch_.exchange(false)) {
+      bool ok=begin();
+      if (!ok) {choose_screen(""); ok=begin();}        // that one cannot be read: back to the main one
+      if (!ok) {
+        std::fprintf(stderr,"[remote] cannot switch: %s\n",why.c_str());
+        state("failed",why);
+        off();
+        return;
+      }
+      std::fprintf(stderr,"[remote] now %dx%d, %s\n",src->width(),src->height(),src->name().c_str());
+      paused=paused_=false;
+      screens_state("on",src->name());
+      due=now_us();
+    }
     if (!full) {
       if (want_key_.exchange(false)) src->force_key();
       const int64_t at=now_us();
@@ -196,7 +241,7 @@ void Remote::session() {
       } else if (r==video_source::got::none) {
         due=at+2000;                         // look again soon: this way the beat follows the display's
       } else if (r==video_source::got::frame&&data.size()<=rp::MAX_FRAME) {
-        if (paused) {paused=paused_=false; state("on",src->name());}
+        if (paused) {paused=paused_=false; screens_state("on",src->name());}
         {std::lock_guard<std::mutex> lock(mu_); sent_.push_back({++seq_,at});}
         bin_(rp::pack(key,(uint16_t)src->width(),(uint16_t)src->height(),seq_,data));
         last_sent=at;
@@ -240,6 +285,9 @@ void Remote::session() {
         {"limit",kbps},{"delay",stat_acks?(int)(stat_delay/stat_acks):0},{"held",a.held},
         {"cap",(int)(a.cap/f/100)},{"conv",(int)(a.conv/f/100)},{"enc",(int)(a.enc/f/100)}};   // 0.1 ms each
       text_(j.dump());
+      std::string now;                       // plugged in or out meanwhile?
+      const json scr=screens_json(now);
+      if (!switch_&&scr.dump(-1,' ',false,json::error_handler_t::replace)+now!=shown_) screens_state("screens");
       a={}; stat_delay=0; stat_acks=0;
     }
   }

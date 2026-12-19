@@ -1,16 +1,15 @@
-// screen capture on windows with gdi: the primary monitor, copied from the desktop's dc
+// screen capture on windows with gdi: all monitors together, copied from the desktop's dc
 #include "screen.hpp"
+#include "screens_win.hpp"
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
 
 bool grab(std::vector<uint8_t>& rgb,int& w,int& h) {
-  // without this, windows scales the screen down for us and the copy only covers part of it
-  static const bool dpi_aware=SetProcessDPIAware()!=0;
-  (void)dpi_aware;
-  w=GetSystemMetrics(SM_CXSCREEN);
-  h=GetSystemMetrics(SM_CYSCREEN);
+  real_pixels();
+  w=GetSystemMetrics(SM_CXVIRTUALSCREEN);
+  h=GetSystemMetrics(SM_CYVIRTUALSCREEN);
   if (w<=0||h<=0) return false;
   HDC screen=GetDC(nullptr);
   if (!screen) return false;
@@ -27,7 +26,7 @@ bool grab(std::vector<uint8_t>& rgb,int& w,int& h) {
   bool ok=false;
   if (bmp&&bits) {
     HGDIOBJ old=SelectObject(mem,bmp);
-    ok=BitBlt(mem,0,0,w,h,screen,0,0,SRCCOPY)!=0;
+    ok=BitBlt(mem,0,0,w,h,screen,GetSystemMetrics(SM_XVIRTUALSCREEN),GetSystemMetrics(SM_YVIRTUALSCREEN),SRCCOPY)!=0;
     GdiFlush();
     if (ok) {
       const uint8_t* p=(const uint8_t*)bits;

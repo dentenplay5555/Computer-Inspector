@@ -4,6 +4,8 @@
 //  encode:  the h.264 encoder that comes with windows (media foundation, on the cpu)
 #include "video.hpp"
 #include "nv12.hpp"
+#include "screens.hpp"
+#include "screens_win.hpp"
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -55,8 +57,8 @@ public:
     if (FAILED(hr=MFStartup(MF_VERSION,MFSTARTUP_LITE))) {why=hex("MFStartup",hr); return false;}
     mf_=true;
     timeBeginPeriod(1);                      // windows otherwise sleeps in steps of 15 ms
-    SetProcessDPIAware();                    // else windows hands out a scaled-down screen
-    if (!make_canvas()) {why="no screen"; return false;}
+    real_pixels();
+    if (!find_screen()||!make_canvas()) {why="no screen"; return false;}
     open_dupl();
     return open_encoder(why);
   }
@@ -64,8 +66,10 @@ public:
   got next(bool always,std::string& out,bool& key) override {
     const int64_t t0=us();
     last=cost{};
-    if (GetSystemMetrics(SM_CXSCREEN)!=W_||GetSystemMetrics(SM_CYSCREEN)!=H_) {
-      // resolution changed: start over in the new size, with a key frame
+    const screen_info was=at_;
+    if (t0>look_at_) {look_at_=t0+200000; if (!find_screen()) return got::unavailable;}
+    if (at_.id!=was.id||at_.x!=was.x||at_.y!=was.y||at_.w!=W_||at_.h!=H_) {
+      // resolution changed, or the monitor went away: start over in the new size, with a key frame
       std::string why;
       dupl_.Reset(); staging_.Reset();
       close_encoder();
@@ -110,8 +114,14 @@ private:
   void touch(int a,int b) {y0_=std::min(y0_,a); y1_=std::max(y1_,b);}   // lines a..b-1 changed
 
   // ---- picture memory: clean_ is the desktop, the dib is the desktop with the pointer on it
+  bool find_screen() {
+    const auto v=list_screens();
+    const screen_info* p=pick_screen(v);
+    if (p) at_=*p;
+    return p!=nullptr;
+  }
   bool make_canvas() {
-    W_=GetSystemMetrics(SM_CXSCREEN); H_=GetSystemMetrics(SM_CYSCREEN);
+    W_=at_.w; H_=at_.h;
     w_=W_&~1; h_=H_&~1;                      // h.264 4:2:0 needs even sizes; an odd last line is left out
     if (w_<16||h_<16) return false;
     if (dc_) {SelectObject(dc_,old_); DeleteDC(dc_); dc_=nullptr;}
@@ -145,7 +155,7 @@ private:
       for (UINT i=0;ad->EnumOutputs(i,&o)==S_OK;i++,o.Reset()) {
         DXGI_OUTPUT_DESC d;
         if (FAILED(o->GetDesc(&d))||!d.AttachedToDesktop) continue;
-        if (d.DesktopCoordinates.left!=0||d.DesktopCoordinates.top!=0) continue;   // the primary one
+        if (L"\\\\.\\"+std::wstring(at_.id.begin(),at_.id.end())!=d.DeviceName) continue;
         if (d.Rotation!=DXGI_MODE_ROTATION_IDENTITY&&d.Rotation!=DXGI_MODE_ROTATION_UNSPECIFIED) return;
         ComPtr<IDXGIOutput1> o1;
         if (FAILED(o.As(&o1))) return;
@@ -224,7 +234,7 @@ private:
     ptr_vis_=true;
     HDC s=GetDC(nullptr);
     if (!s) return false;
-    bool ok=BitBlt(dc_,0,0,W_,H_,s,0,0,SRCCOPY)!=0;
+    bool ok=BitBlt(dc_,0,0,W_,H_,s,at_.x,at_.y,SRCCOPY)!=0;
     ReleaseDC(nullptr,s);
     GdiFlush();
     if (!ok) {have_=false; return false;}
@@ -235,7 +245,10 @@ private:
   void cursor_moved() {
     CURSORINFO c{}; c.cbSize=sizeof c;
     if (!GetCursorInfo(&c)) return;
-    bool vis=ptr_vis_&&(c.flags&CURSOR_SHOWING);
+    c.ptScreenPos.x-=at_.x; c.ptScreenPos.y-=at_.y;
+    // on this screen, or so close to its edge that a part of the pointer may be on it
+    const bool near_=c.ptScreenPos.x>-64&&c.ptScreenPos.y>-64&&c.ptScreenPos.x<W_+64&&c.ptScreenPos.y<H_+64;
+    bool vis=ptr_vis_&&near_&&(c.flags&CURSOR_SHOWING);
     bool mv=vis!=cur_vis_||(vis&&(c.ptScreenPos.x!=cur_.x||c.ptScreenPos.y!=cur_.y||c.hCursor!=cur_h_));
     cur_vis_=vis; cur_=c.ptScreenPos; cur_h_=c.hCursor;
     if (mv) touch(cur_.y,cur_.y+1);          // compose() adds the lines it really covers
@@ -378,6 +391,8 @@ private:
 
   crew crew_;
   int fps_=30,kbps_=8000;
+  screen_info at_;                           // the monitor being sent
+  int64_t look_at_=0;
   int W_=0,H_=0,w_=0,h_=0;                   // the screen, and what is encoded (even)
   bool com_=false,mf_=false,have_=false,want_key_=true,ptr_vis_=true,cur_vis_=false;
   int y0_=0,y1_=0;                           // lines changed since the last encoded picture

@@ -1,6 +1,7 @@
 // the teacher's mouse and keyboard on macos, as system events. needs the accessibility
 // permission for the app that starts the agent
 #include "input.hpp"
+#include "screens.hpp"
 #include <ApplicationServices/ApplicationServices.h>
 #include <IOKit/hidsystem/IOHIDLib.h>
 #include <IOKit/hidsystem/IOHIDParameter.h>
@@ -13,7 +14,8 @@
 namespace {
 std::mutex mu;
 std::set<int> keys,buttons;                  // held down by the teacher: mac key codes, our button numbers
-CGPoint at={-1,-1};                          // where the teacher last put the pointer
+CGPoint at={0,0};                            // where the teacher last put the pointer
+bool placed=false;                           // they did
 int clicks=0,click_b=-1;                     // for double and triple clicks
 CGPoint click_at={0,0};
 int64_t click_ms=0;
@@ -54,7 +56,7 @@ void post(CGEventRef e) {
   CFRelease(e);
 }
 CGPoint where() {
-  if (at.x>=0) return at;
+  if (placed) return at;
   CGPoint p={0,0};
   if (CGEventRef e=CGEventCreate(nullptr)) {p=CGEventGetLocation(e); CFRelease(e);}
   return p;
@@ -134,18 +136,16 @@ bool input_allowed() {
 
 void input_move(int x,int y) {
   // events count in points; aim at the middle of the pixel of the picture
-  const CGDirectDisplayID d=CGMainDisplayID();
-  const CGRect r=CGDisplayBounds(d);
-  CGDisplayModeRef m=CGDisplayCopyDisplayMode(d);
-  if (!m) return;
-  const int W=(int)CGDisplayModeGetPixelWidth(m)&~1,H=(int)CGDisplayModeGetPixelHeight(m)&~1;
-  CGDisplayModeRelease(m);
-  if (W<2||H<2) return;
+  const auto v=list_screens();
+  const screen_info* s=pick_screen(v);
+  if (!s||s->w<2||s->h<2) return;
+  const CGRect r=CGDisplayBounds((CGDirectDisplayID)std::stoul(s->id));
+  const int W=s->w&~1,H=s->h&~1;
   const double px=(double)(((int64_t)x*(W-1)+32767)/65535),py=(double)(((int64_t)y*(H-1)+32767)/65535);
   std::lock_guard<std::mutex> l(mu);
   const CGPoint p={r.origin.x+(px+0.5)*r.size.width/W,r.origin.y+(py+0.5)*r.size.height/H};
   const CGPoint was=where();
-  at=p;
+  at=p; placed=true;
   // with a button down a move is a drag, or programs do not follow it
   const int b=buttons.empty()?-1:*buttons.begin();
   const CGEventType type=b<0?kCGEventMouseMoved:b==0?kCGEventLeftMouseDragged:b==2?kCGEventRightMouseDragged:kCGEventOtherMouseDragged;
@@ -187,5 +187,5 @@ void input_release() {
   const std::set<int> k=keys,b=buttons;
   for (int x:b) {buttons.erase(x); button(x,false);}
   for (int x:k) {keys.erase(x); if (x!=CAPS) key(x,false);}
-  at={-1,-1}; clicks=0; click_b=-1;
+  placed=false; clicks=0; click_b=-1;
 }

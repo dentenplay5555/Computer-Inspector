@@ -32,16 +32,18 @@ private:
   void input(const nlohmann::json& e);
   void control(bool on);
   void state(const char* s,const std::string& why=std::string());
+  void screens_state(const char* s,const std::string& why=std::string());   // with the list of monitors
   bool live(int64_t gen) const {return run_&&gen_==gen&&on_;}
   send_fn bin_,text_;
   std::thread th_;
-  std::atomic<bool> run_{false},on_{false},want_key_{false};
+  std::atomic<bool> run_{false},on_{false},want_key_{false},switch_{false};   // switch_: another monitor was chosen
   std::atomic<bool> ctl_{false},paused_{false};   // remote control is on; the screen cannot be read
   std::atomic<int64_t> gen_{0};              // counts starts, so a quick off/on is seen as a new one
   std::atomic<int> fps_{30},kbps_{8000};
   std::mutex mu_;                            // guards sent_, seen_
   std::condition_variable cv_;
   std::deque<sent_t> sent_;                  // frames the browser has not confirmed yet
+  std::string shown_;                        // the monitors as last told to the server (session thread)
   seen_t seen_;                              // since last looked at
   uint32_t seq_=0;                           // never starts over, so late answers do no harm
 };
