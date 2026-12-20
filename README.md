@@ -43,6 +43,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Blocked websites through a DNS filter on the server (student PCs: Windows)
 - [x] Accounts with roles: teacher, IT staff, administrator
 - [x] Timeline of what happened and who did it, and notifications
+- [x] Remote terminal as an account you choose, for administrators
 - [x] Scheduled shutdown and restart, once or every week, for one computer, a group or the whole room
 - [x] Full-resolution view with low delay (Windows, Linux)
 - [x] Remote mouse and keyboard (Windows, Linux)
@@ -59,6 +60,8 @@ Status: `[x]` done, `[ ]` planned.
  
 ```
 agent/       measures statistics on each computer
+helper/      service with full rights on a student PC, for the remote terminal (optional)
+setup/       scripts that set a student PC up: website filter, helper
 server/      receives data from agents and serves the dashboard
 server/gui/  native window for the server (Dear ImGui + GLFW)
 common/      code shared by agent and server (TLS certificate pin)
@@ -121,7 +124,7 @@ against its published SHA-256), so no system OpenSSL is needed. CMake also clear
 PSA MAC context in mbedTLS 3.6.2, avoiding TLS 1.3 SHA-256 handshake failures from an
 uninitialized inactive union member on GCC/Linux.
 
-Targets: `agent`, `server` (console) and `server_gui` (window). Both servers use the same
+Targets: `agent`, `helper` (see "Remote terminal"), `server` (console) and `server_gui` (window). Both servers use the same
 core, so they behave the same. Run either one from the repository root so it can find
 `dashboard/index.html`.
 
@@ -219,11 +222,12 @@ accounts**. As long as there is only one account, logging in asks for the passwo
 |---|---|---|---|
 | See the computers, their screens and history; full-resolution view with mouse and keyboard | yes | yes | yes |
 | Messages, locks, groups, schedules, block lists, names, seat map | yes | yes | yes |
-| Timeline | without logins, agents, settings and addresses | all | all |
+| Timeline | without logins, agents, terminals, settings and addresses | all | all |
 | Technical details (address, system, hardware) on the cards | no | yes | yes |
 | Add a computer (pin and join key), remove, add back, revoke a key | no | yes | yes |
 | Turn the website filter on, its DNS servers | no | yes | yes |
 | Which notifications there are, for everyone | no | no | yes |
+| Remote terminal | no | no | yes |
 | Accounts | no | no | yes |
 
 The server checks the role on every request, from one table (`role_for` in `server/core.cpp`);
@@ -257,7 +261,7 @@ A new role counts at once, also for someone who is logged in.
 - **Audit log:** `audit.log` next to the server gets one line per event, with the time, the username
   and the address: logins (and failed ones), log outs, accounts and passwords, what an account was
   not allowed to do, renames, removals, revokes,
-  seat-map saves, new join keys, card previews and screen viewing (start and stop), messages, locks and unlocks, groups, schedules, block lists, blocked programs,
+  seat-map saves, new join keys, card previews and screen viewing (start and stop), terminals (start and stop), messages, locks and unlocks, groups, schedules, block lists, blocked programs,
   and agents that joined, rotated their key or were refused.
 
 `python3 tests/accounts_test.py` tries every path with every role.
@@ -626,6 +630,47 @@ too soon, `501` the agent is too old to lock, `502` failed on the computer (`why
 `200` with `{"done": [ids], "failed": [{"id", "st", "why"}]}`, where `st` is one of the codes above.
 `"notext": [ids]` names computers that were locked but cannot show the message.
 
+### Remote terminal
+
+**Terminal** on a computer's card opens a command line there: PowerShell on Windows 10 (1809) and
+later, the account's own shell on Linux and macOS. Only administrators of the dashboard have it.
+
+First you choose the account it runs as, without needing its password: an administrator of that
+computer (also SYSTEM or `root`), or another one, such as the student. For an account that is not an
+administrator the dashboard warns that some commands may not work.
+
+It needs the **helper** on the student PC, a service with full rights. The agent cannot do this: it
+runs as the student, who could then get at the same rights. Copy `helper` and the script into one
+folder on the PC and run this once; it asks for the join key. The dashboard shows the command with
+everything filled in when a computer has no helper.
+
+```
+powershell -ExecutionPolicy Bypass -File helper.ps1 -Server <ip> -Pin <pin> -Id <computer>   # Windows, as administrator
+sudo sh helper.sh --server <ip> --pin <pin> --id <computer>                                  # Linux (systemd), macOS
+```
+
+`-Undo` / `--undo` removes it. To install it there again, first revoke the computer's key in the
+dashboard, then set up the agent and the helper again: revoking counts for both.
+
+- **Who can do what:** with the helper installed, anyone who can log in as an administrator of the
+  dashboard controls that PC completely. Give those accounts good passwords, and install the helper
+  only where it is needed.
+- **The student** without administrator rights cannot stop the helper, replace it or read its key.
+  The agent's key does not open the helper's connection. `--no-control` is for the agent only; to
+  refuse terminals, do not install the helper.
+- **Nothing is left running:** closing the window, logging out, a lost connection or removing the
+  computer ends the terminal and what was started in it (on Linux and macOS, not programs that detach
+  themselves, as `nohup` or `tmux` do).
+- **Logged:** who opened it, where, as which account and for how long, never what was typed.
+- **Keys:** Ctrl+C stops a program, or copies when text is selected; Ctrl+V pastes; Shift+Page Up
+  scrolls back. Ctrl+Alt+Shift together leaves the terminal for the Close button.
+- **Limits:** 4 terminals on one computer, 24 in all. Programs with windows do not appear on the
+  student's screen. On Windows, an account that is not signed in there has no access to network
+  drives. On Linux and macOS `sudo` still asks for the password; choose `root` instead.
+
+The browser uses a WebSocket, `wss://<server>:8081/terminal?id=...`; `common/helper_proto.hpp` has
+the rest. `python3 tests/terminal_test.py` tests it on macOS and Linux with the real helper.
+
 ### Scheduled shutdown and restart
 
 **Schedule** on a card or a group's row, or **New schedule** under the groups: shut down or
@@ -786,7 +831,8 @@ includes the small picture of every online computer. The student's computer show
 the audit log has the start and stop, and nothing is recorded (see "Screen viewing"). Messages,
 locks and schedules (see "Host control") are logged the same way. An agent started with
 `--no-view` / `--no-control` refuses them. Remote control shows its own notice, and what is
-typed is never recorded.
+typed is never recorded. The remote terminal shows the student nothing; the log has who opened it,
+when and as whom, but not what was typed.
  
 ## License
  

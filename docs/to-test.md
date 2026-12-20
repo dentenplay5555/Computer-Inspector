@@ -70,7 +70,10 @@ stopped and the last shutdown was a proper one.
 - [ ] Linux: a real shutdown and restart, and turned off hard
 - [ ] macOS: a real shutdown, restart and logout, also from the schedule, and one that was cancelled (done
       with made-up notices in place of those of `loginwindow`)
+- [ ] macOS: `shutdown` typed in a terminal (a restart from there is told as a shutdown)
 - [ ] macOS: turned off hard
+- [ ] Windows: the storage warning on a disk that is really nearly full
+- [ ] A kind turned off in one browser is off in another, and after a server restart
 - [ ] Desktop notifications in Chrome, Edge, Firefox and Safari
 - [ ] A whole room shutting down at once
 
@@ -78,11 +81,34 @@ stopped and the last shutdown was a proper one.
 
 Done (2026-12-20): `tests/accounts_test.py` on macOS, with every path for every role. In a browser:
 login with and without a username, adding accounts, a teacher's view, a role changed while logged in.
+Also the test on Arch. Windows 10 VM by hand: passwords from the command line, login, adding an account,
+a teacher refused, the log.
 
 - [ ] An installation with a teacher password updated: it is the password of `admin`
 - [ ] The password from the server window
 - [ ] Two people logged in at once, one of them in the full-resolution view when their account is turned off
 - [ ] A real teacher: is anything missing, or still too technical
+
+- [ ] Windows: the lockout after wrong passwords, and deleting an account that is logged in
+- [ ] The dashboard used for a whole day: the logout after 30 minutes without use does not get in the way
+
+## Remote terminal
+
+Done (2026-12-20): `tests/terminal_test.py` on macOS and Arch. Windows 10 VM, installed and removed with
+`setup/helper.ps1`: an administrator, SYSTEM and the signed-in student; Ctrl+C, Thai, window size;
+as the student without administrator rights, stopping the helper, ending it, reading its key and
+writing to its folder are refused; closing ends what runs. Arch, with `setup/helper.sh`: `root` and an
+account in `wheel`, the same checks, `--undo`. The dashboard in a browser: both languages, phone width,
+vim, the warning. Connections that vanish are noticed (Arch, Windows).
+
+- [ ] macOS: `setup/helper.sh` and `--undo`, as `root` and as a student account
+- [ ] Linux: an account that is not in `wheel` or `sudo`, and another system (Ubuntu)
+- [ ] The helper is back after the PC restarts, and after the server was away for long
+- [ ] Windows: a terminal once more with the changed network library; an account that is not signed in and is no administrator
+- [ ] Windows 11, and accounts of a school domain
+- [ ] Windows: nano, vim, winget and other programs that use the whole window
+- [ ] Copy and paste, and typing Thai, in Chrome, Edge, Firefox and Safari
+- [ ] More than 64 real PCs, each with agent and helper
 
 ## Classroom lock
 
