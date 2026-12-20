@@ -10,6 +10,7 @@
 #include <vector>
 // files from the teacher (README "Sending files"): one after the other into the student's
 // downloads folder. nothing is ever opened or overwritten
+bool is_student(std::string&why);            // does the agent run as the one who sits here? why: if not
 class Receiver {
 public:
   struct offer {std::string id,name,sha; uint64_t size=0; std::string dir;};   // dir: from the file manager; else the downloads folder

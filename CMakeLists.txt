@@ -196,6 +196,8 @@ add_executable(agent
   agent/keystore.cpp
   agent/receive.cpp
   agent/netid.cpp
+  agent/page.cpp
+  agent/page_html.cpp
   common/updater.cpp
   common/filer.cpp
   common/tlspin.cpp
@@ -273,6 +275,7 @@ add_executable(server
   server/auth.cpp
   server/outbox.cpp
   server/wake.cpp
+  server/chat.cpp
   server/updates.cpp
   common/updater.cpp
   server/webfilter.cpp
@@ -358,6 +361,7 @@ if (SERVER_GUI)
     server/auth.cpp
     server/outbox.cpp
     server/wake.cpp
+    server/chat.cpp
     server/updates.cpp
     common/updater.cpp
     server/webfilter.cpp

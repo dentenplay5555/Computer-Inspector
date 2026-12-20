@@ -92,6 +92,15 @@ a teacher refused, the log.
 - [ ] Windows: the lockout after wrong passwords, and deleting an account that is logged in
 - [ ] The dashboard used for a whole day: the logout after 30 minutes without use does not get in the way
 
+## Student messages and raised hands
+
+Done (2026-12-20): `tests/chat_test.py` on macOS and Arch. Windows 10: the page, the shortcut, a message, a file, a hand.
+The dashboard and the student's page in a browser, both languages, light, dark and phone size.
+
+- [ ] Open "Ask the teacher" by double-click from a real student account, on Windows, Linux and macOS
+- [ ] macOS: whether it asks for access to the Desktop folder for the shortcut
+- [ ] Two students signed in at the same Windows computer
+
 ## Updates
 
 Done (2026-12-20): `tests/updates_test.py` on macOS and Arch. Windows 10: the agent alone, the agent in Program Files

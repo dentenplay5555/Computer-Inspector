@@ -1,0 +1,161 @@
+#include "page.hpp"
+// the student's page (agent/page.cpp). colours and sizes as in dashboard/index.html
+const char*const PAGE_HTML=R"HTML(<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ถามครู</title>
+<style>
+  :root {
+    --bg: #f5f6f6; --panel: #ffffff; --text: #1d2527; --muted: #56625f; --line: #d7dcdd; --edge: #7a8689;
+    --accent: #0f766e; --on-accent: #ffffff; --accent-soft: #e7f3f1; --crit: #b91c1c;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111617; --panel: #192022; --text: #e5ecec; --muted: #9aa8aa; --line: #2b3537; --edge: #6b787b;
+      --accent: #2dd4bf; --on-accent: #062b27; --accent-soft: #12302d; --crit: #f87171; }
+  }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 "Noto Sans Thai", "Noto Sans", "Sarabun", "Leelawadee UI", "Thonburi", system-ui, sans-serif; }
+  main { max-width: 640px; min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  header { display: flex; align-items: center; gap: 12px; }
+  h1 { font-size: 22px; line-height: 1.3; margin: 0; flex: 1; }
+  .btn { min-height: 44px; padding: 8px 16px; font: inherit; font-weight: 600; color: var(--text); background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; cursor: pointer; }
+  .btn:hover { background: var(--accent-soft); }
+  .btn.primary, .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .btn:disabled { opacity: .55; cursor: default; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  #hand { width: 100%; min-height: 56px; }
+  #list { flex: 1; min-height: 200px; margin: 0; padding: 12px; list-style: none; display: flex; flex-direction: column; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: auto; max-height: 60vh; }
+  #list li { max-width: 85%; padding: 8px 12px; border-radius: 8px; background: var(--bg); align-self: flex-start; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #list li.me { align-self: flex-end; background: var(--accent-soft); }
+  #list li.none { align-self: center; background: none; color: var(--muted); text-align: center; }
+  .small { display: block; font-size: 14px; color: var(--muted); }
+  label { font-weight: 600; }
+  textarea { width: 100%; min-height: 84px; margin-top: 4px; padding: 10px 12px; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; resize: vertical; }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .acts .grow { flex: 1; }
+  #say { margin: 0; min-height: 24px; }
+  #say.bad { color: var(--crit); }
+</style>
+</head>
+<body>
+<main>
+  <header><h1 id="h"></h1><button type="button" class="btn" id="lang"></button></header>
+  <button type="button" class="btn" id="hand" aria-pressed="false"></button>
+  <ul id="list" tabindex="0" aria-live="polite"></ul>
+  <form id="form">
+    <label for="text" id="textl"></label>
+    <textarea id="text" maxlength="500"></textarea>
+    <p id="say" role="status"></p>
+    <div class="acts">
+      <button type="button" class="btn" id="file"></button>
+      <input type="file" id="pick" multiple hidden>
+      <span class="grow"></span>
+      <button type="submit" class="btn primary" id="send"></button>
+    </div>
+  </form>
+  <p class="small" id="hint"></p>
+</main>
+)HTML"
+R"HTML(<script>
+"use strict";
+const TXT = {
+  th: { title: "ถามครู", lang: "EN", langL: "Change to English", up: "ยกมือ", down: "กำลังยกมืออยู่ กดเพื่อเอามือลง", write: "เขียนถึงครู", send: "ส่ง", file: "ส่งไฟล์", teacher: "ครู", you: "คุณ", none: "ยังไม่มีข้อความ",
+    hint: "ครูทุกคนที่ดูแลห้องนี้อ่านได้ และเห็นว่ามาจากเครื่องนี้ ข้อความยังอยู่ให้คนที่ใช้เครื่องนี้ต่อเห็น อย่าเขียนรหัสผ่าน", offline: "ไม่ได้เชื่อมต่อกับครู", gone: "ครูปิดหน้านี้แล้ว หรือโปรแกรมหยุดทำงาน", sending: (n, p) => `กำลังส่ง ${n} ${p}%`, sent: "ส่งแล้ว", sentFile: n => `ส่ง ${n} แล้ว`,
+    why: { offline: "ไม่ได้เชื่อมต่อกับครู", "no answer": "ครูไม่ได้รับ ลองอีกครั้ง", off: "ครูปิดการรับข้อความแล้ว", "too many": "ส่งบ่อยเกินไป รอสักครู่", "empty message": "ยังไม่ได้เขียนข้อความ", size: "ไฟล์ว่างหรือใหญ่เกิน 200 MB", name: "ชื่อไฟล์ใช้ไม่ได้", disk: "เครื่องของครูเต็ม", read: "อ่านไฟล์ไม่ได้", "": "ส่งไม่สำเร็จ" } },
+  en: { title: "Ask the teacher", lang: "ไทย", langL: "เปลี่ยนเป็นภาษาไทย", up: "Raise hand", down: "Your hand is up. Press to lower it", write: "Write to your teacher", send: "Send", file: "Send a file", teacher: "Teacher", you: "You", none: "No messages yet",
+    hint: "Every teacher of this room can read this, and sees that it comes from this computer. The next person at this computer sees the messages too. Never write a password.", offline: "Not connected to the teacher", gone: "The teacher has closed this page, or the program has stopped", sending: (n, p) => `Sending ${n} ${p}%`, sent: "Sent", sentFile: n => `${n} was sent`,
+    why: { offline: "not connected to the teacher", "no answer": "the teacher did not get it, try again", off: "the teacher does not take messages any more", "too many": "too many at once, wait a moment", "empty message": "nothing is written yet", size: "the file is empty or larger than 200 MB", name: "this file name cannot be used", disk: "the teacher's computer is full", read: "the file cannot be read", "": "it was not sent" } },
+};
+const $ = id => document.getElementById(id);
+let lang = "th", state = null, busy = false, shown = "";
+try { lang = localStorage.getItem("ci-lang") || (navigator.language.startsWith("th") ? "th" : "en"); } catch (e) {}
+const t = () => TXT[lang];
+function say(text, bad) { $("say").textContent = text; $("say").className = bad ? "bad" : ""; }
+const why = w => { const s = t().why[w] || t().why[""]; return s[0].toUpperCase() + s.slice(1); };
+function draw() {
+  const T = t(), on = !!state && state.online;
+  document.documentElement.lang = lang; document.title = T.title;
+  $("h").textContent = T.title; $("lang").textContent = T.lang; $("lang").setAttribute("aria-label", T.langL);
+  $("textl").textContent = T.write; $("send").textContent = T.send; $("file").textContent = T.file;
+  $("hint").textContent = !state ? T.gone : on ? T.hint : T.offline;
+  const up = !!state && state.hand;
+  $("hand").textContent = up ? T.down : T.up; $("hand").setAttribute("aria-pressed", String(up));
+  for (const id of ["hand", "send", "file"]) $(id).disabled = !on || busy;
+  const msgs = state ? state.msgs : [], key = lang + JSON.stringify(msgs);
+  if (key === shown) return;
+  shown = key;
+  const l = $("list"), end = l.scrollHeight - l.scrollTop - l.clientHeight < 60;
+  l.replaceChildren(...(msgs.length ? msgs.map(m => {
+    const li = document.createElement("li"), s = document.createElement("span");
+    li.className = m.me ? "me" : ""; s.className = "small";
+    s.textContent = `${m.me ? T.you : T.teacher} · ${new Date(m.at).toLocaleTimeString(lang === "th" ? "th-TH" : "en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+    li.append(s, m.name ? `📎 ${m.name}` : m.text);
+    return li;
+  }) : [Object.assign(document.createElement("li"), { className: "none", textContent: T.none })]));
+  if (end) l.scrollTop = l.scrollHeight;
+}
+async function post(path, body, head) {
+  try {
+    const r = await fetch(path, { method: "POST", headers: head || { "Content-Type": "application/json" }, body: head ? body : JSON.stringify(body) });
+    return await r.json();
+  } catch (e) { return { why: "offline" }; }
+}
+async function load() {
+  try { const r = await fetch(document.hidden ? "/state" : "/state?front", { cache: "no-store" }); state = r.ok ? await r.json() : null; } catch (e) { state = null; }
+  draw();
+}
+async function loop() { await load(); setTimeout(loop, 1500); }
+$("lang").addEventListener("click", () => { lang = lang === "th" ? "en" : "th"; try { localStorage.setItem("ci-lang", lang); } catch (e) {} say(""); draw(); });
+$("hand").addEventListener("click", async () => {
+  const r = await post("/hand", { on: !state.hand });
+  if (r.why) say(why(r.why), true); else say("");
+  load();
+});
+$("form").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (busy) return;
+  const text = $("text").value;
+  if (!text.trim()) { say(why("empty message"), true); $("text").focus(); return; }
+  busy = true; draw();
+  const r = await post("/say", { text });
+  busy = false;
+  if (r.why) say(why(r.why), true); else { $("text").value = ""; say(t().sent); }
+  await load(); $("text").focus(); $("list").scrollTop = $("list").scrollHeight;
+});
+$("text").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("form").requestSubmit(); } });
+async function files(list) {
+  if (busy) return;
+  busy = true; draw();
+  let bad = "", n = "";
+  for (const f of list) {
+    n = f.name;
+    const r = await post("/file", { name: f.name, size: f.size });
+    if (r.why) { bad = r.why; break; }
+    for (let at = 0, tries = 0; at < f.size && !bad;) {
+      let d;
+      say(t().sending(f.name, Math.floor(at / f.size * 100)));
+      try { d = await f.slice(at, at + 1048576).arrayBuffer(); } catch (e) { bad = "read"; break; }
+      const a = await post("/piece", d, { "Content-Type": "application/octet-stream", "X-File": r.f, "X-At": String(at) });
+      if (!a.why || a.why === "at") { at = a.have; tries = 0; }
+      else if (a.why === "no answer" && ++tries < 4) continue;
+      else bad = a.why;
+    }
+    if (bad) break;
+  }
+  busy = false;
+  say(bad ? `${n}: ${why(bad)}` : t().sentFile(list.length === 1 ? n : list.length + " " + (lang === "th" ? "ไฟล์" : "files")), !!bad);
+  await load(); $("file").focus();
+}
+$("file").addEventListener("click", () => $("pick").click());
+$("pick").addEventListener("change", () => { const l = [...$("pick").files]; $("pick").value = ""; if (l.length) files(l); });
+document.addEventListener("dragover", e => e.preventDefault());
+document.addEventListener("drop", e => { e.preventDefault(); if (e.dataTransfer.files.length && state && state.online) files([...e.dataTransfer.files]); });
+draw(); loop();
+</script>
+</body>
+</html>
+)HTML";
