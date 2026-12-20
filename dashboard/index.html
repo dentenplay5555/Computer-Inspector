@@ -1892,7 +1892,6 @@
       if (mt) openCtl(mt[1], mt[2]);
     }
   });
-  });
   $("alerts").addEventListener("click", e => {
     if (!e.target.closest("button[data-key='alert-map']")) return;
     view = "map"; store.set("ci-view", view); render();
