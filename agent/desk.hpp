@@ -16,3 +16,5 @@ int banner_main();                         // agent --banner-window: the banner 
 // the teacher's message in a window that stays until the student closes it (at most 3 open
 // at once: then "busy"). returns as soon as the window is up
 std::string desk_message(const std::string& title,const std::string& text);
+// shuts down (or restarts) this computer now; open programs are closed. at most 3 s
+std::string desk_power(bool reboot);

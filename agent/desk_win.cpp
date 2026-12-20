@@ -18,6 +18,9 @@ std::wstring wide(const std::string& s) {
   return w;
 }
 std::atomic<int> open_msgs{0};
+// in front of other windows. not MB_TOPMOST: windows ignores it without an error when the agent
+// was started with an administrator's password in a student's session
+constexpr UINT IN_FRONT=MB_OK|MB_ICONINFORMATION|MB_SYSTEMMODAL;
 
 // ---- the banner: its own thread and window while it is shown
 std::mutex ban_mu;
@@ -108,7 +111,7 @@ void desk_notify(const std::string& title,const std::string& text) {
       using timed_box=int (WINAPI*)(HWND,LPCWSTR,LPCWSTR,UINT,WORD,DWORD);
       HMODULE u=GetModuleHandleW(L"user32.dll");
       auto f=u?reinterpret_cast<timed_box>(reinterpret_cast<void*>(GetProcAddress(u,"MessageBoxTimeoutW"))):nullptr;
-      const UINT how=MB_OK|MB_ICONINFORMATION|MB_TOPMOST;
+      const UINT how=IN_FRONT;
       if (f) f(nullptr,x.c_str(),t.c_str(),how,0,10000);
       else MessageBoxW(nullptr,x.c_str(),t.c_str(),how);
       open=false;
@@ -122,11 +125,29 @@ std::string desk_message(const std::string& title,const std::string& text) {
     std::wstring t=wide(title),x=wide(text);
     open_msgs++;
     std::thread([t,x]{
-      MessageBoxW(nullptr,x.c_str(),t.c_str(),MB_OK|MB_ICONINFORMATION|MB_TOPMOST|MB_SETFOREGROUND);
+      MessageBoxW(nullptr,x.c_str(),t.c_str(),IN_FRONT|MB_SETFOREGROUND);
       open_msgs--;
     }).detach();
     return "";
   } catch (...) {
     return "error";
   }
+}
+
+std::string desk_power(bool reboot) {
+  // every user may shut down, but the right is off until a program turns it on
+  HANDLE tok=nullptr;
+  if (!OpenProcessToken(GetCurrentProcess(),TOKEN_ADJUST_PRIVILEGES|TOKEN_QUERY,&tok)) return "no access token";
+  TOKEN_PRIVILEGES p{};
+  p.PrivilegeCount=1;
+  p.Privileges[0].Attributes=SE_PRIVILEGE_ENABLED;
+  bool ok=LookupPrivilegeValueW(nullptr,L"SeShutdownPrivilege",&p.Privileges[0].Luid)
+    &&AdjustTokenPrivileges(tok,FALSE,&p,0,nullptr,nullptr)&&GetLastError()==ERROR_SUCCESS;
+  CloseHandle(tok);
+  if (!ok) return "this Windows user may not shut down the computer";
+  // force: a program that asks about unsaved work would otherwise keep the computer on
+  if (InitiateSystemShutdownExW(nullptr,nullptr,0,TRUE,reboot,
+      SHTDN_REASON_MAJOR_OTHER|SHTDN_REASON_MINOR_OTHER|SHTDN_REASON_FLAG_PLANNED)) return "";
+  const DWORD e=GetLastError();
+  return e==ERROR_SHUTDOWN_IN_PROGRESS?"":"Windows error "+std::to_string(e);
 }

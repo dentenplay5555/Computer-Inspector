@@ -3,8 +3,10 @@
 // run or interpreted
 #include "desk.hpp"
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <csignal>
 #include <fcntl.h>
 #include <functional>
 #include <mutex>
@@ -142,6 +144,46 @@ std::string desk_message(const std::string& title,const std::string& text) {
 #endif
     open_msgs--;
     return "cannot start osascript";
+  } catch (...) {
+    return "error";
+  }
+}
+
+namespace {
+// its exit code; -1 could not be started, -2 still running after 3 s (and stopped)
+int run_wait(const std::vector<std::string>& args) {
+  pid_t pid=spawn(args);
+  if (pid<0) return -1;
+  int st=0;
+  for (int i=0;i<60;i++) {
+    if (waitpid(pid,&st,WNOHANG)==pid) return WIFEXITED(st)?WEXITSTATUS(st):1;
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  }
+  kill(pid,SIGKILL);                         // must not shut down much later, when nobody expects it
+  waitpid(pid,&st,0);
+  return -2;
+}
+}
+
+std::string desk_power(bool reboot) {
+  try {
+#ifdef __APPLE__
+    if (geteuid()==0) return run_wait({"/sbin/shutdown",reboot?"-r":"-h","now"})==0?"":"shutdown failed";
+    // without root only the desktop itself can do it, and a program may still stop it by asking
+    // about unsaved work
+    int rc=run_wait({"osascript","-e",std::string("tell application \"System Events\" to ")+(reboot?"restart":"shut down")});
+    if (rc==0) return "";
+    if (rc==-1) return "cannot start osascript";
+    return "macOS has not allowed it (Privacy & Security > Automation > System Events)";
+#else
+    // the desktop's user may do this without a password, unless other users are signed in
+    const std::string how=reboot?"reboot":"poweroff";
+    int rc=run_wait({"systemctl","--no-ask-password",how});
+    if (rc==-1||rc==127) rc=run_wait({"loginctl","--no-ask-password",how});
+    if (rc==0) return "";
+    if (rc==-1||rc==127) return "no systemctl or loginctl";
+    return "the system refused (another user is signed in, or a program is holding it on)";
+#endif
   } catch (...) {
     return "error";
   }

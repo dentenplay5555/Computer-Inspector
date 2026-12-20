@@ -34,6 +34,8 @@ struct mah {
   bool remote=false;       // its agent offers the full-resolution view
   bool input=false;        // and the mouse and keyboard
   bool locked=false;       // the teacher keeps it locked (classroom lock)
+  bool block=false;        // its agent closes blocked programs
+  std::string hit,hit_why; int64_t hit_at=0;   // the last blocked program there, why it could not be closed, when
   double cpu=0,ram=0,disk=0,rx=0,tx=0;
   int64_t l_s=0;
 };
@@ -99,8 +101,10 @@ public:
   // to all of these computers at once. waits up to 4 s for their answers. st: 200 done,
   // 403 refused (--no-control), 404 unknown, 409 offline, 429 too soon, 501 the agent is from
   // before the classroom lock, 502 failed on the pc (why says how), 504 no answer.
-  // unlocking an offline computer is 200: it is not locked again when it comes back
-  struct ctl_res {std::string id; int st=0; std::string why;};
+  // unlocking an offline computer is 200: it is not locked again when it comes back.
+  // only schedules use "warn" (a message without the rate limit), "shutdown" and "reboot".
+  // "programs" asks what is open there, for a block list
+  struct ctl_res {std::string id; int st=0; std::string why,data={};};   // data: json for "programs"
   std::vector<ctl_res> control(const std::vector<std::string>&ids,const std::string&action,const std::string&text);
 
   // the teacher's groups of computers; one computer may be in several
@@ -109,7 +113,38 @@ public:
   // id "" makes a new one (and sets id). "" when done, else "unknown", "no name", "too long",
   // "name taken" or "too many"
   std::string set_group(std::string&id,const std::string&name,const std::vector<std::string>&ids);
-  std::string drop_group(const std::string&id);   // "" or "unknown"
+  std::string drop_group(const std::string&id);   // "" or "unknown". its schedules and block lists go too
+
+  // shutdown or restart at a set time, on this server's clock (README "Scheduled shutdown").
+  // a time that passed while the server was off or asleep is skipped, never made up for
+  struct schedule {
+    std::string id,action;                 // "s1"; "shutdown" or "reboot"
+    std::string kind,target;               // "pc" + computer id, "group" + group id, or "all"
+    std::string time,date;                 // "HH:MM"; "YYYY-MM-DD" when it runs once
+    std::vector<int> days;                 // 0 sunday .. 6 saturday when it runs every week
+    int64_t next=0;                        // when it runs next (ms); 0: it ran once and is over
+    int64_t warned=0;                      // the value of next the students were warned about
+    int64_t last=0;                        // when it last ran or was missed; 0: never
+    bool missed=false;                     // last: it was missed
+    std::vector<ctl_res> res;              // last: what each computer said
+  };
+  std::vector<schedule> schedules() const;
+  // id "" makes a new one (and sets id). "" when done, else "unknown", "bad" (a field is wrong),
+  // "past" (that date and time is over), "unknown target" or "too many"
+  std::string set_schedule(schedule&s);
+  std::string drop_schedule(const std::string&id);   // "" or "unknown"
+
+  // programs that may not run (README "Blocked programs"), while the list is on
+  struct blocklist {
+    std::string id,name,kind,target;       // "b1"; kind and target as in schedule
+    std::vector<std::string> apps;         // as apps::norm() makes them
+    bool on=true;
+  };
+  std::vector<blocklist> blocklists() const;
+  // id "" makes a new one (and sets id). "" when done, else "unknown", "no name", "too long",
+  // "no apps", "unknown target", "too many", or "bad name" / "too wide" / "system" (and bad: which)
+  std::string set_blocklist(blocklist&b,std::string&bad);
+  std::string drop_blocklist(const std::string&id);   // "" or "unknown"
 
   // teacher login (false / "not started" before the first start())
   bool has_password() const;
@@ -128,7 +163,7 @@ private:
   int  may_watch(const std::string&id,bool&started);   // 200, 403, 404 or 429
   void send_stream(const std::string&id,bool on,int fps,int q,int w);  // call without mu_
   // tries: sign-in attempts on this connection; one that has not signed in after 10 s is closed
-  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false;};   // locks: knows the classroom lock
+  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false;};   // locks: knows the classroom lock
   std::map<const void*,conn> conns_;  // agent connections, guarded by mu_
   std::unique_ptr<agent_keys> keys_;  // agents.json; has its own lock
   std::unique_ptr<auth> auth_;        // auth.json, sessions, audit.log; has its own lock
@@ -147,7 +182,7 @@ private:
 
   // names, descriptions, groups and removed computers, kept in machines.json next to the executable
   struct meta {std::string name,desc;};
-  struct spec {std::string cpu_model; int16_t cores=0; uint64_t ram_tot_mb=0; bool remote=false,input=false;};
+  struct spec {std::string cpu_model; int16_t cores=0; uint64_t ram_tot_mb=0; bool remote=false,input=false,block=false;};
   std::map<std::string,meta> meta_;  // guarded by mu_
   std::map<std::string,spec> specs_; // hardware identity; kept when a machine is forgotten
   std::set<std::string> removed_;    // guarded by mu_
@@ -166,7 +201,7 @@ private:
   std::map<std::string,std::deque<std::pair<int64_t,size_t>>> frate_;  // (time, bytes) of the last second
   // host control, guarded by mu_: who refuses, the last command per computer (rate limit),
   // commands waiting for an answer (number -> id) and the answers that came
-  struct ctl_ans {bool ok=false; std::string why;};
+  struct ctl_ans {bool ok=false; std::string why,data;};
   std::set<std::string> noctl_;              // agents that refused with --no-control
   std::map<std::string,int64_t> ctl_last_;   // "<id> message" / "<id> lock" -> when
   std::map<uint64_t,std::string> ctl_wait_;
@@ -178,6 +213,20 @@ private:
   std::map<std::string,bool> lock_;
   void sync_lock(ix::WebSocket&ws,const std::string&id,bool is,bool tell);   // call without mu_
   std::vector<pc_group> groups_;             // guarded by mu_, saved in machines.json
+  std::vector<schedule> sched_;              // guarded by mu_, saved in machines.json
+  std::thread sched_th_;                     // its own thread: control() waits for the computers
+  void sched_loop();
+  void sched_run(const schedule&s);          // call these two without mu_
+  std::vector<std::string> own_out(const schedule&s,std::vector<std::string>&ids) const;
+  void sched_tell(const schedule&s,bool off);   // the warning, or (off) that it was called off
+  std::vector<blocklist> blocks_;            // guarded by mu_, saved in machines.json
+  struct hit_t {std::string app,why; int64_t at=0,since=0; int n=0;};   // n: told since then, for the limit
+  std::map<std::string,hit_t> hits_;         // guarded by mu_, memory only
+  // tells the agents what is blocked there: all of them, or only id. call without mu_
+  void push_blocks(const std::string&id="");
+  std::mutex push_mu_;
+  // the computers of a target (kind as in schedule) and its name for the log; false: no such group
+  bool pick(const std::string&kind,const std::string&target,std::vector<std::string>&ids,std::string&who) const;
   int send_to(const std::string&id,const std::string&msg);   // signed-in connections reached; call without mu_
   // full-resolution view (README): one viewer per computer, a websocket on the dashboard's
   // port. the server passes h.264 frames on and keeps none of them

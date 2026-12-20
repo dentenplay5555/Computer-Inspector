@@ -7,6 +7,8 @@
 #include <fstream>
 #include <sstream>
 #include <cctype>
+#include <cstring>
+#include <ctime>
 #include <filesystem>
 #include <queue>
 #include <ixwebsocket/IXWebSocketServer.h>
@@ -15,6 +17,7 @@
 #include "common/exedir.hpp"
 #include "common/tlspin.hpp"
 #include "common/keys.hpp"
+#include "common/apps.hpp"
 #include <ixwebsocket/IXHttpServer.h>
 #include <ixwebsocket/IXSocketTLSOptions.h>
 using json=nlohmann::json;
@@ -130,7 +133,61 @@ static std::string fmt_layout(const json&j) {
 static bool is_loopback(const std::string&ip) {
   return ip=="::1"||ip.rfind("127.",0)==0||ip.rfind("::ffff:127.",0)==0;
 }
-static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>&rm,int64_t n,const history&h,const std::vector<alert>&al,const std::vector<core::pc_group>&gr) {
+// ---------- times of the schedules, on this computer's clock ----------
+static std::tm local_tm(int64_t ms) {
+  std::time_t t=(std::time_t)(ms/1000);
+  std::tm u{};
+#ifdef _WIN32
+  localtime_s(&u,&t);
+#else
+  localtime_r(&t,&u);
+#endif
+  return u;
+}
+static std::string local_text(int64_t ms,const char*f) {
+  std::tm u=local_tm(ms);
+  char b[32]; std::strftime(b,sizeof b,f,&u);
+  return b;
+}
+// exactly the digits of f ("dd:dd"), nothing else
+static bool shaped(const std::string&s,const char*f) {
+  if (s.size()!=std::strlen(f)) return false;
+  for (size_t i=0;i<s.size();i++) if (f[i]=='d'?(s[i]<'0'||s[i]>'9'):s[i]!=f[i]) return false;
+  return true;
+}
+static bool sched_ok(const core::schedule&s) {
+  if (s.action!="shutdown"&&s.action!="reboot") return false;
+  if (s.kind=="all"?!s.target.empty():((s.kind!="pc"&&s.kind!="group")||s.target.empty())) return false;
+  if (!shaped(s.time,"dd:dd")||s.time>"23:59"||s.time[3]>'5') return false;
+  if (s.date.empty()==s.days.empty()) return false;          // once, or every week
+  for (int d:s.days) if (d<0||d>6) return false;
+  if (s.days.empty()) {
+    if (!shaped(s.date,"dddd-dd-dd")) return false;
+    std::tm t{};
+    t.tm_year=std::stoi(s.date.substr(0,4))-1900; t.tm_mon=std::stoi(s.date.substr(5,2))-1; t.tm_mday=std::stoi(s.date.substr(8,2));
+    t.tm_hour=12; t.tm_isdst=-1;
+    const int mon=t.tm_mon,day=t.tm_mday;
+    if (std::mktime(&t)==(std::time_t)-1||t.tm_mon!=mon||t.tm_mday!=day) return false;   // 31 february
+  }
+  return true;
+}
+// the first time it runs after "after"; 0: never. s must be sched_ok
+static int64_t next_run(const core::schedule&s,int64_t after) {
+  const int h=std::stoi(s.time.substr(0,2)),m=std::stoi(s.time.substr(3,2));
+  for (int d=0;d<=7;d++) {
+    std::tm t=local_tm(after);
+    if (s.days.empty()) {t.tm_year=std::stoi(s.date.substr(0,4))-1900; t.tm_mon=std::stoi(s.date.substr(5,2))-1; t.tm_mday=std::stoi(s.date.substr(8,2));}
+    else t.tm_mday+=d;
+    t.tm_hour=h; t.tm_min=m; t.tm_sec=0; t.tm_isdst=-1;      // mktime works out the rest
+    const std::time_t at=std::mktime(&t);
+    const bool on=s.days.empty()||std::count(s.days.begin(),s.days.end(),t.tm_wday)>0;
+    if (at!=(std::time_t)-1&&on&&(int64_t)at*1000>after) return (int64_t)at*1000;
+    if (s.days.empty()) break;
+  }
+  return 0;
+}
+
+static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>&rm,int64_t n,const history&h,const std::vector<alert>&al,const std::vector<core::pc_group>&gr,const std::vector<core::schedule>&sc,const std::vector<core::blocklist>&bl) {
   json arr=json::array();
   for (auto&m:snp) {
     arr.push_back({
@@ -143,7 +200,8 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
       {"learn",h.learning(m.id,n)},
       {"name",m.name},{"desc",m.desc},
       {"cpu_model",m.cpu_model},{"cores",m.cores},{"ram_tot_mb",m.ram_tot_mb},
-      {"remote",m.remote},{"input",m.input},{"locked",m.locked}
+      {"remote",m.remote},{"input",m.input},{"locked",m.locked},{"block",m.block},
+      {"hit",m.hit_at?json{{"app",m.hit},{"why",m.hit_why},{"at",m.hit_at}}:json()}
     });
   }
   json ra=json::array();
@@ -156,10 +214,29 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
   }                                                        
   json ga=json::array();
   for (auto&g:gr) ga.push_back({{"id",g.id},{"name",g.name},{"ids",g.ids}});
-  return {{"type","snapshot"},{"ts",n},{"machines",arr},{"removed",ra},{"alerts",aa},{"groups",ga}};
+  json sa=json::array();
+  for (auto&s:sc) {
+    json bad=json::array();
+    int done=0;
+    for (auto&r:s.res) {if (r.st==200) done++; else bad.push_back({{"id",r.id},{"st",r.st},{"why",r.why}});}
+    sa.push_back({{"id",s.id},{"action",s.action},{"kind",s.kind},{"target",s.target},{"time",s.time},{"date",s.date},
+                  {"days",s.days},{"next",s.next},{"last",s.last},{"missed",s.missed},{"done",done},{"bad",bad}});
+  }
+  json ba=json::array();
+  for (auto&b:bl) ba.push_back({{"id",b.id},{"name",b.name},{"kind",b.kind},{"target",b.target},{"apps",b.apps},{"on",b.on}});
+  // clock: schedules go by this computer's clock, which may not be the browser's
+  return {{"type","snapshot"},{"ts",n},{"machines",arr},{"removed",ra},{"alerts",aa},{"groups",ga},{"schedules",sa},{"blocklists",ba},{"clock",local_text(n,"%Y-%m-%dT%H:%M")}};
 }
 
+static std::string clean_message(const std::string&in,std::string&why);
 core::core()=default;
+// the result of a command, for the audit log
+static std::string ctl_say(const core::ctl_res&r) {
+  const char*s=r.st==200?"done":r.st==403?"refused by the agent (--no-control)":r.st==409?"computer offline"
+    :r.st==423?"skipped, the server runs on it":r.st==429?"too soon":r.st==501?"the agent is too old":r.st==502?"failed on the computer"
+    :r.st==504?"no answer from the agent":"unknown";
+  return s+(r.why.empty()||r.st==403?std::string():": "+r.why);
+}
 core::~core() {stop();}
 
 void core::log(lvl l,const std::string&s) {if (on_log) on_log(l,s);}
@@ -359,6 +436,7 @@ bool core::start(std::string&err) {
 
   run_=true;
   th_=std::thread([this]{loop();});
+  sched_th_=std::thread([this]{sched_loop();});
   return true;
 }
 
@@ -458,7 +536,7 @@ void core::loop() {
       if (over&&!worst.empty()) send_stream(worst,true,1,40,320);   // lower the cap of the heaviest computer
     }
     try {
-      std::string pl=b_snp(snp,removed(),n,*hist_,al,groups()).dump(-1,' ',false,json::error_handler_t::replace);
+      std::string pl=b_snp(snp,removed(),n,*hist_,al,groups(),schedules(),blocklists()).dump(-1,' ',false,json::error_handler_t::replace);
       std::lock_guard<std::mutex> lock(mu_);
       snap_=pl;
     } catch (const json::exception&e) {
@@ -472,6 +550,7 @@ void core::stop() {
   if (!run_) return;
   run_=false;
   if (th_.joinable()) th_.join();
+  if (sched_th_.joinable()) sched_th_.join();
   {std::lock_guard<std::mutex> lock(mu_); alerts_.clear();}
   if (http_) {http_->stop(); http_.reset();}
   {std::lock_guard<std::mutex> lock(mu_); remote_.clear();}
@@ -491,6 +570,7 @@ std::string core::forget(const std::string&id) {
   }
   if (locked) send_to(id,json{{"type","control"},{"n",0},{"action","lock_off"}}.dump());
   save_meta();
+  push_blocks(id);
   log(lvl::info,"Removed "+id+" from the list. Its data is ignored until it is added back on the dashboard.");
   return "";
 }
@@ -501,6 +581,7 @@ std::string core::restore(const std::string&id) {
     if (!removed_.erase(id)) return "unknown";
   }
   save_meta();
+  push_blocks(id);
   log(lvl::info,"Added "+id+" back. It shows again when its agent sends data.");
   return "";
 }
@@ -566,21 +647,249 @@ std::string core::set_group(std::string&id,const std::string&name,const std::vec
     g->ids.assign(in.begin(),in.end());
   }
   save_meta();
+  push_blocks();
   return "";
 }
+// ---------- blocked programs ----------
+std::vector<core::blocklist> core::blocklists() const {
+  std::lock_guard<std::mutex> lock(mu_);
+  return blocks_;
+}
+std::string core::set_blocklist(blocklist&b,std::string&bad) {
+  if (b.name.empty()) return "no name";
+  if (b.name.size()>120) return "too long";
+  if (b.kind=="all") b.target.clear();
+  else if (b.kind!="pc"&&b.kind!="group") return "unknown target";
+  std::vector<std::string> v;
+  for (auto&a:b.apps) {
+    const std::string n=apps::norm(a);
+    if (n.empty()) continue;
+    const std::string why=apps::bad_rule(n);
+    if (!why.empty()) {bad=n.substr(0,apps::MAX_NAME); return why;}
+    if (std::find(v.begin(),v.end(),n)==v.end()) v.push_back(n);
+  }
+  if (v.empty()) return "no apps";
+  if (v.size()>apps::MAX_LIST) return "too many";
+  b.apps=std::move(v);
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (b.kind=="pc"&&!mah_.count(b.target)&&!meta_.count(b.target)&&!specs_.count(b.target)) return "unknown target";
+    if (b.kind=="group"&&std::none_of(groups_.begin(),groups_.end(),[&](const pc_group&g){return g.id==b.target;})) return "unknown target";
+    if (b.id.empty()) {
+      if (blocks_.size()>=50) return "too many";
+      int n=0;
+      for (auto&x:blocks_) n=std::max(n,std::atoi(x.id.c_str()+1));
+      b.id="b"+std::to_string(n+1);
+      blocks_.push_back(b);
+    } else {
+      auto it=std::find_if(blocks_.begin(),blocks_.end(),[&](const blocklist&x){return x.id==b.id;});
+      if (it==blocks_.end()) return "unknown";
+      *it=b;
+    }
+  }
+  save_meta();
+  push_blocks();
+  return "";
+}
+std::string core::drop_blocklist(const std::string&id) {
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto it=std::find_if(blocks_.begin(),blocks_.end(),[&](const blocklist&x){return x.id==id;});
+    if (it==blocks_.end()) return "unknown";
+    blocks_.erase(it);
+  }
+  save_meta();
+  push_blocks();
+  return "";
+}
+void core::push_blocks(const std::string&only) {
+  std::lock_guard<std::mutex> one(push_mu_);   // the newest list must also arrive last
+  struct dest {std::shared_ptr<ix::WebSocket> ws; std::string id,ip;};
+  std::vector<std::shared_ptr<ix::WebSocket>> all;
+  if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
+  std::vector<dest> to;
+  std::vector<blocklist> bl; std::vector<pc_group> gr; std::set<std::string> gone;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    for (const auto&c:all) {
+      auto it=conns_.find(c.get());
+      if (it!=conns_.end()&&it->second.authed&&it->second.blocks&&(only.empty()||it->second.id==only)) to.push_back({c,it->second.id,it->second.ip});
+    }
+    bl=blocks_; gr=groups_; gone=removed_;
+  }
+  for (auto&d:to) {
+    const bool own=is_local(d.ip);           // as with schedules: groups leave the server's computer out
+    std::set<std::string> v;
+    for (auto&b:bl) {
+      if (!b.on||gone.count(d.id)) continue;
+      bool in=b.kind=="pc"?b.target==d.id:b.kind=="all"&&!own;
+      if (b.kind=="group"&&!own) for (auto&g:gr) if (g.id==b.target) in=std::count(g.ids.begin(),g.ids.end(),d.id)>0;
+      if (in) v.insert(b.apps.begin(),b.apps.end());
+    }
+    d.ws->send(json{{"type","block"},{"apps",v}}.dump(-1,' ',false,json::error_handler_t::replace));
+  }
+}
+
 std::string core::drop_group(const std::string&id) {
   {
     std::lock_guard<std::mutex> lock(mu_);
     auto it=std::find_if(groups_.begin(),groups_.end(),[&](const pc_group&g){return g.id==id;});
     if (it==groups_.end()) return "unknown";
     groups_.erase(it);
+    sched_.erase(std::remove_if(sched_.begin(),sched_.end(),[&](const schedule&s){return s.kind=="group"&&s.target==id;}),sched_.end());
+    blocks_.erase(std::remove_if(blocks_.begin(),blocks_.end(),[&](const blocklist&b){return b.kind=="group"&&b.target==id;}),blocks_.end());
   }
   save_meta();
+  push_blocks();
   return "";
 }
 
+// ---------- scheduled shutdown and restart ----------
+static const int64_t WARN_MS=60000;          // students are told this long before
+static const int64_t LATE_MS=60000;          // later than this: missed, not done late
+static const int64_t KEEP_MS=24LL*60*60*1000;   // one that ran once stays listed, with its result
+
+std::vector<core::schedule> core::schedules() const {
+  std::lock_guard<std::mutex> lock(mu_);
+  return sched_;
+}
+bool core::pick(const std::string&kind,const std::string&target,std::vector<std::string>&ids,std::string&who) const {
+  std::lock_guard<std::mutex> lock(mu_);
+  if (kind=="pc") {ids={target}; who=target; return true;}
+  if (kind=="all") {
+    who="all computers";
+    for (auto&[x,m]:mah_) if (!removed_.count(x)) ids.push_back(x);
+    return true;
+  }
+  for (auto&g:groups_) if (g.id==target) {
+    who="group \""+g.name+"\"";
+    for (auto&x:g.ids) if (mah_.count(x)&&!removed_.count(x)) ids.push_back(x);
+    return true;
+  }
+  return false;
+}
+std::string core::set_schedule(schedule&s) {
+  std::sort(s.days.begin(),s.days.end());
+  s.days.erase(std::unique(s.days.begin(),s.days.end()),s.days.end());
+  if (!sched_ok(s)) return "bad";
+  s.next=next_run(s,now_ms());
+  if (!s.next) return "past";
+  s.warned=s.last=0; s.missed=false; s.res.clear();
+  schedule was;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (s.kind=="pc"&&!mah_.count(s.target)&&!meta_.count(s.target)&&!specs_.count(s.target)) return "unknown target";
+    if (s.kind=="group"&&std::none_of(groups_.begin(),groups_.end(),[&](const pc_group&g){return g.id==s.target;})) return "unknown target";
+    if (s.id.empty()) {
+      if (sched_.size()>=100) return "too many";
+      int n=0;
+      for (auto&x:sched_) n=std::max(n,std::atoi(x.id.c_str()+1));
+      s.id="s"+std::to_string(n+1);
+      sched_.push_back(s);
+    } else {
+      auto it=std::find_if(sched_.begin(),sched_.end(),[&](const schedule&x){return x.id==s.id;});
+      if (it==sched_.end()) return "unknown";
+      was=*it;
+      *it=s;
+    }
+  }
+  save_meta();
+  if (was.next&&was.warned==was.next) sched_tell(was,true);   // they were told the old time
+  return "";
+}
+std::string core::drop_schedule(const std::string&id) {
+  schedule was;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto it=std::find_if(sched_.begin(),sched_.end(),[&](const schedule&x){return x.id==id;});
+    if (it==sched_.end()) return "unknown";
+    was=*it;
+    sched_.erase(it);
+  }
+  save_meta();
+  if (was.next&&was.warned==was.next) sched_tell(was,true);
+  return "";
+}
+// a group or the whole room never takes this server down with it (by its own id it can be
+// done): takes its computer out of ids and returns it
+std::vector<std::string> core::own_out(const schedule&s,std::vector<std::string>&ids) const {
+  std::vector<std::string> own;
+  if (s.kind=="pc") return own;
+  for (auto&m:machines()) {
+    auto it=std::find(ids.begin(),ids.end(),m.id);
+    if (it!=ids.end()&&is_local(m.ip)) {own.push_back(m.id); ids.erase(it);}
+  }
+  return own;
+}
+void core::sched_tell(const schedule&s,bool off) {
+  std::vector<std::string> ids; std::string who;
+  if (!pick(s.kind,s.target,ids,who)) return;
+  own_out(s,ids);
+  const bool re=s.action=="reboot";
+  const std::string at=local_text(s.next,"%H:%M");
+  control(ids,"warn",off
+    ?std::string(re?"ยกเลิกการรีสตาร์ทเวลา ":"ยกเลิกการปิดเครื่องเวลา ")+at+" แล้ว\n"+(re?"The restart at ":"The shutdown at ")+at+" was called off."
+    :std::string(re?"เครื่องนี้จะรีสตาร์ทเวลา ":"เครื่องนี้จะปิดเวลา ")+at+" กรุณาบันทึกงานตอนนี้\nThis computer will "+(re?"restart":"shut down")+" at "+at+". Save your work now.");
+}
+void core::sched_run(const schedule&s) {
+  std::vector<std::string> ids; std::string who;
+  if (!pick(s.kind,s.target,ids,who)) return;
+  std::vector<ctl_res> res;
+  for (auto&id:own_out(s,ids)) res.push_back({id,423,""});
+  for (auto&r:control(ids,s.action,"")) res.push_back(r);
+  size_t done=0;
+  std::string bad;
+  for (auto&r:res) {
+    if (r.st==200) {done++; continue;}
+    bad+="; "+r.id+": "+ctl_say(r);
+  }
+  const std::string what="scheduled "+s.action+" of "+who+": "+std::to_string(done)+" of "+std::to_string(res.size())+" done";
+  if (auth_) auth_->audit("server",what+bad);
+  log(done==res.size()?lvl::info:lvl::warn,what);
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    for (auto&x:sched_) if (x.id==s.id&&x.last==s.last) x.res=res;     // not one changed meanwhile
+  }
+  save_meta();
+}
+void core::sched_loop() {
+  while (run_) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    const int64_t n=now_ms();
+    std::vector<schedule> warn,fire,late;
+    bool changed=false;
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      for (auto it=sched_.begin();it!=sched_.end();) {
+        schedule&s=*it;
+        if (!s.next) {
+          if (n-s.last>KEEP_MS) {it=sched_.erase(it); changed=true; continue;}
+        } else if (n>=s.next) {
+          s.missed=n-s.next>LATE_MS;
+          s.last=n; s.res.clear();
+          (s.missed?late:fire).push_back(s);
+          s.next=s.days.empty()?0:next_run(s,n);
+          changed=true;
+        } else if (s.next-n<=WARN_MS&&s.warned!=s.next) {s.warned=s.next; warn.push_back(s);}
+        ++it;
+      }
+    }
+    if (changed) save_meta();                // first: a server that stops now must not do it twice
+    for (auto&s:late) {
+      const std::string what="scheduled "+s.action+" "+s.id+" at "+local_text(s.next,"%Y-%m-%d %H:%M")+" was missed (the server was off or asleep)";
+      if (auth_) auth_->audit("server",what);
+      log(lvl::warn,what);
+    }
+    for (auto&s:fire) sched_run(s);
+    for (auto&s:warn) sched_tell(s,false);
+  }
+}
+
 // machines.json: {"machines":{"<id>":{"name":"...","desc":"..."}},"removed":["<id>"],
-//                 "groups":[{"id":"g1","name":"...","ids":["<id>"]}]}
+//                 "groups":[{"id":"g1","name":"...","ids":["<id>"]}],
+//                 "schedules":[{"id":"s1","action":"shutdown","kind":"group","target":"g1","time":"16:30",
+//                               "date":"","days":[1,2],"next":0,"last":0,"missed":false,"res":[]}],
+//                 "blocklists":[{"id":"b1","name":"...","kind":"all","target":"","apps":["roblox*"],"on":true}]}
 void core::load_meta() {
   std::string p=exe_dir()+"/machines.json";
   std::error_code ec;
@@ -605,15 +914,48 @@ void core::load_meta() {
         for (auto&i:g["ids"]) if (i.is_string()) x.ids.push_back(i.get<std::string>());
       groups_.push_back(std::move(x));
     }
+  if (j.contains("schedules")&&j["schedules"].is_array()&&sched_.empty())
+    for (auto&v:j["schedules"]) {
+      if (!v.is_object()) continue;
+      auto text=[&](const char*k){return v.contains(k)&&v[k].is_string()?v[k].get<std::string>():std::string();};
+      auto num=[&](const char*k){return v.contains(k)&&v[k].is_number_integer()?v[k].get<int64_t>():int64_t(0);};
+      schedule s;
+      s.id=text("id"); s.action=text("action"); s.kind=text("kind"); s.target=text("target"); s.time=text("time"); s.date=text("date");
+      if (v.contains("days")&&v["days"].is_array()) for (auto&d:v["days"]) if (d.is_number_integer()) s.days.push_back(d.get<int>());
+      if (s.id.size()<2||s.id[0]!='s'||!sched_ok(s)) continue;
+      s.next=num("next"); s.last=num("last");   // a next that is over by now counts as missed
+      s.missed=v.contains("missed")&&v["missed"]==true;
+      if (v.contains("res")&&v["res"].is_array())
+        for (auto&r:v["res"]) if (r.is_object()&&r.contains("id")&&r["id"].is_string()&&r.contains("st")&&r["st"].is_number_integer())
+          s.res.push_back({r["id"].get<std::string>(),r["st"].get<int>(),r.contains("why")&&r["why"].is_string()?r["why"].get<std::string>():std::string()});
+      sched_.push_back(std::move(s));
+    }
+  if (j.contains("blocklists")&&j["blocklists"].is_array()&&blocks_.empty())
+    for (auto&v:j["blocklists"]) {
+      if (!v.is_object()) continue;
+      auto text=[&](const char*k){return v.contains(k)&&v[k].is_string()?v[k].get<std::string>():std::string();};
+      blocklist b{text("id"),text("name"),text("kind"),text("target"),{},v.contains("on")&&v["on"]==true};
+      if (v.contains("apps")&&v["apps"].is_array())
+        for (auto&a:v["apps"]) if (a.is_string()) {const std::string n=apps::norm(a.get<std::string>()); if (apps::bad_rule(n).empty()) b.apps.push_back(n);}
+      if (b.id.size()<2||b.id[0]!='b'||b.name.empty()||b.apps.empty()) continue;
+      blocks_.push_back(std::move(b));
+    }
 }
 
 void core::save_meta() {
-  json j={{"machines",json::object()},{"removed",json::array()},{"groups",json::array()}};
+  json j={{"machines",json::object()},{"removed",json::array()},{"groups",json::array()},{"schedules",json::array()},{"blocklists",json::array()}};
+  for (auto&b:blocklists()) j["blocklists"].push_back({{"id",b.id},{"name",b.name},{"kind",b.kind},{"target",b.target},{"apps",b.apps},{"on",b.on}});
   {
     std::lock_guard<std::mutex> lock(mu_);
     for (auto&[id,m]:meta_) j["machines"][id]={{"name",m.name},{"desc",m.desc}};
     for (auto&id:removed_) j["removed"].push_back(id);
     for (auto&g:groups_) j["groups"].push_back({{"id",g.id},{"name",g.name},{"ids",g.ids}});
+    for (auto&s:sched_) {
+      json res=json::array();
+      for (auto&r:s.res) res.push_back({{"id",r.id},{"st",r.st},{"why",r.why}});
+      j["schedules"].push_back({{"id",s.id},{"action",s.action},{"kind",s.kind},{"target",s.target},{"time",s.time},{"date",s.date},
+                                {"days",s.days},{"next",s.next},{"last",s.last},{"missed",s.missed},{"res",res}});
+    }
   }
   std::lock_guard<std::mutex> io(io_);
   std::string p=exe_dir()+"/machines.json", tmp=p+".tmp";
@@ -673,9 +1015,10 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       {
       std::lock_guard<std::mutex> lock(mu_);
       auto cn=conns_.find(&ws);
-      if (cn!=conns_.end()) {cn->second.old=!j.contains("thumb"); cn->second.locks=locks;}   // old: from before the card previews
-      if (!removed_.count(c.id)) specs_[c.id]={model,static_cast<int16_t>(core_count),ram_mb,j.contains("remote")&&j["remote"]==true,j.contains("input")&&j["input"]==true};
+      if (cn!=conns_.end()) {cn->second.old=!j.contains("thumb"); cn->second.locks=locks; cn->second.blocks=j.contains("block")&&j["block"]==true;}   // old: from before the card previews
+      if (!removed_.count(c.id)) specs_[c.id]={model,static_cast<int16_t>(core_count),ram_mb,j.contains("remote")&&j["remote"]==true,j.contains("input")&&j["input"]==true,j.contains("block")&&j["block"]==true};
       }
+      push_blocks(c.id);
       if (locks) sync_lock(ws,c.id,j["locked"].get<bool>(),true);
     }
     else if (type=="lock_state") {
@@ -762,16 +1105,33 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
         if (auth_) auth_->audit(ip,"full-resolution view "+st+" by agent "+c.id+(why.empty()?"":": "+why));
       }
     }
+    else if (type=="blocked") {
+      // a blocked program was closed there, or could not be
+      std::string note,app=clean_message(str("app"),note),why=clean_message(str("why"),note);
+      for (std::string*x:{&app,&why}) {if (x->size()>200) x->resize(200); for (char&ch:*x) if (ch=='\n') ch=' ';}
+      const int64_t n=now_ms();
+      {
+        std::lock_guard<std::mutex> lock(mu_);
+        hit_t&h=hits_[c.id];
+        if (n-h.since>60000) {h.since=n; h.n=0;}
+        if (app.empty()||removed_.count(c.id)||++h.n>30) return;      // a pc cannot fill the log
+        h.app=app; h.why=why; h.at=n;
+      }
+      if (auth_) auth_->audit(ip,"blocked on "+c.id+": "+app+(why.empty()?"":" (could not be closed: "+why+")"));
+      log(why.empty()?lvl::info:lvl::warn,"Blocked on "+c.id+": "+app+(why.empty()?"":" could not be closed: "+why));
+    }
     else if (type=="control_ack") {
       // the answer to a host-control command; only for a number we sent to this same computer
       if (!j.contains("n")||!j["n"].is_number_unsigned()||!j.contains("ok")||!j["ok"].is_boolean()) return;
       uint64_t n=j["n"].get<uint64_t>();
       std::string why=str("why");
       if (why.size()>200) why.resize(200);
+      std::string data;
+      if (j.contains("programs")&&j["programs"].is_array()&&txt.size()<=256*1024) data=j["programs"].dump(-1,' ',false,json::error_handler_t::replace);
       std::lock_guard<std::mutex> lock(mu_);
       auto it=ctl_wait_.find(n);
       if (it==ctl_wait_.end()||it->second!=c.id) return;
-      ctl_ans_[n]={j["ok"].get<bool>(),why};
+      ctl_ans_[n]={j["ok"].get<bool>(),why,data};
       ctl_cv_.notify_all();
     }
     return;
@@ -952,7 +1312,8 @@ void core::sync_lock(ix::WebSocket&ws,const std::string&id,bool is,bool tell) {
 }
 
 std::vector<core::ctl_res> core::control(const std::vector<std::string>&ids,const std::string&action,const std::string&text) {
-  const bool msg=action=="message",on=action=="lock";
+  const bool warn=action=="warn",msg=action=="message"||warn,on=action=="lock";
+  const bool power=action=="shutdown"||action=="reboot"||action=="programs";   // no lock, no text
   std::vector<std::shared_ptr<ix::WebSocket>> all;
   if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
   std::vector<ctl_res> out;
@@ -981,20 +1342,20 @@ std::vector<core::ctl_res> core::control(const std::vector<std::string>&ids,cons
       if (action=="unlock"&&a==at.end()) {if (was) l->second=false; st=was?200:409; continue;}
       if (a==at.end()) {st=409; continue;}
       if (noctl_.count(id)) {st=403; continue;}
-      if (!msg&&!a->second.second) {st=on?501:200; continue;}          // too old to be locked
-      if (msg||(on&&!was)) {                 // one per computer every 2 s; unlocking never waits
+      if (!msg&&!power&&!a->second.second) {st=on?501:200; continue;}          // too old to be locked
+      if ((msg&&!warn)||(on&&!was)) {                 // one per computer every 2 s; unlocking never waits
         int64_t&last=ctl_last_[id+(msg?" message":" lock")];
         if (last&&t-last<2000) {st=429; continue;}
         last=t;
       }
-      if (!msg) lock_[id]=on;
+      if (!msg&&!power) lock_[id]=on;
       const uint64_t n=++ctl_n_;
       ctl_wait_[n]=id;
       jobs.push_back({i,n,a->second.first,was});
     }
   }
   for (auto&j:jobs) {
-    json m={{"type","control"},{"n",j.n},{"action",msg?"message":on?"lock_on":"lock_off"}};
+    json m={{"type","control"},{"n",j.n},{"action",msg?"message":power?action:on?"lock_on":"lock_off"}};
     if (msg) m["text"]=text;
     const std::string s=m.dump();
     for (auto&x:j.to) x->send(s);
@@ -1007,14 +1368,16 @@ std::vector<core::ctl_res> core::control(const std::vector<std::string>&ids,cons
     ctl_res&r=out[j.i];
     auto a=ctl_ans_.find(j.n);
     if (a==ctl_ans_.end()) r.st=504;
-    else if (a->second.ok) r.st=200;
+    else if (a->second.ok) {r.st=200; r.data=a->second.data;}
     else {
       r.why=a->second.why;
-      if (r.why=="no-control") {noctl_.insert(r.id); r.st=403;} else r.st=502;
+      if (r.why=="no-control") {noctl_.insert(r.id); r.st=403;}
+      else if (power&&r.why=="unknown action") {r.st=501; r.why.clear();}      // from before this
+      else r.st=502;
     }
     ctl_wait_.erase(j.n);
     ctl_ans_.erase(j.n);
-    if (msg) continue;
+    if (msg||power) continue;
     if (on&&r.st!=200&&!j.was) lock_.erase(r.id);        // it did not lock
     else if (!on&&r.st==200) lock_.erase(r.id);          // no answer: told again when it is back
   }
@@ -1365,6 +1728,62 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     auth_->audit(ip,u=="/group"?"group \""+name+"\" saved":"group \""+name+"\" deleted");
     return reply(200,"OK",{{"ok",true},{"id",id}});
   }
+  if (post&&u=="/schedule") {
+    schedule s;
+    s.id=str("id"); s.action=str("action"); s.kind=str("kind"); s.target=str("target"); s.time=str("time"); s.date=str("date");
+    if (j.contains("days")&&j["days"].is_array()&&j["days"].size()<=7)
+      for (auto&d:j["days"]) s.days.push_back(d.is_number_integer()?d.get<int>():-1);
+    const std::string why=set_schedule(s);
+    if (why=="unknown") return reply(404,"Not Found",{{"error",why}});
+    if (!why.empty()) return reply(400,"Bad Request",{{"error",why}});
+    std::vector<std::string> ids; std::string who=s.target,when=s.date;
+    pick(s.kind,s.target,ids,who);
+    static const char*const day[]={"Sun","Mon","Tue","Wed","Thu","Fri","Sat"};
+    for (int d:s.days) when+=(when.empty()?"every ":",")+std::string(day[d]);
+    auth_->audit(ip,"schedule "+s.id+" saved: "+s.action+" of "+who+", "+when+" "+s.time);
+    return reply(200,"OK",{{"ok",true},{"id",s.id},{"next",s.next}});
+  }
+  if (post&&u=="/blocklist") {
+    blocklist b;
+    std::string note,bad;
+    b.id=str("id"); b.kind=str("kind"); b.target=str("target"); b.on=!j.contains("on")||j["on"]!=false;
+    b.name=clean_message(str("name"),note);
+    for (char&ch:b.name) if (ch=='\n') ch=' ';
+    if (j.contains("apps")&&j["apps"].is_array()&&j["apps"].size()<=1000)
+      for (auto&a:j["apps"]) if (a.is_string()) b.apps.push_back(a.get<std::string>());
+    const std::string why=set_blocklist(b,bad);
+    if (why=="unknown") return reply(404,"Not Found",{{"error",why}});
+    if (!why.empty()) return reply(400,"Bad Request",{{"error",why},{"app",bad}});
+    std::vector<std::string> ids; std::string who=b.target,list;
+    pick(b.kind,b.target,ids,who);
+    for (auto&a:b.apps) list+=(list.empty()?"":", ")+a;
+    auth_->audit(ip,"block list \""+b.name+"\" "+(b.on?"on":"off")+" for "+who+": "+list);
+    return reply(200,"OK",{{"ok",true},{"id",b.id},{"apps",b.apps}});
+  }
+  if (post&&u=="/blocklist/delete") {
+    const std::string id=str("id");
+    std::string name;
+    for (auto&b:blocklists()) if (b.id==id) name=b.name;
+    if (!drop_blocklist(id).empty()) return reply(404,"Not Found",{{"error","unknown"}});
+    auth_->audit(ip,"block list \""+name+"\" deleted");
+    return reply(200,"OK",{{"ok",true}});
+  }
+  if (post&&u=="/programs") {
+    // what is open on one computer, to pick from for a block list
+    const std::string id=str("id");
+    const std::vector<ctl_res> res=control({id},"programs","");
+    const ctl_res r=res.empty()?ctl_res{id,404,""}:res[0];
+    if (r.st!=404) auth_->audit(ip,"list of open programs on "+id+" ("+ctl_say(r)+")");
+    if (r.st!=200) return reply(r.st,"Error",{{"error","failed"},{"why",r.why}});
+    json list=json::parse(r.data,nullptr,false);
+    return reply(200,"OK",{{"ok",true},{"programs",list.is_array()?list:json::array()}});
+  }
+  if (post&&u=="/schedule/delete") {
+    const std::string id=str("id");
+    if (!drop_schedule(id).empty()) return reply(404,"Not Found",{{"error","unknown"}});
+    auth_->audit(ip,"schedule "+id+" deleted");
+    return reply(200,"OK",{{"ok",true}});
+  }
   if (post&&u=="/control") {
     // one computer ("id"), a group ("group") or every computer ("all")
     const std::string id=str("id"), gid=str("group"), action=str("action");
@@ -1383,29 +1802,13 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
       shown=shown.substr(0,k)+"...";
     }
     std::vector<std::string> ids;
-    std::string who=id;
-    if (!id.empty()) ids={id};
-    else if (all) {
-      who="all computers";
-      std::lock_guard<std::mutex> lock(mu_);
-      for (auto&[x,m]:mah_) if (!removed_.count(x)) ids.push_back(x);
-    } else {
-      bool found=false;
-      for (auto&g:groups()) if (g.id==gid) {found=true; who="group \""+g.name+"\""; ids=g.ids;}
-      if (!found) return reply(404,"Not Found",{{"error","unknown group"}});
-      std::lock_guard<std::mutex> lock(mu_);
-      ids.erase(std::remove_if(ids.begin(),ids.end(),[&](const std::string&x){return !mah_.count(x)||removed_.count(x)>0;}),ids.end());
-    }
+    std::string who;
+    if (!pick(!id.empty()?"pc":all?"all":"group",!id.empty()?id:gid,ids,who)) return reply(404,"Not Found",{{"error","unknown group"}});
     const std::vector<ctl_res> res=control(ids,action,text);
-    auto say=[](const ctl_res&r)->std::string {
-      const char*s=r.st==200?"done":r.st==403?"refused by the agent (--no-control)":r.st==409?"computer offline"
-        :r.st==429?"too soon":r.st==501?"the agent is too old":r.st==502?"failed on the computer":r.st==504?"no answer from the agent":"unknown";
-      return s+(r.why.empty()||r.st==403?std::string():": "+r.why);
-    };
     const std::string what=action=="message"?"message to "+who+": \""+shown+"\"":action+" "+who;
     if (!id.empty()) {
       const ctl_res r=res.empty()?ctl_res{id,404,""}:res[0];
-      if (r.st!=404&&r.st!=429) auth_->audit(ip,what+" ("+say(r)+")");
+      if (r.st!=404&&r.st!=429) auth_->audit(ip,what+" ("+ctl_say(r)+")");
       if (r.st==200) {
         log(lvl::info,(action=="message"?"Message sent to ":action=="lock"?"Locked ":"Unlocked ")+id);
         return reply(200,"OK",{{"ok",true}});
@@ -1423,7 +1826,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     for (auto&r:res) {
       if (r.st==200) {done.push_back(r.id); continue;}
       failed.push_back({{"id",r.id},{"st",r.st},{"why",r.why}});
-      bad+="; "+r.id+": "+say(r);
+      bad+="; "+r.id+": "+ctl_say(r);
     }
     auth_->audit(ip,what+" ("+std::to_string(done.size())+" of "+std::to_string(res.size())+" done"+bad+")");
     log(lvl::info,(action=="message"?"Message to ":action=="lock"?"Lock ":"Unlock ")+who+": "+std::to_string(done.size())+" of "+std::to_string(res.size())+" done");
@@ -1510,7 +1913,10 @@ std::vector<mah> core::machines() const {
       v.back().ram_tot_mb=sp->second.ram_tot_mb;
       v.back().remote=sp->second.remote;
       v.back().input=sp->second.input;
+      v.back().block=sp->second.block;
     }
+    auto h=hits_.find(id);
+    if (h!=hits_.end()) {v.back().hit=h->second.app; v.back().hit_why=h->second.why; v.back().hit_at=h->second.at;}
   }
   return v;
 }
