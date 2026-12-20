@@ -13,6 +13,7 @@
 #include "stream.hpp"
 #include "desk.hpp"
 #include "lock.hpp"
+#include "draw.hpp"
 #include "block.hpp"
 #include "launch.hpp"
 #include "receive.hpp"
@@ -51,6 +52,7 @@ int main(int argc, char *argv[]) {
 #endif
 #ifndef _WIN32
   if ((argc==2||argc==3)&&std::string(argv[1])=="--lock-window") return lock_main(argc==3?argv[2]:"");
+  if (argc==7&&std::string(argv[1])=="--draw-window") return draw_main({argv+2,argv+7});
 #endif
   char hn[200+200];
   ix::initNetSystem();
@@ -224,6 +226,7 @@ int main(int argc, char *argv[]) {
     a["thumb"]=true;                       // knows the card previews
     a["remote"]=Remote::supported()&&!remote.disabled;
     a["input"]=a["remote"]==true&&Remote::can_control()&&!remote.no_input;
+    a["draw"]=a["remote"]==true&&draw_supported()&&!remote.no_input;
     {
       std::lock_guard<std::mutex> l(lm);
       a["locked"]=locked.load();            // knows the classroom lock

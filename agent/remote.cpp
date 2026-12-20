@@ -2,6 +2,7 @@
 #include "desk.hpp"
 #include "input.hpp"
 #include "lock.hpp"
+#include "draw.hpp"
 #include "screens.hpp"
 #include "video.hpp"
 #include "common/remote_proto.hpp"
@@ -32,6 +33,7 @@ void Remote::stop() {
 }
 void Remote::off() {
   on_=false;
+  draw_off();                                // the lines go with the view
   control(false);
   cv_.notify_all();
 }
@@ -81,6 +83,43 @@ void Remote::input(const json& e) {
   else if (k=="k") input_key(v[0],v[1]!=0);
 }
 
+// the teacher draws on this screen: the first line opens the window on the monitor being viewed
+void Remote::draw(const json& j) {
+  if (!on_||no_input||!j.contains("op")||!j["op"].is_string()) return;
+  const std::string op=j["op"].get<std::string>();
+  auto num=[&](const json& v,int hi){return v.is_number_integer()?(int)std::clamp<int64_t>(v.get<int64_t>(),0,hi):-1;};
+  const int id=j.contains("id")?num(j["id"],1<<30):-1;
+  std::string line;
+  if (op=="c") line="c";
+  else if (id<0) return;
+  else if (op=="u") line="u "+std::to_string(id);
+  else if (op=="s") {
+    const std::string c=j.contains("c")&&j["c"].is_string()?j["c"].get<std::string>():"";
+    const int w=j.contains("w")?num(j["w"],100):-1;
+    if (c.size()!=6||c.find_first_not_of("0123456789abcdefABCDEF")!=std::string::npos||w<1) return;
+    line="s "+std::to_string(id)+" "+c+" "+std::to_string(w);
+    if (!draw_is_on()) {
+      const auto v=list_screens();
+      const screen_info* s=pick_screen(v);
+      const std::string why=s?draw_on(*s):"no monitor";
+      if (!why.empty()) {
+        std::fprintf(stderr,"[remote] cannot draw: %s\n",why.c_str());
+        state("draw",why);
+        return;
+      }
+    }
+  } else if (op=="p") {
+    if (!j.contains("p")||!j["p"].is_array()||j["p"].size()%2||j["p"].size()>1024) return;
+    line="p "+std::to_string(id);
+    for (const auto& v:j["p"]) {
+      const int n=num(v,10000);
+      if (n<0) return;
+      line+=" "+std::to_string(n);
+    }
+  } else return;
+  draw_line(line);
+}
+
 // every field is checked; nothing may be thrown into the websocket callback
 void Remote::handle(const std::string& type,const json& j) {
   try {
@@ -101,6 +140,7 @@ void Remote::handle(const std::string& type,const json& j) {
     else if (type=="remote_screen") {
       if (!on_||!j.contains("id")||!j["id"].is_string()) return;
       choose_screen(j["id"].get<std::string>());
+      draw_off();                            // they were drawn for the other one
       input_release();                       // nothing stays held on the old one; the next move is on the new one
       switch_=true;
     }
@@ -116,6 +156,7 @@ void Remote::handle(const std::string& type,const json& j) {
       if (!ctl_||!on_||paused_||!j.contains("e")||!j["e"].is_array()||j["e"].size()>(size_t)rp::MAX_EVENTS) return;
       for (const auto& e:j["e"]) input(e);
     }
+    else if (type=="remote_draw") draw(j);
     else if (type=="remote_ack") {
       if (!j.contains("seq")||!j["seq"].is_number_unsigned()) return;
       uint64_t n=j["seq"].get<uint64_t>();

@@ -40,6 +40,7 @@ struct mah {
   uint64_t ram_tot_mb=0;
   bool remote=false;       // its agent offers the full-resolution view
   bool input=false;        // and the mouse and keyboard
+  bool draw=false;         // and drawing on its screen
   bool locked=false;       // the teacher keeps it locked (classroom lock)
   bool block=false;        // its agent closes blocked programs
   std::string hit,hit_why; int64_t hit_at=0;   // the last blocked program there, why it could not be closed, when
@@ -212,7 +213,7 @@ private:
 
   // names, descriptions, groups and removed computers, kept in machines.json next to the executable
   struct meta {std::string name,desc;};
-  struct spec {std::string cpu_model; int16_t cores=0; uint64_t ram_tot_mb=0; bool remote=false,input=false,block=false;};
+  struct spec {std::string cpu_model; int16_t cores=0; uint64_t ram_tot_mb=0; bool remote=false,input=false,block=false,draw=false;};
   std::map<std::string,meta> meta_;  // guarded by mu_
   std::map<std::string,spec> specs_; // hardware identity; kept when a machine is forgotten
   std::set<std::string> removed_;    // guarded by mu_
@@ -325,7 +326,7 @@ private:
   int send_to(const std::string&id,const std::string&msg);   // signed-in connections reached; call without mu_
   // full-resolution view (README): one viewer per computer, a websocket on the dashboard's
   // port. the server passes h.264 frames on and keeps none of them
-  struct rview {std::shared_ptr<ix::WebSocket> view,agent; std::string ip,token; int64_t since=0; uint64_t bytes=0; bool ctl=false; int64_t ctl_since=0;};
+  struct rview {std::shared_ptr<ix::WebSocket> view,agent; std::string ip,token; int64_t since=0; uint64_t bytes=0; bool ctl=false,drew=false; int64_t ctl_since=0;};
   std::map<std::string,rview> remote_;       // computer id -> its viewer; guarded by mu_
   void view_open(const std::shared_ptr<ix::WebSocket>&ws,const std::string&ip,const std::string&uri,const std::string&cookie,const std::string&origin,const std::string&host);
   void view_msg(ix::WebSocket&ws,const std::string&txt);

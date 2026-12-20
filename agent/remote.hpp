@@ -31,6 +31,7 @@ private:
   void loop();
   void session();
   void input(const nlohmann::json& e);
+  void draw(const nlohmann::json& j);
   void control(bool on);
   void state(const char* s,const std::string& why=std::string());
   void screens_state(const char* s,const std::string& why=std::string());   // with the list of monitors
