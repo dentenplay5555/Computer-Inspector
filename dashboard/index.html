@@ -553,7 +553,13 @@
     #sdays { display: flex; flex-wrap: wrap; gap: 4px 14px; }
     #sdays label { display: flex; align-items: center; gap: 6px; min-height: 36px; margin: 0; font-weight: 400; cursor: pointer; }
     #sdays input { width: 18px; height: 18px; accent-color: var(--accent); }
-    #sdel { margin-right: auto; }
+    #sdel, #bdel { margin-right: auto; }
+    /* blocked programs */
+    #bdlg { width: min(560px, calc(100vw - 32px)); }
+    .from { display: flex; gap: 8px; }
+    #blist { display: flex; flex-wrap: wrap; gap: 6px; max-height: 180px; overflow-y: auto; margin-top: 8px; }
+    #blist .btn { min-height: 34px; padding: 4px 10px; font-size: 14px; font-weight: 400; }
+    .hitrow { margin: 6px 0 0; overflow-wrap: anywhere; }
     /* host control: message to one computer, a group or all */
     #cdlg { width: min(520px, calc(100vw - 32px)); }
     #ctext { width: 100%; box-sizing: border-box; }
@@ -735,6 +741,27 @@
           <button type="button" class="btn danger" id="gdel"></button>
           <button type="button" class="btn" id="gcancel"></button>
           <button type="submit" class="btn primary" id="gsave"></button>
+        </div>
+      </form>
+    </dialog>
+    <dialog class="ask" id="bdlg" aria-labelledby="bq">
+      <form id="bform" novalidate>
+        <h2 id="bq"></h2>
+        <div class="two">
+          <div><label for="bname" id="bnamel"></label><input type="text" id="bname" maxlength="40" autocomplete="off"></div>
+          <div><label for="bwho" id="bwhol"></label><select id="bwho"></select></div>
+        </div>
+        <label for="bapps" id="bappsl"></label>
+        <textarea id="bapps" rows="4" spellcheck="false" autocapitalize="off" aria-describedby="bhint"></textarea>
+        <p class="small" id="bhint"></p>
+        <label for="bfrom" id="bfroml"></label>
+        <div class="from"><select id="bfrom"></select><button type="button" class="btn" id="bshow"></button></div>
+        <div id="blist" role="status"></div>
+        <p class="err" id="berr" role="alert"></p>
+        <div class="acts">
+          <button type="button" class="btn danger" id="bdel"></button>
+          <button type="button" class="btn" id="bcancel"></button>
+          <button type="submit" class="btn primary" id="bsave"></button>
         </div>
       </form>
     </dialog>
@@ -930,6 +957,12 @@
     msgLocked: "เครื่องที่ล็อกอยู่จะเห็นข้อความหลังปลดล็อก",
     lockBtn: "ล็อก", unlockBtn: "ปลดล็อก", lockTag: "ล็อกอยู่", unlockLater: x => `${x.n} จะปลดล็อกเมื่อกลับมาออนไลน์`,
     lockDone: x => `ล็อก ${x.n} แล้ว จอถูกบัง เมาส์และคีย์บอร์ดใช้ไม่ได้จนกว่าจะปลดล็อก`, unlockDone: x => `ปลดล็อก ${x.n} แล้ว`,
+    blTitle: "โปรแกรมที่ห้ามใช้", blNew: "สร้างรายการห้ามใช้", blNewTitle: "ห้ามใช้โปรแกรม", blEditTitle: n => `แก้ไข ${n}`, blName: "ชื่อรายการ", blNameHint: "เช่น เกม",
+    blApps: "โปรแกรม (บรรทัดละหนึ่งชื่อ)", blHint: "ใช้ชื่อไฟล์ของโปรแกรม เช่น RobloxPlayerBeta.exe หรือใช้ * แทนส่วนที่เหลือ เช่น roblox* โปรแกรมที่ตรงจะถูกปิดทันที งานที่ยังไม่บันทึกในโปรแกรมนั้นจะหาย และนักเรียนจะเห็นข้อความแจ้ง",
+    blFrom: "เลือกจากโปรแกรมที่เปิดอยู่บนเครื่อง", blShow: "แสดง", blNone: "ไม่มีโปรแกรมที่เปิดอยู่", blOn: "เปิดใช้", blOff: "หยุดใช้", blIsOn: "กำลังใช้", blIsOff: "ปิดอยู่",
+    blDel: "ลบ", blDelTitle: n => `ลบรายการ ${n}?`, blCannot: x => `ใช้ไม่ได้บน ${x} (agent รุ่นเก่า หรือ --no-control)`,
+    blHit: (a, w) => `ปิด ${a} แล้ว เวลา ${w}`, blHitBad: (a, y, w) => `ปิด ${a} ไม่ได้ (${y}) เวลา ${w}`,
+    blErr: { "no name": "ตั้งชื่อรายการก่อน", "too long": "ชื่อยาวเกินไป", "no apps": "ใส่อย่างน้อยหนึ่งโปรแกรม", "too many": "มากเกินไป (ไม่เกิน 100 โปรแกรมต่อรายการ และ 50 รายการ)", "bad name": "ชื่อโปรแกรมไม่ถูกต้อง", "too wide": "ต้องมีอย่างน้อย 3 ตัวอักษรนอกจาก *", system: "เป็นส่วนหนึ่งของระบบ ห้ามไม่ได้", "unknown target": "ไม่พบเครื่องหรือกลุ่มนี้แล้ว", "": "บันทึกไม่สำเร็จ" },
     schTitle: "ตั้งเวลาปิดเครื่องและรีสตาร์ท", schNew: "ตั้งเวลา", schNewTitle: "ตั้งเวลาปิดเครื่องหรือรีสตาร์ท", schEditTitle: "แก้ไขการตั้งเวลา", schBtn: "ตั้งเวลา",
     schWhat: "ทำอะไร", schAct: { shutdown: "ปิดเครื่อง", reboot: "รีสตาร์ท" }, schWho: "เครื่องไหน", schGroups: "กลุ่ม", schPcs: "เครื่องเดียว",
     schRep: "ทำซ้ำ", schOnce: "ครั้งเดียว", schWeek: "ทุกสัปดาห์", schDate: "วันที่", schTime: "เวลา", schDays: "วัน", schDay: ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."],
@@ -939,7 +972,7 @@
     schErr: { past: "วันและเวลานี้ผ่านไปแล้ว", bad: "ใส่วันและเวลาให้ครบ", "no days": "เลือกอย่างน้อยหนึ่งวัน", "unknown target": "ไม่พบเครื่องหรือกลุ่มนี้แล้ว", "too many": "ตั้งเวลาครบจำนวนแล้ว (100)", "": "บันทึกไม่สำเร็จ" },
     schFail: { 403: "ปฏิเสธการควบคุม (--no-control)", 404: "ไม่พบเครื่อง", 409: "ออฟไลน์", 423: "ข้าม เพราะ server ทำงานบนเครื่องนี้", 501: "agent รุ่นเก่า ให้อัปเดต", 502: "ทำไม่สำเร็จ", 504: "ไม่ตอบ" },
     allPcs: "ทุกเครื่อง", gNew: "สร้างกลุ่ม", gNewTitle: "สร้างกลุ่ม", gEditTitle: n => `แก้ไขกลุ่ม ${n}`, gName: "ชื่อกลุ่ม", gPcs: "เครื่องในกลุ่ม",
-    gAll: "เลือกทั้งหมด", gNone: "ไม่เลือกเลย", gDel: "ลบกลุ่ม", gDelTitle: n => `ลบกลุ่ม ${n}?`, gDelBody: "ลบเฉพาะกลุ่มและการตั้งเวลาของกลุ่ม เครื่องในกลุ่มยังอยู่บนแดชบอร์ดเหมือนเดิม",
+    gAll: "เลือกทั้งหมด", gNone: "ไม่เลือกเลย", gDel: "ลบกลุ่ม", gDelTitle: n => `ลบกลุ่ม ${n}?`, gDelBody: "ลบเฉพาะกลุ่ม พร้อมการตั้งเวลาและรายการห้ามใช้ของกลุ่ม เครื่องในกลุ่มยังอยู่บนแดชบอร์ดเหมือนเดิม",
     gErr: { "no name": "ตั้งชื่อกลุ่มก่อน", "too long": "ชื่อยาวเกินไป", "name taken": "มีกลุ่มชื่อนี้แล้ว", "too many": "มีกลุ่มครบจำนวนแล้ว (50)", "": "บันทึกไม่สำเร็จ" },
     gCount: (n, on, lk) => `${n} เครื่อง · ออนไลน์ ${on}${lk ? ` · ล็อกอยู่ ${lk}` : ""}`, gEmpty: "ยังไม่มีเครื่องในกลุ่มนี้",
     gLockTitle: (n, k) => `ล็อก ${n} (${k} เครื่อง)?`, gLockBody: "จอจะถูกบัง เมาส์และคีย์บอร์ดใช้ไม่ได้จนกว่าจะปลดล็อก งานที่เปิดไว้ยังอยู่ครบ", gLockYes: "ล็อกทั้งหมด",
@@ -969,6 +1002,12 @@
     msgLocked: "Locked computers show it once they are unlocked.",
     lockBtn: "Lock", unlockBtn: "Unlock", lockTag: "Locked", unlockLater: x => `${x.n} will be unlocked when it is back online`,
     lockDone: x => `${x.n} is locked: its screen is covered, and its mouse and keyboard do nothing until you unlock it`, unlockDone: x => `${x.n} is unlocked`,
+    blTitle: "Blocked programs", blNew: "New block list", blNewTitle: "Block programs", blEditTitle: n => `Edit ${n}`, blName: "List name", blNameHint: "For example: Games",
+    blApps: "Programs (one on each line)", blHint: "The program's file name, such as RobloxPlayerBeta.exe, or * for the rest of a name, such as roblox*. A match is closed at once, unsaved work in it is lost, and the student is told.",
+    blFrom: "Pick from what is open on", blShow: "Show", blNone: "No programs are open there", blOn: "Turn on", blOff: "Turn off", blIsOn: "on", blIsOff: "off",
+    blDel: "Delete", blDelTitle: n => `Delete the list ${n}?`, blCannot: x => `does not work on ${x} (older agent, or --no-control)`,
+    blHit: (a, w) => `${a} was closed at ${w}`, blHitBad: (a, y, w) => `${a} could not be closed (${y}) at ${w}`,
+    blErr: { "no name": "Give the list a name", "too long": "That name is too long", "no apps": "Add at least one program", "too many": "Too many (at most 100 programs in a list, and 50 lists)", "bad name": "This is not a program name", "too wide": "Needs at least 3 characters besides *", system: "Part of the system, cannot be blocked", "unknown target": "That computer or group is gone", "": "Could not save" },
     schTitle: "Scheduled shutdown and restart", schNew: "New schedule", schNewTitle: "Schedule a shutdown or restart", schEditTitle: "Edit schedule", schBtn: "Schedule",
     schWhat: "Action", schAct: { shutdown: "Shut down", reboot: "Restart" }, schWho: "Computers", schGroups: "Groups", schPcs: "One computer",
     schRep: "Repeat", schOnce: "Once", schWeek: "Every week", schDate: "Date", schTime: "Time", schDays: "Days", schDay: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
@@ -978,7 +1017,7 @@
     schErr: { past: "That date and time is already over", bad: "Fill in the date and time", "no days": "Choose at least one day", "unknown target": "That computer or group is gone", "too many": "There are already 100 schedules", "": "Could not save" },
     schFail: { 403: "refuses control (--no-control)", 404: "unknown", 409: "offline", 423: "skipped, the server runs on it", 501: "older agent, update it", 502: "did not work", 504: "no answer" },
     allPcs: "All computers", gNew: "New group", gNewTitle: "New group", gEditTitle: n => `Edit group ${n}`, gName: "Group name", gPcs: "Computers in this group",
-    gAll: "Select all", gNone: "Select none", gDel: "Delete group", gDelTitle: n => `Delete the group ${n}?`, gDelBody: "The group and its schedules go away. Its computers stay on the dashboard as they are.",
+    gAll: "Select all", gNone: "Select none", gDel: "Delete group", gDelTitle: n => `Delete the group ${n}?`, gDelBody: "The group, its schedules and its block lists go away. Its computers stay on the dashboard as they are.",
     gErr: { "no name": "Give the group a name", "too long": "That name is too long", "name taken": "There is already a group with this name", "too many": "There are already 50 groups", "": "Could not save" },
     gCount: (n, on, lk) => `${n} computer${n === 1 ? "" : "s"} · ${on} online${lk ? ` · ${lk} locked` : ""}`, gEmpty: "No computers in this group yet",
     gLockTitle: (n, k) => `Lock ${n} (${k} computer${k === 1 ? "" : "s"})?`, gLockBody: "Their screens are covered, and their mouse and keyboard do nothing until you unlock them. Open work stays as it is.", gLockYes: "Lock them",
@@ -1170,14 +1209,33 @@
         <div class="acts">${b("gmsg", T.msgBtn, on)}${b("glock", T.lockBtn, on && ms.some(m => !m.locked && m.status !== "offline"))}${b("gunlock", T.unlockBtn, lk)}${schedules() ? b("gsch", T.schBtn, ms.length) : ""}${gid === "*" ? "" :
           `<button type="button" class="btn edit" data-key="gedit:${k}" aria-label="${esc(T.gEditTitle(groupName(gid)))}" title="${esc(T.gEditTitle(groupName(gid)))}">${ICON.pencil}</button>`}</div></div>`;
     };
-    return ["*", ...groupList().map(g => g.id)].map(row).join("") + `<button type="button" class="linkbtn" data-key="gnew">+ ${esc(T.gNew)}</button>` + schedHTML();
+    return ["*", ...groupList().map(g => g.id)].map(row).join("") + `<button type="button" class="linkbtn" data-key="gnew">+ ${esc(T.gNew)}</button>` + schedHTML() + blockHTML();
+  }
+  // blocked programs; null: the running server is from before this
+  const blocklists = () => lastDt && Array.isArray(lastDt.blocklists) ? lastDt.blocklists : null;
+  function blockHTML() {
+    const T = t(), list = blocklists();
+    if (!list) return "";
+    const row = b => {
+      const ms = b.kind === "pc" ? lastDt.machines.filter(m => m.id === b.target) : membersOf(b.kind === "all" ? "*" : b.target);
+      const no = b.on ? ms.filter(m => !m.block && m.status !== "offline").map(nm) : [], k = esc(b.id);
+      return `<div class="grow"><div class="who"><b>${esc(b.name)} · ${esc(schWhoText(b))}</b><span class="small">${esc(b.on ? T.blIsOn : T.blIsOff)} · ${esc(b.apps.join(", "))}${no.length ? `<br>${esc(T.blCannot(no.join(", ")))}` : ""}</span></div>
+        <div class="acts"><button type="button" class="btn" data-key="bflip:${k}"${busy.has("b:" + b.id) ? " disabled" : ""} aria-label="${esc(`${b.on ? T.blOff : T.blOn}: ${b.name}`)}">${esc(b.on ? T.blOff : T.blOn)}</button><button type="button" class="btn edit" data-key="bedit:${k}" aria-label="${esc(T.blEditTitle(b.name))}" title="${esc(T.blEditTitle(b.name))}">${ICON.pencil}</button></div></div>`;
+    };
+    return `<h3>${esc(T.blTitle)}</h3>${list.map(row).join("")}<div><button type="button" class="linkbtn" data-key="bnew">+ ${esc(T.blNew)}</button></div>`;
+  }
+  // the last blocked program on a card, for ten minutes
+  function hitHTML(m) {
+    const h = m.hit, T = t();
+    if (!h || !lastDt.clock || lastDt.ts - h.at > 6e5) return "";
+    return `<p class="small hitrow">${esc(h.why ? T.blHitBad(h.app, h.why, srvTime(h.at, true)) : T.blHit(h.app, srvTime(h.at, true)))}</p>`;
   }
   // scheduled shutdown and restart; null: the running server is from before this
   const schedules = () => lastDt && Array.isArray(lastDt.schedules) ? lastDt.schedules : null;
   // times are shown on the server's clock. its offset comes from the snapshot, to the quarter hour
-  function srvTime(ms) {
+  function srvTime(ms, short) {
     const off = Math.round((Date.parse(lastDt.clock + "Z") - lastDt.ts) / 9e5) * 9e5;
-    return new Date(ms + off).toLocaleString(lang === "th" ? "th-TH" : "en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    return new Date(ms + off).toLocaleString(lang === "th" ? "th-TH" : "en-GB", { timeZone: "UTC", ...(short ? {} : { weekday: "short", day: "numeric", month: "short" }), hour: "2-digit", minute: "2-digit" });
   }
   const schWhoText = s => s.kind === "all" ? t().allPcs : s.kind === "group" ? groupName(s.target) : labelOf(s.target);
   const schWhat = s => `${t().schAct[s.action]} · ${schWhoText(s)}`;
@@ -1216,6 +1274,7 @@
         ${off ? "" : `<button type="button" class="btn" data-key="msg:${esc(m.id)}">${esc(T.msgBtn)}</button>`}
         <button type="button" class="btn" data-key="lock:${esc(m.id)}"${busy.has("lock:" + m.id) ? " disabled" : ""}>${esc(m.locked ? T.unlockBtn : T.lockBtn)}</button>
         ${off || !schedules() ? "" : `<button type="button" class="btn" data-key="sch:${esc(m.id)}">${esc(T.schBtn)}</button>`}</div>`}
+      ${hitHTML(m)}
       ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ""}
       ${off ? `<div class="offrow small">${esc(T.noData(fmtDur(m.age)))}</div>` : ""}
       <div class="metrics">
@@ -2496,6 +2555,101 @@
     render();
     const b = keyBtn("gnew"); if (b) b.focus();
   }
+  const opt = (v, text) => `<option value="${esc(v)}">${esc(text)}</option>`;
+  // all computers, the groups, then each computer. want: "kind:target" that is chosen
+  function whoOptions(el, want) {
+    const T = t(), id = want.startsWith("pc:") ? want.slice(3) : "";
+    const gone = id && !lastDt.machines.some(m => m.id === id);      // removed, or not seen since the server started
+    el.innerHTML = opt("all:", T.allPcs)
+      + (groupList().length ? `<optgroup label="${esc(T.schGroups)}">${groupList().map(g => opt("group:" + g.id, g.name)).join("")}</optgroup>` : "")
+      + `<optgroup label="${esc(T.schPcs)}">${lastDt.machines.map(m => opt("pc:" + m.id, nm(m))).join("")}${gone ? opt(want, id) : ""}</optgroup>`;
+    el.value = want;
+  }
+  // the block list pop-up. bEdit: list being changed, "" for a new one, null: closed
+  let bEdit = null;
+  const bLines = () => $("bapps").value.split("\n").map(x => x.trim()).filter(Boolean);
+  function openBlock(id) {
+    const T = t(), b = id ? blocklists().find(x => x.id === id) : null;
+    if (id && !b) return;
+    bEdit = b ? id : "";
+    $("bq").textContent = b ? T.blEditTitle(b.name) : T.blNewTitle;
+    $("bnamel").textContent = T.blName; $("bname").placeholder = T.blNameHint; $("bwhol").textContent = T.schWho;
+    $("bappsl").textContent = T.blApps; $("bhint").textContent = T.blHint; $("bfroml").textContent = T.blFrom; $("bshow").textContent = T.blShow;
+    $("bdel").textContent = T.blDel; $("bdel").hidden = !b; $("bcancel").textContent = T.mCancel; $("bsave").textContent = T.mSave;
+    $("bsave").disabled = $("bshow").disabled = false;
+    $("berr").textContent = ""; $("blist").textContent = "";
+    $("bname").value = b ? b.name : "";
+    $("bapps").value = b ? b.apps.join("\n") : "";
+    whoOptions($("bwho"), b ? `${b.kind}:${b.target}` : "all:");
+    $("bfrom").innerHTML = lastDt.machines.filter(m => m.status !== "offline" && m.block).map(m => opt(m.id, nm(m))).join("");
+    $("bshow").disabled = !$("bfrom").value;
+    $("bdlg").showModal();
+    $("bname").focus();
+  }
+  function closeBlock(refocus) {
+    const key = bEdit ? "bedit:" + bEdit : "bnew";
+    bEdit = null;
+    if ($("bdlg").open) $("bdlg").close();
+    if (refocus) { const b = keyBtn(key); if (b) b.focus(); }
+  }
+  async function showOpen() {
+    const id = $("bfrom").value, was = bEdit;
+    $("bshow").disabled = true; $("blist").textContent = "..."; $("berr").textContent = "";
+    const r = await post("/programs", { id });
+    $("bshow").disabled = false;
+    if (bEdit === null || bEdit !== was) return;                     // closed meanwhile
+    $("blist").textContent = "";
+    if (!r.ok) { $("berr").textContent = `${labelOf(id)}: ${t().schFail[r.status] || t().blErr[""]}`; return; }
+    if (!r.j.programs.length) { $("blist").textContent = t().blNone; return; }
+    $("blist").innerHTML = r.j.programs.map(p => `<button type="button" class="btn" data-app="${esc(p.name)}">+ ${esc(p.desc && p.desc.toLowerCase() !== p.name.toLowerCase() ? `${p.desc} (${p.name})` : p.name)}</button>`).join("");
+  }
+  async function saveBlock() {
+    const T = t(), id = bEdit, old = blocklists() && blocklists().find(x => x.id === id), [kind, target] = cut($("bwho").value);
+    const b = { id, name: $("bname").value.trim(), kind, target, apps: bLines(), on: old ? old.on : true };
+    $("bsave").disabled = true;
+    const r = await post("/blocklist", b);
+    $("bsave").disabled = false;
+    if (bEdit !== id) return;
+    if (!r.ok) { const app = r.j && r.j.app; $("berr").textContent = (app ? `${app}: ` : "") + (T.blErr[r.error] || T.blErr[""]); return; }
+    const now = { ...b, id: r.j.id, apps: r.j.apps }, list = blocklists();
+    if (list) lastDt.blocklists = old ? list.map(x => x.id === id ? now : x) : [...list.filter(x => x.id !== now.id), now];
+    render();
+    closeBlock(true);
+  }
+  async function flipBlock(id) {
+    const b = blocklists() && blocklists().find(x => x.id === id);
+    if (!b || busy.has("b:" + id)) return;
+    busy.add("b:" + id); render();
+    const r = await post("/blocklist", { ...b, on: !b.on });
+    busy.delete("b:" + id);
+    const now = blocklists() && blocklists().find(x => x.id === id);
+    if (r.ok && now) now.on = !b.on;
+    if (!r.ok) notice = { key: "ctlFail", id: { n: b.name, st: r.status, why: "" }, bad: true };
+    render();
+    const k = keyBtn("bflip:" + id); if (k) k.focus();
+  }
+  async function dropBlock() {
+    const T = t(), id = bEdit, b = blocklists() && blocklists().find(x => x.id === id);
+    closeBlock(false);
+    if (!b || !await ask({ title: T.blDelTitle(b.name), body: b.apps.join(", "), yes: T.blDel, no: T.mCancel, back: () => keyBtn("bedit:" + id) })) return;
+    const r = await post("/blocklist/delete", { id });
+    if (r.ok || r.status === 404) { if (blocklists()) lastDt.blocklists = blocklists().filter(x => x.id !== id); }
+    else notice = { key: "ctlFail", id: { n: b.name, st: r.status, why: "" }, bad: true };
+    render();
+    const k = keyBtn("bnew"); if (k) k.focus();
+  }
+  $("bform").addEventListener("submit", e => { e.preventDefault(); saveBlock(); });
+  $("bcancel").addEventListener("click", () => closeBlock(true));
+  $("bdel").addEventListener("click", dropBlock);
+  $("bshow").addEventListener("click", showOpen);
+  $("bdlg").addEventListener("cancel", e => { e.preventDefault(); closeBlock(true); });
+  $("blist").addEventListener("click", e => {
+    const b = e.target.closest("button[data-app]");
+    if (!b) return;
+    const v = bLines();
+    if (!v.includes(b.dataset.app)) $("bapps").value = [...v, b.dataset.app].join("\n");
+    b.disabled = true;
+  });
   // the schedule pop-up. sFrom: the button it came from; sEdit: schedule being changed, "" for a new one
   let sEdit = null, sFrom = null;
   function schRepShow() { const w = $("srep").value === "week"; $("sdaybox").hidden = !w; $("sdatebox").hidden = w; }
@@ -2503,7 +2657,6 @@
     const T = t(), s = sid ? schedules().find(x => x.id === sid) : null, clock = lastDt.clock;
     if (sid && !s) return;
     sFrom = key; sEdit = s ? s.id : "";
-    const opt = (v, text) => `<option value="${esc(v)}">${esc(text)}</option>`;
     const want = s ? `${s.kind}:${s.target}` : target;
     $("sq").textContent = s ? T.schEditTitle : T.schNewTitle;
     $("sactl").textContent = T.schWhat; $("swhol").textContent = T.schWho; $("srepl").textContent = T.schRep;
@@ -2514,12 +2667,8 @@
     $("serr").textContent = "";
     $("sact").innerHTML = opt("shutdown", T.schAct.shutdown) + opt("reboot", T.schAct.reboot);
     $("srep").innerHTML = opt("once", T.schOnce) + opt("week", T.schWeek);
-    const gone = s && s.kind === "pc" && !lastDt.machines.some(m => m.id === s.target);      // removed, or not seen since the server started
-    $("swho").innerHTML = opt("all:", T.allPcs)
-      + (groupList().length ? `<optgroup label="${esc(T.schGroups)}">${groupList().map(g => opt("group:" + g.id, g.name)).join("")}</optgroup>` : "")
-      + `<optgroup label="${esc(T.schPcs)}">${lastDt.machines.map(m => opt("pc:" + m.id, nm(m))).join("")}${gone ? opt(want, s.target) : ""}</optgroup>`;
+    whoOptions($("swho"), want);
     $("sact").value = s ? s.action : "shutdown";
-    $("swho").value = want;
     $("srep").value = s && s.days.length ? "week" : "once";
     $("stime").value = s ? s.time : "";
     $("sdate").min = clock.slice(0, 10);
@@ -2577,6 +2726,7 @@
     const b = e.target.closest("button[data-key]");
     if (!b) return;
     if (b.dataset.key === "gnew") return openGroup("");
+    if (b.dataset.key === "bnew") return openBlock("");
     if (b.dataset.key === "snew") return openSched("snew", "all:");
     const [kind, gid] = cut(b.dataset.key);
     if (kind === "gmsg") openMsg(b.dataset.key);
@@ -2584,6 +2734,8 @@
     else if (kind === "gunlock") groupCtl(gid, "unlock");
     else if (kind === "gedit") openGroup(gid);
     else if (kind === "gsch") openSched(b.dataset.key, gid === "*" ? "all:" : "group:" + gid);
+    else if (kind === "bflip") flipBlock(gid);
+    else if (kind === "bedit") openBlock(gid);
     else if (kind === "sedit") openSched(b.dataset.key, "", gid);
   });
   $("cform").addEventListener("submit", e => { e.preventDefault(); sendMsg(); });

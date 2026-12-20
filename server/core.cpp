@@ -17,6 +17,7 @@
 #include "common/exedir.hpp"
 #include "common/tlspin.hpp"
 #include "common/keys.hpp"
+#include "common/apps.hpp"
 #include <ixwebsocket/IXHttpServer.h>
 #include <ixwebsocket/IXSocketTLSOptions.h>
 using json=nlohmann::json;
@@ -186,7 +187,7 @@ static int64_t next_run(const core::schedule&s,int64_t after) {
   return 0;
 }
 
-static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>&rm,int64_t n,const history&h,const std::vector<alert>&al,const std::vector<core::pc_group>&gr,const std::vector<core::schedule>&sc) {
+static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>&rm,int64_t n,const history&h,const std::vector<alert>&al,const std::vector<core::pc_group>&gr,const std::vector<core::schedule>&sc,const std::vector<core::blocklist>&bl) {
   json arr=json::array();
   for (auto&m:snp) {
     arr.push_back({
@@ -199,7 +200,8 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
       {"learn",h.learning(m.id,n)},
       {"name",m.name},{"desc",m.desc},
       {"cpu_model",m.cpu_model},{"cores",m.cores},{"ram_tot_mb",m.ram_tot_mb},
-      {"remote",m.remote},{"input",m.input},{"locked",m.locked}
+      {"remote",m.remote},{"input",m.input},{"locked",m.locked},{"block",m.block},
+      {"hit",m.hit_at?json{{"app",m.hit},{"why",m.hit_why},{"at",m.hit_at}}:json()}
     });
   }
   json ra=json::array();
@@ -220,10 +222,13 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
     sa.push_back({{"id",s.id},{"action",s.action},{"kind",s.kind},{"target",s.target},{"time",s.time},{"date",s.date},
                   {"days",s.days},{"next",s.next},{"last",s.last},{"missed",s.missed},{"done",done},{"bad",bad}});
   }
+  json ba=json::array();
+  for (auto&b:bl) ba.push_back({{"id",b.id},{"name",b.name},{"kind",b.kind},{"target",b.target},{"apps",b.apps},{"on",b.on}});
   // clock: schedules go by this computer's clock, which may not be the browser's
-  return {{"type","snapshot"},{"ts",n},{"machines",arr},{"removed",ra},{"alerts",aa},{"groups",ga},{"schedules",sa},{"clock",local_text(n,"%Y-%m-%dT%H:%M")}};
+  return {{"type","snapshot"},{"ts",n},{"machines",arr},{"removed",ra},{"alerts",aa},{"groups",ga},{"schedules",sa},{"blocklists",ba},{"clock",local_text(n,"%Y-%m-%dT%H:%M")}};
 }
 
+static std::string clean_message(const std::string&in,std::string&why);
 core::core()=default;
 // the result of a command, for the audit log
 static std::string ctl_say(const core::ctl_res&r) {
@@ -531,7 +536,7 @@ void core::loop() {
       if (over&&!worst.empty()) send_stream(worst,true,1,40,320);   // lower the cap of the heaviest computer
     }
     try {
-      std::string pl=b_snp(snp,removed(),n,*hist_,al,groups(),schedules()).dump(-1,' ',false,json::error_handler_t::replace);
+      std::string pl=b_snp(snp,removed(),n,*hist_,al,groups(),schedules(),blocklists()).dump(-1,' ',false,json::error_handler_t::replace);
       std::lock_guard<std::mutex> lock(mu_);
       snap_=pl;
     } catch (const json::exception&e) {
@@ -565,6 +570,7 @@ std::string core::forget(const std::string&id) {
   }
   if (locked) send_to(id,json{{"type","control"},{"n",0},{"action","lock_off"}}.dump());
   save_meta();
+  push_blocks(id);
   log(lvl::info,"Removed "+id+" from the list. Its data is ignored until it is added back on the dashboard.");
   return "";
 }
@@ -575,6 +581,7 @@ std::string core::restore(const std::string&id) {
     if (!removed_.erase(id)) return "unknown";
   }
   save_meta();
+  push_blocks(id);
   log(lvl::info,"Added "+id+" back. It shows again when its agent sends data.");
   return "";
 }
@@ -640,8 +647,89 @@ std::string core::set_group(std::string&id,const std::string&name,const std::vec
     g->ids.assign(in.begin(),in.end());
   }
   save_meta();
+  push_blocks();
   return "";
 }
+// ---------- blocked programs ----------
+std::vector<core::blocklist> core::blocklists() const {
+  std::lock_guard<std::mutex> lock(mu_);
+  return blocks_;
+}
+std::string core::set_blocklist(blocklist&b,std::string&bad) {
+  if (b.name.empty()) return "no name";
+  if (b.name.size()>120) return "too long";
+  if (b.kind=="all") b.target.clear();
+  else if (b.kind!="pc"&&b.kind!="group") return "unknown target";
+  std::vector<std::string> v;
+  for (auto&a:b.apps) {
+    const std::string n=apps::norm(a);
+    if (n.empty()) continue;
+    const std::string why=apps::bad_rule(n);
+    if (!why.empty()) {bad=n.substr(0,apps::MAX_NAME); return why;}
+    if (std::find(v.begin(),v.end(),n)==v.end()) v.push_back(n);
+  }
+  if (v.empty()) return "no apps";
+  if (v.size()>apps::MAX_LIST) return "too many";
+  b.apps=std::move(v);
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (b.kind=="pc"&&!mah_.count(b.target)&&!meta_.count(b.target)&&!specs_.count(b.target)) return "unknown target";
+    if (b.kind=="group"&&std::none_of(groups_.begin(),groups_.end(),[&](const pc_group&g){return g.id==b.target;})) return "unknown target";
+    if (b.id.empty()) {
+      if (blocks_.size()>=50) return "too many";
+      int n=0;
+      for (auto&x:blocks_) n=std::max(n,std::atoi(x.id.c_str()+1));
+      b.id="b"+std::to_string(n+1);
+      blocks_.push_back(b);
+    } else {
+      auto it=std::find_if(blocks_.begin(),blocks_.end(),[&](const blocklist&x){return x.id==b.id;});
+      if (it==blocks_.end()) return "unknown";
+      *it=b;
+    }
+  }
+  save_meta();
+  push_blocks();
+  return "";
+}
+std::string core::drop_blocklist(const std::string&id) {
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto it=std::find_if(blocks_.begin(),blocks_.end(),[&](const blocklist&x){return x.id==id;});
+    if (it==blocks_.end()) return "unknown";
+    blocks_.erase(it);
+  }
+  save_meta();
+  push_blocks();
+  return "";
+}
+void core::push_blocks(const std::string&only) {
+  std::lock_guard<std::mutex> one(push_mu_);   // the newest list must also arrive last
+  struct dest {std::shared_ptr<ix::WebSocket> ws; std::string id,ip;};
+  std::vector<std::shared_ptr<ix::WebSocket>> all;
+  if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
+  std::vector<dest> to;
+  std::vector<blocklist> bl; std::vector<pc_group> gr; std::set<std::string> gone;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    for (const auto&c:all) {
+      auto it=conns_.find(c.get());
+      if (it!=conns_.end()&&it->second.authed&&it->second.blocks&&(only.empty()||it->second.id==only)) to.push_back({c,it->second.id,it->second.ip});
+    }
+    bl=blocks_; gr=groups_; gone=removed_;
+  }
+  for (auto&d:to) {
+    const bool own=is_local(d.ip);           // as with schedules: groups leave the server's computer out
+    std::set<std::string> v;
+    for (auto&b:bl) {
+      if (!b.on||gone.count(d.id)) continue;
+      bool in=b.kind=="pc"?b.target==d.id:b.kind=="all"&&!own;
+      if (b.kind=="group"&&!own) for (auto&g:gr) if (g.id==b.target) in=std::count(g.ids.begin(),g.ids.end(),d.id)>0;
+      if (in) v.insert(b.apps.begin(),b.apps.end());
+    }
+    d.ws->send(json{{"type","block"},{"apps",v}}.dump(-1,' ',false,json::error_handler_t::replace));
+  }
+}
+
 std::string core::drop_group(const std::string&id) {
   {
     std::lock_guard<std::mutex> lock(mu_);
@@ -649,8 +737,10 @@ std::string core::drop_group(const std::string&id) {
     if (it==groups_.end()) return "unknown";
     groups_.erase(it);
     sched_.erase(std::remove_if(sched_.begin(),sched_.end(),[&](const schedule&s){return s.kind=="group"&&s.target==id;}),sched_.end());
+    blocks_.erase(std::remove_if(blocks_.begin(),blocks_.end(),[&](const blocklist&b){return b.kind=="group"&&b.target==id;}),blocks_.end());
   }
   save_meta();
+  push_blocks();
   return "";
 }
 
@@ -798,7 +888,8 @@ void core::sched_loop() {
 // machines.json: {"machines":{"<id>":{"name":"...","desc":"..."}},"removed":["<id>"],
 //                 "groups":[{"id":"g1","name":"...","ids":["<id>"]}],
 //                 "schedules":[{"id":"s1","action":"shutdown","kind":"group","target":"g1","time":"16:30",
-//                               "date":"","days":[1,2],"next":0,"last":0,"missed":false,"res":[]}]}
+//                               "date":"","days":[1,2],"next":0,"last":0,"missed":false,"res":[]}],
+//                 "blocklists":[{"id":"b1","name":"...","kind":"all","target":"","apps":["roblox*"],"on":true}]}
 void core::load_meta() {
   std::string p=exe_dir()+"/machines.json";
   std::error_code ec;
@@ -839,10 +930,21 @@ void core::load_meta() {
           s.res.push_back({r["id"].get<std::string>(),r["st"].get<int>(),r.contains("why")&&r["why"].is_string()?r["why"].get<std::string>():std::string()});
       sched_.push_back(std::move(s));
     }
+  if (j.contains("blocklists")&&j["blocklists"].is_array()&&blocks_.empty())
+    for (auto&v:j["blocklists"]) {
+      if (!v.is_object()) continue;
+      auto text=[&](const char*k){return v.contains(k)&&v[k].is_string()?v[k].get<std::string>():std::string();};
+      blocklist b{text("id"),text("name"),text("kind"),text("target"),{},v.contains("on")&&v["on"]==true};
+      if (v.contains("apps")&&v["apps"].is_array())
+        for (auto&a:v["apps"]) if (a.is_string()) {const std::string n=apps::norm(a.get<std::string>()); if (apps::bad_rule(n).empty()) b.apps.push_back(n);}
+      if (b.id.size()<2||b.id[0]!='b'||b.name.empty()||b.apps.empty()) continue;
+      blocks_.push_back(std::move(b));
+    }
 }
 
 void core::save_meta() {
-  json j={{"machines",json::object()},{"removed",json::array()},{"groups",json::array()},{"schedules",json::array()}};
+  json j={{"machines",json::object()},{"removed",json::array()},{"groups",json::array()},{"schedules",json::array()},{"blocklists",json::array()}};
+  for (auto&b:blocklists()) j["blocklists"].push_back({{"id",b.id},{"name",b.name},{"kind",b.kind},{"target",b.target},{"apps",b.apps},{"on",b.on}});
   {
     std::lock_guard<std::mutex> lock(mu_);
     for (auto&[id,m]:meta_) j["machines"][id]={{"name",m.name},{"desc",m.desc}};
@@ -913,9 +1015,10 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       {
       std::lock_guard<std::mutex> lock(mu_);
       auto cn=conns_.find(&ws);
-      if (cn!=conns_.end()) {cn->second.old=!j.contains("thumb"); cn->second.locks=locks;}   // old: from before the card previews
-      if (!removed_.count(c.id)) specs_[c.id]={model,static_cast<int16_t>(core_count),ram_mb,j.contains("remote")&&j["remote"]==true,j.contains("input")&&j["input"]==true};
+      if (cn!=conns_.end()) {cn->second.old=!j.contains("thumb"); cn->second.locks=locks; cn->second.blocks=j.contains("block")&&j["block"]==true;}   // old: from before the card previews
+      if (!removed_.count(c.id)) specs_[c.id]={model,static_cast<int16_t>(core_count),ram_mb,j.contains("remote")&&j["remote"]==true,j.contains("input")&&j["input"]==true,j.contains("block")&&j["block"]==true};
       }
+      push_blocks(c.id);
       if (locks) sync_lock(ws,c.id,j["locked"].get<bool>(),true);
     }
     else if (type=="lock_state") {
@@ -1002,16 +1105,33 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
         if (auth_) auth_->audit(ip,"full-resolution view "+st+" by agent "+c.id+(why.empty()?"":": "+why));
       }
     }
+    else if (type=="blocked") {
+      // a blocked program was closed there, or could not be
+      std::string note,app=clean_message(str("app"),note),why=clean_message(str("why"),note);
+      for (std::string*x:{&app,&why}) {if (x->size()>200) x->resize(200); for (char&ch:*x) if (ch=='\n') ch=' ';}
+      const int64_t n=now_ms();
+      {
+        std::lock_guard<std::mutex> lock(mu_);
+        hit_t&h=hits_[c.id];
+        if (n-h.since>60000) {h.since=n; h.n=0;}
+        if (app.empty()||removed_.count(c.id)||++h.n>30) return;      // a pc cannot fill the log
+        h.app=app; h.why=why; h.at=n;
+      }
+      if (auth_) auth_->audit(ip,"blocked on "+c.id+": "+app+(why.empty()?"":" (could not be closed: "+why+")"));
+      log(why.empty()?lvl::info:lvl::warn,"Blocked on "+c.id+": "+app+(why.empty()?"":" could not be closed: "+why));
+    }
     else if (type=="control_ack") {
       // the answer to a host-control command; only for a number we sent to this same computer
       if (!j.contains("n")||!j["n"].is_number_unsigned()||!j.contains("ok")||!j["ok"].is_boolean()) return;
       uint64_t n=j["n"].get<uint64_t>();
       std::string why=str("why");
       if (why.size()>200) why.resize(200);
+      std::string data;
+      if (j.contains("programs")&&j["programs"].is_array()&&txt.size()<=256*1024) data=j["programs"].dump(-1,' ',false,json::error_handler_t::replace);
       std::lock_guard<std::mutex> lock(mu_);
       auto it=ctl_wait_.find(n);
       if (it==ctl_wait_.end()||it->second!=c.id) return;
-      ctl_ans_[n]={j["ok"].get<bool>(),why};
+      ctl_ans_[n]={j["ok"].get<bool>(),why,data};
       ctl_cv_.notify_all();
     }
     return;
@@ -1193,7 +1313,7 @@ void core::sync_lock(ix::WebSocket&ws,const std::string&id,bool is,bool tell) {
 
 std::vector<core::ctl_res> core::control(const std::vector<std::string>&ids,const std::string&action,const std::string&text) {
   const bool warn=action=="warn",msg=action=="message"||warn,on=action=="lock";
-  const bool power=action=="shutdown"||action=="reboot";
+  const bool power=action=="shutdown"||action=="reboot"||action=="programs";   // no lock, no text
   std::vector<std::shared_ptr<ix::WebSocket>> all;
   if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
   std::vector<ctl_res> out;
@@ -1248,7 +1368,7 @@ std::vector<core::ctl_res> core::control(const std::vector<std::string>&ids,cons
     ctl_res&r=out[j.i];
     auto a=ctl_ans_.find(j.n);
     if (a==ctl_ans_.end()) r.st=504;
-    else if (a->second.ok) r.st=200;
+    else if (a->second.ok) {r.st=200; r.data=a->second.data;}
     else {
       r.why=a->second.why;
       if (r.why=="no-control") {noctl_.insert(r.id); r.st=403;}
@@ -1623,6 +1743,41 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     auth_->audit(ip,"schedule "+s.id+" saved: "+s.action+" of "+who+", "+when+" "+s.time);
     return reply(200,"OK",{{"ok",true},{"id",s.id},{"next",s.next}});
   }
+  if (post&&u=="/blocklist") {
+    blocklist b;
+    std::string note,bad;
+    b.id=str("id"); b.kind=str("kind"); b.target=str("target"); b.on=!j.contains("on")||j["on"]!=false;
+    b.name=clean_message(str("name"),note);
+    for (char&ch:b.name) if (ch=='\n') ch=' ';
+    if (j.contains("apps")&&j["apps"].is_array()&&j["apps"].size()<=1000)
+      for (auto&a:j["apps"]) if (a.is_string()) b.apps.push_back(a.get<std::string>());
+    const std::string why=set_blocklist(b,bad);
+    if (why=="unknown") return reply(404,"Not Found",{{"error",why}});
+    if (!why.empty()) return reply(400,"Bad Request",{{"error",why},{"app",bad}});
+    std::vector<std::string> ids; std::string who=b.target,list;
+    pick(b.kind,b.target,ids,who);
+    for (auto&a:b.apps) list+=(list.empty()?"":", ")+a;
+    auth_->audit(ip,"block list \""+b.name+"\" "+(b.on?"on":"off")+" for "+who+": "+list);
+    return reply(200,"OK",{{"ok",true},{"id",b.id},{"apps",b.apps}});
+  }
+  if (post&&u=="/blocklist/delete") {
+    const std::string id=str("id");
+    std::string name;
+    for (auto&b:blocklists()) if (b.id==id) name=b.name;
+    if (!drop_blocklist(id).empty()) return reply(404,"Not Found",{{"error","unknown"}});
+    auth_->audit(ip,"block list \""+name+"\" deleted");
+    return reply(200,"OK",{{"ok",true}});
+  }
+  if (post&&u=="/programs") {
+    // what is open on one computer, to pick from for a block list
+    const std::string id=str("id");
+    const std::vector<ctl_res> res=control({id},"programs","");
+    const ctl_res r=res.empty()?ctl_res{id,404,""}:res[0];
+    if (r.st!=404) auth_->audit(ip,"list of open programs on "+id+" ("+ctl_say(r)+")");
+    if (r.st!=200) return reply(r.st,"Error",{{"error","failed"},{"why",r.why}});
+    json list=json::parse(r.data,nullptr,false);
+    return reply(200,"OK",{{"ok",true},{"programs",list.is_array()?list:json::array()}});
+  }
   if (post&&u=="/schedule/delete") {
     const std::string id=str("id");
     if (!drop_schedule(id).empty()) return reply(404,"Not Found",{{"error","unknown"}});
@@ -1758,7 +1913,10 @@ std::vector<mah> core::machines() const {
       v.back().ram_tot_mb=sp->second.ram_tot_mb;
       v.back().remote=sp->second.remote;
       v.back().input=sp->second.input;
+      v.back().block=sp->second.block;
     }
+    auto h=hits_.find(id);
+    if (h!=hits_.end()) {v.back().hit=h->second.app; v.back().hit_why=h->second.why; v.back().hit_at=h->second.at;}
   }
   return v;
 }

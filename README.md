@@ -39,6 +39,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Grouped alerts (e.g. a whole row goes offline → likely a switch problem)
 - [x] On-demand screen streaming with adaptive quality (Linux X11 / Wayland with grim, Windows, macOS 14+)
 - [x] Limited host control (send message, lock the computer) with authentication, for one computer, a group or the whole room
+- [x] Blocked programs, for one computer, a group or the whole room (tested on macOS and Windows)
 - [x] Scheduled shutdown and restart, once or every week, for one computer, a group or the whole room
 - [x] Full-resolution view with low delay (Windows, Linux)
 - [x] Remote mouse and keyboard (Windows, Linux)
@@ -227,7 +228,7 @@ The dashboard only shows student PCs after logging in with the teacher password.
   the teacher's name.
 - **Audit log:** `audit.log` next to the server gets one line per event, with the time and
   address: logins (and failed ones), log outs, password changes, renames, removals, revokes,
-  seat-map saves, new join keys, card previews and screen viewing (start and stop), messages, locks and unlocks, groups, schedules,
+  seat-map saves, new join keys, card previews and screen viewing (start and stop), messages, locks and unlocks, groups, schedules, block lists, blocked programs,
   and agents that joined, rotated their key or were refused.
 
 ## History and abnormal usage
@@ -286,7 +287,7 @@ several groups. Offline computers in a group are skipped, and the notice says ho
 The dashboard's own alerts ("Group A: offline together") have nothing to do with these groups: they
 go by the first part of the IDs (`A-01`, `A-02`).
 
-Names, descriptions, groups, schedules and removed computers are saved in `machines.json` next to the server
+Names, descriptions, groups, schedules, block lists and removed computers are saved in `machines.json` next to the server
 executable, so they survive a restart.
 
 All of this needs the teacher login (see below). The dashboard uses `GET /me` and
@@ -532,7 +533,7 @@ be killed on its own, Hyprland otherwise keeps the screen locked and lets nothin
   the teacher's address and the result ("done", "refused", "failed", "no answer"). An action on
   a group is one line that names every computer where it did not work.
 - **Rate limit:** one message and one lock per computer every 2 seconds. Unlocking never waits.
-- **Refusing:** start the agent with `--no-control` and it refuses all of it, schedules too; the dashboard says so.
+- **Refusing:** start the agent with `--no-control` and it refuses all of it, schedules and block lists too; the dashboard says so.
 - **Text is data:** the agent never passes the message through a shell. It goes to the
   dialog program as a single argument (`osascript`, `zenity` / `kdialog`) or straight into
   `MessageBoxW`.
@@ -585,6 +586,31 @@ Saving, deleting and every run (with its result) are written to `audit.log`. The
 "target": "<id>", "time": "16:30", "date": "2027-01-15", "days": []}` (an empty id makes a new
 one; `days`, 0 for Sunday to 6, instead of `date` for every week) and `POST /schedule/delete` with
 `{"id": "..."}`. At most 100 schedules.
+
+### Blocked programs
+
+**New block list** under the groups: a name ("Games"), the computers (one, a group or all) and the
+programs. While the list is **on**, a program on it is closed within about a second, the student is
+told, and the card and `audit.log` say so. **Turn off** pauses a list, for example after class.
+
+- **Names** are the program's file name; case, folder and `.exe` do not matter. `*` stands for
+  anything: `roblox*`. **Show** lists what is open on a computer to pick from (names only, no window
+  titles; asking is logged). On Windows the original name inside the file counts too, so renaming
+  most programs does not help. On macOS the app's name works ("Roblox").
+- **Unsaved work** in a blocked program is lost.
+- **Not blockable:** parts of the system such as `explorer.exe`, and the agent itself. A program
+  of another user, and sometimes one that runs as administrator, cannot be closed; the card says so.
+- **Blocking `javaw`, `python` and the like** closes everything that runs in it.
+- **The server's own computer** is left out of groups and "all computers", as with schedules.
+- **Without the server** for 5 minutes, or when the agent stops, nothing is blocked any more. A
+  student who can end the agent gets around it: block `taskmgr` too, and use accounts without
+  administrator rights.
+- It closes programs that have started; it does not stop them from starting. Websites are not
+  blocked, and neither is a game in the browser.
+
+The dashboard uses `POST /blocklist` with `{"id": "", "name": "Games", "kind": "group", "target":
+"g1", "apps": ["roblox*"], "on": true}`, `POST /blocklist/delete` and `POST /programs` with
+`{"id": "..."}`. At most 50 lists of 100 programs.
 
 ## Seat map
 

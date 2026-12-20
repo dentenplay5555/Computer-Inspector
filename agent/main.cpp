@@ -13,6 +13,7 @@
 #include "stream.hpp"
 #include "desk.hpp"
 #include "lock.hpp"
+#include "block.hpp"
 #include "remote.hpp"
 #include "screens.hpp"
 #include "common/tlspin.hpp"
@@ -52,7 +53,7 @@ int main(int argc, char *argv[]) {
   bool id_given=false;
   bool no_view=false;                    // --no-view: refuse screen viewing
   bool no_remote=false;                  // --no-remote: refuse the full-resolution view
-  bool no_control=false;                 // --no-control: refuse messages, locking, shutdown, mouse and keyboard
+  bool no_control=false;                 // --no-control: refuse messages, locking, shutdown, blocking programs, mouse and keyboard
   for (int i=1;i<argc;i++) {
     if (std::string(argv[i])=="--server"&&i+1<argc) surl=argv[++i];
     else if (std::string(argv[i])=="--id"&&i+1<argc) {
@@ -174,7 +175,12 @@ int main(int argc, char *argv[]) {
 #endif
     return why;
   };
-  auto send_head=[&ws,&id,&remote,&locked] {
+  // blocked programs: the server sends the whole list after signing in and when it changes
+  Blocker blocker([&ws](const std::string&app,const std::string&why){
+    ws.send(json{{"type","blocked"},{"app",app},{"why",why}}.dump(-1,' ',false,json::error_handler_t::replace));
+  });
+  blocker.start();
+  auto send_head=[&ws,&id,&remote,&locked,&no_control] {
     json a;
     uint64_t tot=0,av=0;
     if(remem(tot,av)) tot=0;
@@ -188,6 +194,7 @@ int main(int argc, char *argv[]) {
     a["remote"]=Remote::supported()&&!remote.disabled;
     a["input"]=a["remote"]==true&&Remote::can_control()&&!remote.no_input;
     a["locked"]=locked.load();              // knows the classroom lock
+    a["block"]=!no_control;                 // closes blocked programs
     try {
       ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));
     } catch (const json::exception&e) {std::cerr<<"JSON ERROR: "<<e.what()<<'\n';}
@@ -260,12 +267,22 @@ int main(int argc, char *argv[]) {
           streamer.handle(m);            // checks every field itself
         } else if (type=="remote"||type=="remote_ack"||type=="remote_key"||type=="remote_ctl"||type=="remote_in"||type=="remote_screen") {
           if (authed) remote.handle(type,m);
+        } else if (type=="block") {
+          if (!authed||no_control||!m.contains("apps")||!m["apps"].is_array()) break;
+          std::vector<std::string> v;
+          for (auto&x:m["apps"]) if (x.is_string()) v.push_back(x.get<std::string>());
+          blocker.set(v);
         } else if (type=="control") {
           // host control from the teacher (README "Host control"); only after signing in
           if (!authed||!m.contains("n")||!m["n"].is_number_unsigned()) break;
           std::string action=m.contains("action")&&m["action"].is_string()?m["action"].get<std::string>():std::string();
           std::string why;
+          json list;
           if (no_control) why="no-control";
+          else if (action=="programs") {      // to pick from in a block list: names only, no titles
+            list=json::array();
+            for (auto&p:open_apps()) if (list.size()<200) list.push_back({{"name",p.name.substr(0,200)},{"desc",p.desc.substr(0,200)}});
+          }
           else if (action=="lock_on"||action=="lock_off") why=set_lock(action=="lock_on");
           else if (action=="shutdown"||action=="reboot") {
             std::cout<<(action=="reboot"?"Restarting":"Shutting down")<<" (scheduled by the teacher)"<<std::endl;
@@ -282,6 +299,7 @@ int main(int argc, char *argv[]) {
           } else why="unknown action";
           json a={{"type","control_ack"},{"n",m["n"]},{"ok",why.empty()}};
           if (!why.empty()) a["why"]=why;
+          if (list.is_array()) a["programs"]=list;
           ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));
           // not asked for just now by a teacher who sees the answer, but after signing in
           if (m["n"]==0&&action=="lock_on"&&!why.empty()) ws.send(json{{"type","lock_state"},{"on",false},{"why",why}}.dump(-1,' ',false,json::error_handler_t::replace));
@@ -296,16 +314,17 @@ int main(int argc, char *argv[]) {
   });
   ws.start();
   col cor;
-  auto seen=std::chrono::steady_clock::now();   // the server, while locked
+  auto seen=std::chrono::steady_clock::now();   // the server, while locked or blocking
   while (r) {
     std::this_thread::sleep_for(std::chrono::seconds(1));
     if (!r) break;
     stats rev=cor.st();
     const auto now=std::chrono::steady_clock::now();
-    if (authed||!locked) seen=now;
+    if (authed||(!locked&&!blocker.on())) seen=now;
     else if (now-seen>std::chrono::minutes(5)) {
       std::cout<<"No server for 5 minutes\n";
       set_lock(false);
+      blocker.set({});
     }
     if (locked&&!lock_is_on()) {          // ended by itself: once more, or tell the teacher
       std::string why;
@@ -334,6 +353,7 @@ int main(int argc, char *argv[]) {
   streamer.off();
   streamer.stop();
   remote.stop();
+  blocker.stop();
   ws.stop();
   set_lock(false);
   ix::uninitNetSystem();
