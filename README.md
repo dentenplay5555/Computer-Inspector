@@ -40,6 +40,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] On-demand screen streaming with adaptive quality (Linux X11 / Wayland with grim, Windows, macOS 14+)
 - [x] Limited host control (send message, lock the computer) with authentication, for one computer, a group or the whole room
 - [x] Blocked programs, for one computer, a group or the whole room (tested on macOS and Windows)
+- [x] Blocked websites through a DNS filter on the server (student PCs: Windows)
 - [x] Scheduled shutdown and restart, once or every week, for one computer, a group or the whole room
 - [x] Full-resolution view with low delay (Windows, Linux)
 - [x] Remote mouse and keyboard (Windows, Linux)
@@ -612,12 +613,48 @@ told, and the card and `audit.log` say so. **Turn off** pauses a list, for examp
 - **Without the server** for 5 minutes, or when the agent stops, nothing is blocked any more. A
   student who can end the agent gets around it: block `taskmgr` too, and use accounts without
   administrator rights.
-- It closes programs that have started; it does not stop them from starting. Websites are not
-  blocked, and neither is a game in the browser.
+- It closes programs that have started; it does not stop them from starting. For games in
+  the browser, see "Blocked websites".
 
 The dashboard uses `POST /blocklist` with `{"id": "", "name": "Games", "kind": "group", "target":
-"g1", "apps": ["roblox*"], "on": true}`, `POST /blocklist/delete` and `POST /programs` with
-`{"id": "..."}`. At most 50 lists of 100 programs.
+"g1", "apps": ["roblox*"], "sites": ["youtube.com"], "on": true}`, `POST /blocklist/delete` and `POST /programs` with
+`{"id": "..."}`. At most 50 lists of 100 programs and 200 websites.
+
+### Blocked websites
+
+The same lists take websites: `youtube.com` covers every name under it. The server is then the DNS
+server of the student PCs. A blocked name leads to the server itself, every other name is passed on
+to the real DNS server.
+
+1. Give the server's computer a **fixed address** (in the router), and let **port 53** (UDP and TCP)
+   and **ports 80 and 443** (TCP) through its firewall. On Linux, ports below 1024 also need
+   `sudo setcap cap_net_bind_service=+ep build/server` after each build.
+2. Press **Turn on** beside **Website filter**, under the block lists. It is off by default. The
+   pencil sets the real DNS server; left empty, it is the one the server's computer uses.
+3. On each student PC, once, as administrator (`setup/web-filter.ps1`):
+
+   ```
+   powershell -ExecutionPolicy Bypass -File web-filter.ps1 -Server 192.168.1.20
+   ```
+
+   It sends all lookups to the server and turns secure DNS off in Edge, Chrome and Firefox.
+   `-Undo` takes both back. Students without administrator rights cannot change either.
+
+- **What the student sees:** a message from the agent, at most once in 10 minutes for a website. A
+  page says so too for `http://`; with `https://` (nearly every website) the browser only says that
+  it cannot connect.
+- **Who it applies to** goes by the PC's address. The card shows the last blocked website, and
+  `audit.log` gets a line. Only blocked lookups are written down, never what else is visited.
+- **A PC the server does not know** gets the lists for all computers. The server's own computer is
+  left out of groups and "all computers".
+- **While the server is off**, PCs use the router instead and nothing is blocked. `-Fallback none`
+  turns that around: without the server no website opens.
+- **An open page** may keep working until it is closed, and a list takes up to a minute to act.
+- **Ways around it that remain:** a browser started with special options, a portable browser or a
+  VPN that needs no installation (block those as programs), and a phone's hotspot.
+- Only computers on the local network get an answer.
+
+The dashboard uses `POST /webfilter` with `{"on": true, "dns": ""}`.
 
 ## Seat map
 

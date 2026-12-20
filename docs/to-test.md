@@ -64,3 +64,19 @@ Done: Windows 10 VM, nested Hyprland, X11 through Xwayland, a Mac with two displ
 - [ ] A student's real keyboard and mouse (the input was simulated)
 - [ ] The teacher's message on X11: looked at (it locked, but another window hid the words; Wayland, and a build without Pango, are done)
 - [ ] The same on macOS with the real lock (only the picture was checked)
+
+## Blocked websites
+
+Done (2026-12-20): `tests/webfilter_test.py` on macOS. Windows 10 Home VM as a student without
+administrator rights, server on macOS: `setup/web-filter.ps1` and `-Undo`, Chrome, Edge and Firefox
+with and without their own secure DNS, the message, groups, an ended agent, the server turned off and
+on. The server builds on Linux and Windows, and answers on Windows when asked from the same computer.
+
+- [ ] The server on Windows or Linux, asked by another PC: firewall for ports 53, 80 and 443
+- [ ] Linux: `setcap`, and a system where another program (dnsmasq, systemd-resolved) has port 53
+- [ ] The dashboard against the real server, in a browser
+- [ ] A whole class: 30 PCs, and how often pages in the background cause the message
+- [ ] A page that is already open when a list is turned on
+- [ ] The server's address changes, or it sleeps
+- [ ] Windows 11, and a school domain with its own DNS rules
+- [ ] Student PCs with macOS or Linux (there is no setup script for them)

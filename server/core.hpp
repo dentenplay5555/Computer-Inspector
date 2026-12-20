@@ -18,6 +18,7 @@
 #include "agentkeys.hpp"
 #include "auth.hpp"
 #include "alerts.hpp"
+#include "webfilter.hpp"
 #include "common/stream_proto.hpp"
 #include "common/remote_proto.hpp"
 #include <ixwebsocket/IXHttp.h>
@@ -36,6 +37,8 @@ struct mah {
   bool locked=false;       // the teacher keeps it locked (classroom lock)
   bool block=false;        // its agent closes blocked programs
   std::string hit,hit_why; int64_t hit_at=0;   // the last blocked program there, why it could not be closed, when
+  bool hit_site=false;     // it was a website
+  bool web=false;          // it looks up names through the website filter
   double cpu=0,ram=0,disk=0,rx=0,tx=0;
   int64_t l_s=0;
 };
@@ -135,17 +138,25 @@ public:
   std::string set_schedule(schedule&s);
   std::string drop_schedule(const std::string&id);   // "" or "unknown"
 
-  // programs that may not run (README "Blocked programs"), while the list is on
+  // programs that may not run and websites that do not open, while the list is on (README
+  // "Blocked programs", "Blocked websites")
   struct blocklist {
     std::string id,name,kind,target;       // "b1"; kind and target as in schedule
     std::vector<std::string> apps;         // as apps::norm() makes them
     bool on=true;
+    std::vector<std::string> sites={};     // as sites::norm() makes them
   };
   std::vector<blocklist> blocklists() const;
   // id "" makes a new one (and sets id). "" when done, else "unknown", "no name", "too long",
-  // "no apps", "unknown target", "too many", or "bad name" / "too wide" / "system" (and bad: which)
+  // "no apps", "unknown target", "too many", or "bad name" / "too wide" /
+  // "system" / "bad site" / "site wide" (and bad: which)
   std::string set_blocklist(blocklist&b,std::string&bad);
   std::string drop_blocklist(const std::string&id);   // "" or "unknown"
+
+  // the website filter: a dns server on this computer. off until the teacher turns it on
+  struct web_state {bool on=false,running=false; std::string ip,dns,err; std::vector<std::string> up;};   // dns: set by the teacher, "": automatic
+  web_state web() const;
+  std::string set_web(bool on,const std::string&dns);   // "" when saved, else "bad dns"; see web().err too
 
   // teacher login (false / "not started" before the first start())
   bool has_password() const;
@@ -222,11 +233,27 @@ private:
   std::vector<std::string> own_out(const schedule&s,std::vector<std::string>&ids) const;
   void sched_tell(const schedule&s,bool off);   // the warning, or (off) that it was called off
   std::vector<blocklist> blocks_;            // guarded by mu_, saved in machines.json
-  struct hit_t {std::string app,why; int64_t at=0,since=0; int n=0;};   // n: told since then, for the limit
+  struct hit_t {std::string app,why; int64_t at=0,since=0; int n=0; bool site=false;};   // n: told since then, for the limit
   std::map<std::string,hit_t> hits_;         // guarded by mu_, memory only
   // tells the agents what is blocked there: all of them, or only id. call without mu_
   void push_blocks(const std::string&id="");
   std::mutex push_mu_;
+  // website filter. never take web_mu_ while holding mu_: stopping the filter waits for its
+  // threads, and they take mu_
+  mutable std::mutex web_mu_;
+  webfilter web_;                            // guarded by web_mu_
+  std::string web_err_;                      // guarded by web_mu_: why it does not run
+  bool web_on_=false; std::string web_dns_;  // guarded by mu_, saved in machines.json
+  std::map<std::string,std::string> addr_;   // computer id -> its last address; guarded by mu_, saved in machines.json
+  bool addr_new_=false;                      // guarded by mu_: to be saved
+  std::map<std::string,int64_t> web_seen_;   // address -> its last lookup; guarded by mu_
+  struct web_hit {std::string id,ip,site;};
+  std::vector<web_hit> web_hits_;            // guarded by mu_: to be logged and told by web_loop()
+  std::map<std::string,int64_t> web_told_;   // "<id or address> <site>" -> when; guarded by mu_
+  void web_apply();                          // starts or stops it as set. call without mu_
+  bool web_blocked(const std::string&ip,const std::string&name);
+  void web_loop();
+  std::thread web_th_;
   // the computers of a target (kind as in schedule) and its name for the log; false: no such group
   bool pick(const std::string&kind,const std::string&target,std::vector<std::string>&ids,std::string&who) const;
   int send_to(const std::string&id,const std::string&msg);   // signed-in connections reached; call without mu_

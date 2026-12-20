@@ -18,6 +18,7 @@
 #include "common/tlspin.hpp"
 #include "common/keys.hpp"
 #include "common/apps.hpp"
+#include "common/sites.hpp"
 #include <ixwebsocket/IXHttpServer.h>
 #include <ixwebsocket/IXSocketTLSOptions.h>
 using json=nlohmann::json;
@@ -187,7 +188,7 @@ static int64_t next_run(const core::schedule&s,int64_t after) {
   return 0;
 }
 
-static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>&rm,int64_t n,const history&h,const std::vector<alert>&al,const std::vector<core::pc_group>&gr,const std::vector<core::schedule>&sc,const std::vector<core::blocklist>&bl) {
+static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>&rm,int64_t n,const history&h,const std::vector<alert>&al,const std::vector<core::pc_group>&gr,const std::vector<core::schedule>&sc,const std::vector<core::blocklist>&bl,const core::web_state&w) {
   json arr=json::array();
   for (auto&m:snp) {
     arr.push_back({
@@ -200,8 +201,8 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
       {"learn",h.learning(m.id,n)},
       {"name",m.name},{"desc",m.desc},
       {"cpu_model",m.cpu_model},{"cores",m.cores},{"ram_tot_mb",m.ram_tot_mb},
-      {"remote",m.remote},{"input",m.input},{"locked",m.locked},{"block",m.block},
-      {"hit",m.hit_at?json{{"app",m.hit},{"why",m.hit_why},{"at",m.hit_at}}:json()}
+      {"remote",m.remote},{"input",m.input},{"locked",m.locked},{"block",m.block},{"web",m.web},
+      {"hit",m.hit_at?json{{"app",m.hit},{"why",m.hit_why},{"at",m.hit_at},{"site",m.hit_site}}:json()}
     });
   }
   json ra=json::array();
@@ -223,9 +224,10 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
                   {"days",s.days},{"next",s.next},{"last",s.last},{"missed",s.missed},{"done",done},{"bad",bad}});
   }
   json ba=json::array();
-  for (auto&b:bl) ba.push_back({{"id",b.id},{"name",b.name},{"kind",b.kind},{"target",b.target},{"apps",b.apps},{"on",b.on}});
+  for (auto&b:bl) ba.push_back({{"id",b.id},{"name",b.name},{"kind",b.kind},{"target",b.target},{"apps",b.apps},{"sites",b.sites},{"on",b.on}});
   // clock: schedules go by this computer's clock, which may not be the browser's
-  return {{"type","snapshot"},{"ts",n},{"machines",arr},{"removed",ra},{"alerts",aa},{"groups",ga},{"schedules",sa},{"blocklists",ba},{"clock",local_text(n,"%Y-%m-%dT%H:%M")}};
+  return {{"type","snapshot"},{"ts",n},{"machines",arr},{"removed",ra},{"alerts",aa},{"groups",ga},{"schedules",sa},{"blocklists",ba},
+          {"web",{{"on",w.on},{"running",w.running},{"ip",w.ip},{"dns",w.dns},{"err",w.err},{"up",w.up}}},{"clock",local_text(n,"%Y-%m-%dT%H:%M")}};
 }
 
 constexpr size_t MAX_LOCK_TEXT=200;          // characters: to be read from a chair
@@ -268,6 +270,8 @@ void core::hmsg(const std::string&ip,const std::string&aid,const std::string&txt
     mah&m=mah_[id];
     m.id=id;
     m.ip=ip;
+    const std::string v4=ip.rfind("::ffff:",0)==0?ip.substr(7):ip;
+    if (std::string&a=addr_[id];a!=v4) {a=v4; addr_new_=true;}
     m.cpu=cpu;
     m.ram=ram;
     m.tx=tx;
@@ -438,6 +442,8 @@ bool core::start(std::string&err) {
   run_=true;
   th_=std::thread([this]{loop();});
   sched_th_=std::thread([this]{sched_loop();});
+  web_th_=std::thread([this]{web_loop();});
+  web_apply();
   return true;
 }
 
@@ -537,7 +543,7 @@ void core::loop() {
       if (over&&!worst.empty()) send_stream(worst,true,1,40,320);   // lower the cap of the heaviest computer
     }
     try {
-      std::string pl=b_snp(snp,removed(),n,*hist_,al,groups(),schedules(),blocklists()).dump(-1,' ',false,json::error_handler_t::replace);
+      std::string pl=b_snp(snp,removed(),n,*hist_,al,groups(),schedules(),blocklists(),web()).dump(-1,' ',false,json::error_handler_t::replace);
       std::lock_guard<std::mutex> lock(mu_);
       snap_=pl;
     } catch (const json::exception&e) {
@@ -552,6 +558,8 @@ void core::stop() {
   run_=false;
   if (th_.joinable()) th_.join();
   if (sched_th_.joinable()) sched_th_.join();
+  if (web_th_.joinable()) web_th_.join();
+  {std::lock_guard<std::mutex> lock(web_mu_); web_.stop();}
   {std::lock_guard<std::mutex> lock(mu_); alerts_.clear();}
   if (http_) {http_->stop(); http_.reset();}
   {std::lock_guard<std::mutex> lock(mu_); remote_.clear();}
@@ -669,9 +677,17 @@ std::string core::set_blocklist(blocklist&b,std::string&bad) {
     if (!why.empty()) {bad=n.substr(0,apps::MAX_NAME); return why;}
     if (std::find(v.begin(),v.end(),n)==v.end()) v.push_back(n);
   }
-  if (v.empty()) return "no apps";
-  if (v.size()>apps::MAX_LIST) return "too many";
-  b.apps=std::move(v);
+  std::vector<std::string> w;
+  for (auto&a:b.sites) {
+    const std::string n=sites::norm(a);
+    if (n.empty()) continue;
+    const std::string why=sites::bad_rule(n);
+    if (!why.empty()) {bad=n.substr(0,apps::MAX_NAME); return why;}
+    if (std::find(w.begin(),w.end(),n)==w.end()) w.push_back(n);
+  }
+  if (v.empty()&&w.empty()) return "no apps";
+  if (v.size()>apps::MAX_LIST||w.size()>sites::MAX_LIST) return "too many";
+  b.apps=std::move(v); b.sites=std::move(w);
   {
     std::lock_guard<std::mutex> lock(mu_);
     if (b.kind=="pc"&&!mah_.count(b.target)&&!meta_.count(b.target)&&!specs_.count(b.target)) return "unknown target";
@@ -728,6 +744,104 @@ void core::push_blocks(const std::string&only) {
       if (in) v.insert(b.apps.begin(),b.apps.end());
     }
     d.ws->send(json{{"type","block"},{"apps",v}}.dump(-1,' ',false,json::error_handler_t::replace));
+  }
+}
+
+// ---------- blocked websites ----------
+core::web_state core::web() const {
+  web_state w;
+  {std::lock_guard<std::mutex> lock(mu_); w.on=web_on_; w.dns=web_dns_; w.ip=net_.net_ip;}
+  std::lock_guard<std::mutex> lock(web_mu_);
+  w.running=web_.running(); w.err=web_err_;
+  if (w.running) {w.up=web_.upstream(); if (w.up.empty()) w.err="no dns";}
+  return w;
+}
+std::string core::set_web(bool on,const std::string&dns) {
+  if (!dns.empty()&&!is_ip(dns)) return "bad dns";
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (!dns.empty()&&dns==net_.net_ip) return "bad dns";        // it would ask itself
+    web_on_=on; web_dns_=dns;
+  }
+  save_meta();
+  web_apply();
+  return "";
+}
+void core::web_apply() {
+  bool on; std::string dns,ip;
+  {std::lock_guard<std::mutex> lock(mu_); on=web_on_; dns=web_dns_; ip=net_.net_ip;}
+  std::string err;
+  {
+    std::lock_guard<std::mutex> lock(web_mu_);
+    const bool was=web_.running();
+    web_.stop(); web_err_.clear();
+    if (!on) {if (was) log(lvl::info,"Website filter is off"); return;}
+    web_.blocked=[this](const std::string&who,const std::string&name){return web_blocked(who,name);};
+    if (!web_.start(ip,dns,err)) web_err_=err;
+  }
+  if (err.empty()) log(lvl::info,"Website filter (DNS) is on at "+ip);
+  else log(lvl::err,"Website filter cannot open "+err+": used by another program, or not allowed (see the README)");
+}
+// the computer that asks is known by its address; one that is not gets what is for everyone
+bool core::web_blocked(const std::string&ip,const std::string&name) {
+  const bool own=is_local(ip);
+  const int64_t n=now_ms();
+  std::lock_guard<std::mutex> lock(mu_);
+  if (web_seen_.size()<2000||web_seen_.count(ip)) web_seen_[ip]=n;
+  // connected ones with this address; if there are none, the last one that had it
+  std::vector<std::string> ids; std::string last; int64_t at=-1;
+  for (auto&[id,a]:addr_) {
+    if (a!=ip||removed_.count(id)) continue;
+    auto m=mah_.find(id);
+    const int64_t s=m==mah_.end()?0:m->second.l_s;
+    if (n-s<=30000) ids.push_back(id);
+    if (s>at) {at=s; last=id;}
+  }
+  if (ids.empty()&&!last.empty()) ids.push_back(last);
+  for (auto&b:blocks_) {
+    if (!b.on||b.sites.empty()) continue;
+    bool in=b.kind=="all"&&!own;
+    for (auto&id:ids) {
+      if (b.kind=="pc") in|=b.target==id;
+      else if (b.kind=="group"&&!own) for (auto&g:groups_) if (g.id==b.target) in|=std::count(g.ids.begin(),g.ids.end(),id)>0;
+    }
+    if (!in) continue;
+    for (auto&r:b.sites) if (sites::match(r,name)) {
+      // pages look a blocked name up again and again: told once in 10 minutes
+      const std::string who=ids.empty()?ip:ids.front();
+      if (web_told_.size()>5000) web_told_.clear();
+      int64_t&t=web_told_[who+" "+r];
+      if (n-t>600000&&web_hits_.size()<200) {t=n; web_hits_.push_back({ids.empty()?"":who,ip,r});}
+      return true;
+    }
+  }
+  return false;
+}
+// its own thread: telling a student waits for the computer's answer
+void core::web_loop() {
+  std::map<std::string,int64_t> said;        // not one message after the other
+  while (run_) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    std::vector<web_hit> v; bool save=false;
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      v.swap(web_hits_); std::swap(save,addr_new_);
+      for (auto&h:v) if (!h.id.empty()) {hit_t&x=hits_[h.id]; x.app=h.site; x.why.clear(); x.at=now_ms(); x.site=true;}
+    }
+    if (save) save_meta();
+    std::map<std::string,std::string> tell;
+    for (auto&h:v) {
+      const std::string who=h.id.empty()?h.ip:h.id;
+      if (auth_) auth_->audit(h.ip,"website blocked on "+who+": "+h.site);
+      log(lvl::info,"Website blocked on "+who+": "+h.site);
+      if (h.id.empty()||now_ms()-said[h.id]<30000) continue;
+      std::string&t=tell[h.id]; t+=(t.empty()?"":", ")+h.site;
+    }
+    for (auto&[id,t]:tell) {
+      if (!run_) return;
+      said[id]=now_ms();
+      control({id},"warn","ครูบล็อกเว็บนี้ไว้: "+t+"\nYour teacher has blocked this website: "+t);
+    }
   }
 }
 
@@ -890,7 +1004,9 @@ void core::sched_loop() {
 //                 "groups":[{"id":"g1","name":"...","ids":["<id>"]}],
 //                 "schedules":[{"id":"s1","action":"shutdown","kind":"group","target":"g1","time":"16:30",
 //                               "date":"","days":[1,2],"next":0,"last":0,"missed":false,"res":[]}],
-//                 "blocklists":[{"id":"b1","name":"...","kind":"all","target":"","apps":["roblox*"],"on":true}]}
+//                 "blocklists":[{"id":"b1","name":"...","kind":"all","target":"","apps":["roblox*"],
+//                                "sites":["youtube.com"],"on":true}],
+//                 "web":{"on":true,"dns":""},"addr":{"<id>":"192.168.1.20"}}
 void core::load_meta() {
   std::string p=exe_dir()+"/machines.json";
   std::error_code ec;
@@ -938,18 +1054,29 @@ void core::load_meta() {
       blocklist b{text("id"),text("name"),text("kind"),text("target"),{},v.contains("on")&&v["on"]==true};
       if (v.contains("apps")&&v["apps"].is_array())
         for (auto&a:v["apps"]) if (a.is_string()) {const std::string n=apps::norm(a.get<std::string>()); if (apps::bad_rule(n).empty()) b.apps.push_back(n);}
-      if (b.id.size()<2||b.id[0]!='b'||b.name.empty()||b.apps.empty()) continue;
+      if (v.contains("sites")&&v["sites"].is_array())
+        for (auto&a:v["sites"]) if (a.is_string()) {const std::string n=sites::norm(a.get<std::string>()); if (sites::bad_rule(n).empty()) b.sites.push_back(n);}
+      if (b.id.size()<2||b.id[0]!='b'||b.name.empty()||(b.apps.empty()&&b.sites.empty())) continue;
       blocks_.push_back(std::move(b));
     }
+  if (j.contains("web")&&j["web"].is_object()) {
+    const json&w=j["web"];
+    web_on_=w.contains("on")&&w["on"]==true;
+    if (w.contains("dns")&&w["dns"].is_string()&&is_ip(w["dns"].get<std::string>())) web_dns_=w["dns"].get<std::string>();
+  }
+  if (j.contains("addr")&&j["addr"].is_object())
+    for (auto&[id,a]:j["addr"].items()) if (a.is_string()&&is_ip(a.get<std::string>())) addr_[id]=a.get<std::string>();
 }
 
 void core::save_meta() {
   json j={{"machines",json::object()},{"removed",json::array()},{"groups",json::array()},{"schedules",json::array()},{"blocklists",json::array()}};
-  for (auto&b:blocklists()) j["blocklists"].push_back({{"id",b.id},{"name",b.name},{"kind",b.kind},{"target",b.target},{"apps",b.apps},{"on",b.on}});
+  for (auto&b:blocklists()) j["blocklists"].push_back({{"id",b.id},{"name",b.name},{"kind",b.kind},{"target",b.target},{"apps",b.apps},{"sites",b.sites},{"on",b.on}});
   {
     std::lock_guard<std::mutex> lock(mu_);
     for (auto&[id,m]:meta_) j["machines"][id]={{"name",m.name},{"desc",m.desc}};
     for (auto&id:removed_) j["removed"].push_back(id);
+    j["web"]={{"on",web_on_},{"dns",web_dns_}};
+    j["addr"]=addr_;
     for (auto&g:groups_) j["groups"].push_back({{"id",g.id},{"name",g.name},{"ids",g.ids}});
     for (auto&s:sched_) {
       json res=json::array();
@@ -1119,7 +1246,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
         hit_t&h=hits_[c.id];
         if (n-h.since>60000) {h.since=n; h.n=0;}
         if (app.empty()||removed_.count(c.id)||++h.n>30) return;      // a pc cannot fill the log
-        h.app=app; h.why=why; h.at=n;
+        h.app=app; h.why=why; h.at=n; h.site=false;
       }
       if (auth_) auth_->audit(ip,"blocked on "+c.id+": "+app+(why.empty()?"":" (could not be closed: "+why+")"));
       log(why.empty()?lvl::info:lvl::warn,"Blocked on "+c.id+": "+app+(why.empty()?"":" could not be closed: "+why));
@@ -1761,14 +1888,24 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     for (char&ch:b.name) if (ch=='\n') ch=' ';
     if (j.contains("apps")&&j["apps"].is_array()&&j["apps"].size()<=1000)
       for (auto&a:j["apps"]) if (a.is_string()) b.apps.push_back(a.get<std::string>());
+    if (j.contains("sites")&&j["sites"].is_array()&&j["sites"].size()<=1000)
+      for (auto&a:j["sites"]) if (a.is_string()) b.sites.push_back(a.get<std::string>());
     const std::string why=set_blocklist(b,bad);
     if (why=="unknown") return reply(404,"Not Found",{{"error",why}});
     if (!why.empty()) return reply(400,"Bad Request",{{"error",why},{"app",bad}});
     std::vector<std::string> ids; std::string who=b.target,list;
     pick(b.kind,b.target,ids,who);
-    for (auto&a:b.apps) list+=(list.empty()?"":", ")+a;
+    for (auto*v:{&b.apps,&b.sites}) for (auto&a:*v) list+=(list.empty()?"":", ")+a;
     auth_->audit(ip,"block list \""+b.name+"\" "+(b.on?"on":"off")+" for "+who+": "+list);
-    return reply(200,"OK",{{"ok",true},{"id",b.id},{"apps",b.apps}});
+    return reply(200,"OK",{{"ok",true},{"id",b.id},{"apps",b.apps},{"sites",b.sites}});
+  }
+  if (post&&u=="/webfilter") {
+    const bool on=j.contains("on")&&j["on"]==true;
+    const std::string dns=str("dns"),why=set_web(on,dns);
+    if (!why.empty()) return reply(400,"Bad Request",{{"error",why}});
+    auth_->audit(ip,std::string("website filter ")+(on?"on":"off")+(dns.empty()?"":", real dns "+dns));
+    const web_state w=web();
+    return reply(200,"OK",{{"ok",true},{"web",{{"on",w.on},{"running",w.running},{"ip",w.ip},{"dns",w.dns},{"err",w.err},{"up",w.up}}}});
   }
   if (post&&u=="/blocklist/delete") {
     const std::string id=str("id");
@@ -1935,7 +2072,10 @@ std::vector<mah> core::machines() const {
       v.back().block=sp->second.block;
     }
     auto h=hits_.find(id);
-    if (h!=hits_.end()) {v.back().hit=h->second.app; v.back().hit_why=h->second.why; v.back().hit_at=h->second.at;}
+    if (h!=hits_.end()) {v.back().hit=h->second.app; v.back().hit_why=h->second.why; v.back().hit_at=h->second.at; v.back().hit_site=h->second.site;}
+    auto a=addr_.find(id);
+    auto w=a==addr_.end()?web_seen_.end():web_seen_.find(a->second);
+    v.back().web=w!=web_seen_.end()&&now_ms()-w->second<3600000;
   }
   return v;
 }
