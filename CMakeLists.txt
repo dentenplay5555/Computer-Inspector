@@ -227,6 +227,17 @@ if(WIN32)
     d3d11 dxgi mfplat mfuuid ole32 oleaut32 winmm version wtsapi32)
 endif()
 
+# website guard: a windows service that writes the blocked websites into the browsers' policies
+if(WIN32)
+  add_executable(guard guard/main.cpp agent/pin.cpp common/tlspin.cpp)
+  target_link_libraries(guard PRIVATE ${MBEDTLS_LIBS} ws2_32 advapi32)
+  target_include_directories(guard PRIVATE ${CMAKE_SOURCE_DIR})
+  target_compile_options(guard PRIVATE ${WARN_FLAGS})
+  if(MINGW)
+    target_link_options(guard PRIVATE -static)
+  endif()
+endif()
+
 add_executable(server
   server/main.cpp
   server/core.cpp
@@ -236,6 +247,7 @@ add_executable(server
   server/tlscert.cpp
   server/agentkeys.cpp
   server/auth.cpp
+  server/webfilter.cpp
   common/tlspin.cpp
   common/keys.cpp
   ${SERVER_PLATFORM}
@@ -315,6 +327,7 @@ if (SERVER_GUI)
     server/tlscert.cpp
     server/agentkeys.cpp
     server/auth.cpp
+    server/webfilter.cpp
     common/tlspin.cpp
     common/keys.cpp
     ${SERVER_PLATFORM}

@@ -64,3 +64,29 @@ Done: Windows 10 VM, nested Hyprland, X11 through Xwayland, a Mac with two displ
 - [ ] A student's real keyboard and mouse (the input was simulated)
 - [ ] The teacher's message on X11: looked at (it locked, but another window hid the words; Wayland, and a build without Pango, are done)
 - [ ] The same on macOS with the real lock (only the picture was checked)
+
+## Blocked websites
+
+Done (2026-12-20): `tests/webfilter_test.py` on macOS. Windows 10 Home VM as a student without
+administrator rights, server on macOS: `setup/web-filter.ps1` and `-Undo`, Chrome, Edge and Firefox
+with and without their own secure DNS, the message, groups, an ended agent, the server turned off and
+on. The server builds on Linux and Windows, and answers on Windows when asked from the same computer.
+On Linux, in a network namespace: 30 simulated PCs asking at once, with port 53 of 127.0.0.53 taken as
+`systemd-resolved` does, and with port 443 taken.
+The guard on the same VM, as a student account without administrator rights: YouTube stays closed in
+Chrome, Edge and Firefox 162 when they are started in a way that goes around the DNS filter; it is
+running again after a PC restart; ending it, changing the policies and `-Undo` are refused; the block
+goes away after 5 minutes without the server and is back within seconds of its return; an entry of the
+school's own stays.
+The server on Windows 10 (ports opened in its firewall) asked by a Mac and a Linux PC; the server on
+Arch with `setcap` beside the real `systemd-resolved`, asked by a Mac and by the Windows VM with the
+setup script and the guard. 30 lookups at once, 3000 in all, none wrong on either. With dead DNS
+servers first in the list (Tailscale's did not answer on the Arch laptop): about 3 s for the first
+lookups, then they are asked last.
+
+- [ ] The dashboard against the real server, in a browser
+- [ ] A whole class of real PCs, and how often pages in the background cause the message
+- [ ] A page that is already open when a list is turned on
+- [ ] The server's address changes, or it sleeps
+- [ ] Windows 11, and a school domain with its own DNS rules
+- [ ] Student PCs with macOS or Linux (there is no setup script for them)

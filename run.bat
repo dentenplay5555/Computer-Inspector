@@ -51,7 +51,7 @@ if exist build\CMakeCache.txt if /i not "%GEN%"=="Ninja" (
 if not exist build\build.ninja (
   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release || (echo CMake could not set up the build. If it found no C++ compiler: add MinGW g++ to PATH, or install the Visual Studio Build Tools with "Desktop development with C++". & exit /b 1)
 )
-cmake --build build --target server agent || exit /b 1
+cmake --build build --target server agent guard || exit /b 1
 
 rem Ninja puts the .exe files in build\
 set "BIN=build"
