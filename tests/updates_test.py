@@ -82,6 +82,8 @@ try:
     check("not one of our programs", upload(b"hello" * 100)[1].get("error") == "not a program" and state()["builds"] == [])
     r = upload(new); check("upload", r[0] == 200 and r[1]["kind"] == "agent" and r[1]["os"] == osn and r[1]["arch"] == arch, r)
     b = state()["builds"]; check("it is there", len(b) == 1 and b[0]["sha"] == hashlib.sha256(new).hexdigest() and b[0]["size"] == len(new), b)
+    call(adm, "/users/add", {"name": "it", "role": "staff", "password": "password-2", "mine": "test-password"}); it = login("password-2", "it")
+    check("pieces of a program: administrators only", [call(c, "/updates/data", raw=b"x", X_File="0", X_At=0)[0] for c in ("", it, adm)] == [401, 403, 404])
     check("unknown ones", call(adm, "/update", {"id": "nobody"})[0] == 404 and call(adm, "/update", {"group": "g9"})[0] == 404 and call(adm, "/update", {})[0] == 400)
     r = call(adm, "/update", {"id": "PC-1"}); check("update", r == (200, {"ok": True, "n": 1}), r)
     check("done", until(lambda: job().get("st") == "done", 40), (job(), open(os.path.join(tmp, "agent.log")).read()[-600:]))
