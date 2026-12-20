@@ -61,7 +61,7 @@ def it(): return next((x for x in all_() if x["id"] == me_), {})
 def do(what, name=None): r = call(adm, "/service", {"id": "PC-1", "service": name or me_, "what": what}); return "" if r[0] == 200 else (r[1] or {}).get("why") or r[0]
 def ctl(*a): return subprocess.run(a, capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"})
 mac = sys.platform == "darwin"
-me_ = f"ci-test-{os.getpid()}"; mark = tmp + "/mark"
+me_ = "ci-test-service"; mark = tmp + "/mark"
 runs = lambda: int(open(mark).read().count("x")) if os.path.exists(mark) else 0
 if mac:
     unit = f"{home}/Library/LaunchAgents/{me_}.plist"; os.makedirs(os.path.dirname(unit))

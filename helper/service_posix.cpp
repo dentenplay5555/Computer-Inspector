@@ -156,21 +156,26 @@ std::vector<service> service_list(std::string&why) {
     }
     x.clear();
   };
-  std::istringstream i(o);
-  for (std::string l;std::getline(i,l);) {
-    if (l.empty()) {put(); continue;}
-    const size_t e=l.find('='); if (e!=std::string::npos) x[l.substr(0,e)]=l.substr(e+1);
-  }
-  put();
+  auto read=[&]{
+    std::istringstream i(o);
+    for (std::string l;std::getline(i,l);) {
+      if (l.empty()) {put(); continue;}
+      const size_t e=l.find('='); if (e!=std::string::npos) x[l.substr(0,e)]=l.substr(e+1);
+    }
+    put();
+  };
+  read();
   // installed, but not loaded now
   if (run(ctl({"list-unit-files","--type=service","--no-legend","--plain"}),o)==0) {
     std::istringstream u(o);
+    std::vector<std::string> more={"show","-p","Id,Description,LoadState,ActiveState,UnitFileState","--"};
     for (std::string l;std::getline(u,l);) {
       std::istringstream w(l); std::string id,st; w>>id>>st;
       if (id.size()<9||id.compare(id.size()-9,9,"@.service")==0||st=="alias") continue;
       const std::string n=id.substr(0,id.size()-8);
-      if (!m.count(n)) m[n]={n,n,"off",start(st),keep(n)};
+      if (!m.count(n)) {m[n]={n,n,"off",start(st),keep(n)}; more.push_back(id);}
     }
+    if (more.size()>4&&run(ctl(more),o)==0) read();      // their descriptions
   }
   for (auto&[n,s]:m) v.push_back(s);
   return v;
