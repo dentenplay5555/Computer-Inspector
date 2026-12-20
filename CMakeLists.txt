@@ -243,9 +243,9 @@ endif()
 
 # helper: a service with full rights on a student pc, for the remote terminal
 if(WIN32)
-  set(HELPER_PLATFORM helper/term_win.cpp)
+  set(HELPER_PLATFORM helper/term_win.cpp helper/service_win.cpp)
 else()
-  set(HELPER_PLATFORM helper/term_posix.cpp)
+  set(HELPER_PLATFORM helper/term_posix.cpp helper/service_posix.cpp)
 endif()
 add_executable(helper helper/main.cpp ${HELPER_PLATFORM} agent/receive.cpp common/filer.cpp agent/pin.cpp agent/keystore.cpp common/tlspin.cpp common/keys.cpp common/exedir.cpp)
 target_link_libraries(helper PRIVATE ixwebsocket ${MBEDTLS_LIBS})

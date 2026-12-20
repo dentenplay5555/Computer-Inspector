@@ -609,6 +609,17 @@
       #xlist li { grid-template-columns: 44px minmax(0, 1fr) 6em; }
       #xlist .when { display: none; }
     }
+    /* services */
+    #svdlg { width: min(760px, calc(100vw - 32px)); }
+    #svlist { margin: 12px 0 0; border: 1px solid var(--line); border-radius: 8px; height: min(46vh, 440px); overflow: auto; }
+    #svlist label { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 0 8px; min-height: 44px; margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--line); font-weight: 400; cursor: pointer; }
+    #svlist label.on { box-shadow: inset 3px 0 0 var(--accent); }
+    #svlist input { width: 18px; height: 18px; accent-color: var(--accent); }
+    #svlist label > span { min-width: 0; overflow-wrap: anywhere; }
+    #svlist .st { text-align: right; }
+    #svlist .st.failed b { color: var(--crit); }
+    #svlist .st.on b { color: var(--ok); }
+    #svlist p { margin: 0; padding: 16px; }
     .hitrow { margin: 6px 0 0; overflow-wrap: anywhere; }
     /* host control: message to one computer, a group or all */
     #cdlg { width: min(520px, calc(100vw - 32px)); }
@@ -901,6 +912,20 @@
       </form>
       <input type="file" id="xpick" multiple hidden>
       <p class="small" id="xstat" role="status"></p>
+    </dialog>
+    <dialog class="ask" id="svdlg" aria-labelledby="svq">
+      <div class="rbar">
+        <h2 id="svq"></h2>
+        <button type="button" class="btn" id="svfresh"></button>
+        <button type="button" class="btn" id="svclose"></button>
+      </div>
+      <div class="mbar">
+        <div><label for="svfind" id="svfindl"></label><input type="text" id="svfind" autocomplete="off" spellcheck="false" autocapitalize="off"></div>
+        <div><label for="svshow" id="svshowl"></label><select id="svshow"></select></div>
+      </div>
+      <div id="svlist" role="radiogroup" aria-labelledby="svq" tabindex="-1"></div>
+      <div class="mbar" id="svtools"></div>
+      <p class="small" id="svstat" role="status"></p>
     </dialog>
     <dialog class="ask" id="pdlg" aria-labelledby="pq">
       <div class="rbar">
@@ -1624,7 +1649,8 @@
         ${off || !schedules() ? "" : `<button type="button" class="btn" data-key="sch:${esc(m.id)}">${esc(T.schBtn)}</button>`}
         ${off || !staff || !(m.fs || (admin && m.hfs)) ? "" : `<button type="button" class="btn" data-key="fman:${esc(m.id)}">${esc(T.fmBtn)}</button>`}
         ${off || !admin ? "" : `<button type="button" class="btn" data-key="apps:${esc(m.id)}">${esc(T.paBtn)}</button>
-        <button type="button" class="btn" data-key="term:${esc(m.id)}">${esc(T.tmBtn)}</button>`}</div>`}
+        <button type="button" class="btn" data-key="term:${esc(m.id)}">${esc(T.tmBtn)}</button>${m.svc ? `
+        <button type="button" class="btn" data-key="serv:${esc(m.id)}">${esc(T.svBtn)}</button>` : ""}`}</div>`}
       ${hitHTML(m)}
       ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ""}
       ${off ? `<div class="offrow small">${esc(T.noData(fmtDur(m.age)))}</div>` : ""}
@@ -3873,6 +3899,90 @@
   $("xclose").addEventListener("click", () => { $("xdlg").close(); closeMan(); });
   $("xdlg").addEventListener("cancel", e => { if (man && man.form) { e.preventDefault(); mFormEnd(true); } });
   $("xdlg").addEventListener("close", () => { if (!$("xdlg").open) closeMan(); });
+  Object.assign(TXT.th, {
+    svBtn: "บริการ", svTitle: n => `บริการใน ${n}`, svFind: "ค้นหา", svShow: "แสดง", svAll: "ทั้งหมด", svOnly: { on: "ที่ทำงานอยู่", bad: "ที่ควรทำงานแต่ไม่ทำงาน", off: "ที่ไม่ทำงาน" }, svNone: "ไม่พบบริการ",
+    svState: { on: "ทำงานอยู่", off: "ไม่ทำงาน", busy: "กำลังเปลี่ยน", failed: "ล้มเหลว" }, svStart: { auto: "เริ่มเอง", manual: "เริ่มเมื่อต้องใช้", off: "ปิดใช้" }, svHow: "การเริ่ม", svKeep: "จำเป็นต่อระบบ",
+    svDo: { start: "เริ่ม", stop: "หยุด", restart: "เริ่มใหม่" }, svCount: n => `${n} บริการ`, svBusy: n => `${n}: กำลังทำงาน`, svDone: { start: n => `${n} เริ่มแล้ว`, stop: n => `${n} หยุดแล้ว`, restart: n => `${n} เริ่มใหม่แล้ว`, set: n => `${n}: บันทึกการเริ่มแล้ว` },
+    svAsk: { stop: n => `หยุด ${n}?`, restart: n => `เริ่ม ${n} ใหม่?`, off: n => `ปิดใช้ ${n}?` }, svAskBody: "โปรแกรมที่ใช้บริการนี้อาจหยุดทำงาน", svOffBody: "บริการนี้จะเริ่มไม่ได้จนกว่าจะเปิดใช้อีกครั้ง ตอนนี้ยังทำงานต่อจนกว่าจะหยุด",
+    svWhy: { "no permission": "ไม่มีสิทธิ์", "unknown service": "ไม่มีบริการนี้แล้ว", "it is switched off": "บริการถูกปิดใช้ เปลี่ยนการเริ่มก่อน", "it does not answer": "บริการไม่ตอบ", "it cannot be stopped": "หยุดบริการนี้ไม่ได้", "a service it needs does not run": "บริการที่ต้องใช้ไม่ทำงาน", "it has to keep running": "เครื่องหรือการเชื่อมต่อต้องใช้บริการนี้", "it ended by itself, some do when there is nothing to do": "หยุดเองแล้ว บางบริการหยุดเองเมื่อไม่มีงาน", "it is still stopping": "ยังหยุดไม่เสร็จ", "it is still starting": "ยังเริ่มไม่เสร็จ", "still working on it": "ยังทำไม่เสร็จ กดโหลดใหม่ทีหลัง", "still working": "ยังทำไม่เสร็จ กดโหลดใหม่ทีหลัง", "macOS has no such setting": "macOS ไม่มีการตั้งค่านี้", "it has no such setting, others start it": "ไม่มีการตั้งค่านี้ บริการอื่นเป็นตัวเริ่ม", "needs systemd": "ใช้ได้เฉพาะ Linux ที่มี systemd", "too old": "helper เป็นรุ่นเก่า อัปเดตก่อน", "offline": "helper ไม่ได้เชื่อมต่อ" }, svNeeded: w => `บริการอื่นยังใช้อยู่ หยุดก่อน: ${w}`,
+  });
+  Object.assign(TXT.en, {
+    svBtn: "Services", svTitle: n => `Services on ${n}`, svFind: "Search", svShow: "Show", svAll: "All", svOnly: { on: "Running", bad: "Should run but do not", off: "Not running" }, svNone: "No service found",
+    svState: { on: "Running", off: "Not running", busy: "Changing", failed: "Failed" }, svStart: { auto: "starts by itself", manual: "starts when needed", off: "switched off" }, svHow: "How it starts", svKeep: "needed by the system",
+    svDo: { start: "Start", stop: "Stop", restart: "Restart" }, svCount: n => `${n} ${n === 1 ? "service" : "services"}`, svBusy: n => `${n}: working`, svDone: { start: n => `${n} started`, stop: n => `${n} stopped`, restart: n => `${n} restarted`, set: n => `${n}: saved how it starts` },
+    svAsk: { stop: n => `Stop ${n}?`, restart: n => `Restart ${n}?`, off: n => `Switch off ${n}?` }, svAskBody: "Programs that use this service may stop working.", svOffBody: "It cannot be started until it is switched on again. What runs now goes on until it is stopped.",
+    svWhy: { "it is switched off": "it is switched off, change how it starts first", "it has to keep running": "the computer or the connection to it needs this service", "still working": "still working on it, refresh later", "still working on it": "still working on it, refresh later", "too old": "the helper is too old, update it", "offline": "the helper is not connected" }, svNeeded: w => `others still use it, stop these first: ${w}`,
+  });
+  // the services pop-up. sv: the computer it shows, null: closed. cur: the chosen service
+  let sv = null;
+  const svErr = r => { const w = r.j && r.j.why; return !w ? t().schFail[r.status] || t().blErr[""] : w.startsWith("needed by ") ? t().svNeeded(w.slice(10)) : t().svWhy[w] || w; };
+  const svCur = s => s.list.find(x => x.id === s.cur);
+  function svTools() {
+    const s = sv, T = t(); if (!s) return;
+    const x = svCur(s), a = document.activeElement, key = a && a.dataset ? a.dataset.v : "";
+    const b = (k, ok) => `<button type="button" class="btn" data-v="${k}"${x && ok && !s.busy ? "" : " disabled"}>${esc(T.svDo[k])}</button>`;
+    const kinds = ["auto", ...(s.mac ? [] : ["manual"]), "off"];
+    $("svtools").innerHTML = b("start", x && x.state !== "on" && x.start !== "off") + b("stop", x && x.state !== "off" && x.state !== "failed" && !x.keep) + b("restart", x && x.state === "on" && !x.keep)
+      + `<div><label for="svhow">${esc(T.svHow)}</label><select id="svhow" data-v="how"${x && x.start && !x.keep && !s.busy ? "" : " disabled"}>${x && x.start ? "" : `<option>-</option>`}${kinds.map(k => `<option value="${k}"${x && x.start === k ? " selected" : ""}>${esc(T.svStart[k])}</option>`).join("")}</select></div>`;
+    $("svfresh").disabled = s.busy;
+    if (key) { const e = $("svtools").querySelector(`[data-v="${key}"]:not(:disabled)`) || $("svlist").querySelector("input:checked"); if (e) e.focus(); }
+  }
+  function svShow() {
+    const s = sv, T = t(); if (!s) return;
+    const find = $("svfind").value.trim().toLowerCase(), only = $("svshow").value;
+    const had = document.activeElement && document.activeElement.name === "vsel", top = $("svlist").scrollTop;
+    const seen = s.list.filter(x => (x.id + " " + x.name).toLowerCase().includes(find) && (!only || (only === "on" ? x.state === "on" : only === "off" ? x.state !== "on" : x.state === "failed" || (s.autos && x.state === "off" && x.start === "auto"))));
+    if (!seen.some(x => x.id === s.cur)) s.cur = "";
+    $("svlist").innerHTML = seen.map(x => `<label class="${x.id === s.cur ? "on" : ""}"><input type="radio" name="vsel" value="${esc(x.id)}"${x.id === s.cur ? " checked" : ""}><span>${esc(x.name)}${x.name !== x.id ? `<br><span class="small">${esc(x.id)}</span>` : ""}</span><span class="st ${esc(x.state)}"><b>${esc(T.svState[x.state] || x.state)}</b><br><span class="small">${esc([T.svStart[x.start] || "", x.keep ? T.svKeep : ""].filter(Boolean).join(" · "))}</span></span></label>`).join("") || (s.ready ? `<p>${esc(T.svNone)}</p>` : "");
+    $("svlist").scrollTop = top;
+    if (had) { const r = $("svlist").querySelector("input:checked") || $("svlist").querySelector("input"); if (r) r.focus(); }
+    svTools();
+    return seen.length;
+  }
+  async function svLoad() {
+    const s = sv;
+    s.busy = true; svTools(); $("svstat").textContent = t().paWait;
+    const r = await post("/services", { id: s.id });
+    if (sv !== s) return false;
+    s.busy = false;
+    if (!r.ok) { $("svstat").textContent = svErr(r); svTools(); return false; }
+    s.list = r.j.list.filter(x => x && typeof x.id === "string").map(x => ({ ...x, name: String(x.name || x.id), state: String(x.state), start: String(x.start || "") })).sort((a, b) => a.name.localeCompare(b.name));
+    s.ready = true; $("svstat").textContent = t().svCount(svShow());
+    return true;
+  }
+  async function svDo(what) {
+    const s = sv, T = t(), x = s && svCur(s); if (!x || s.busy) return;
+    const back = () => $("svtools").querySelector(`[data-v="${T.svDo[what] ? what : "how"}"]`);
+    if (T.svAsk[what] && !await ask({ title: T.svAsk[what](x.name), body: what === "off" ? T.svOffBody : T.svAskBody, yes: what === "off" ? T.svStart.off : T.svDo[what], no: T.mCancel, back })) { if (sv === s) svTools(); return; }
+    if (sv !== s) return;
+    const from = back(); if (from) from.focus();
+    s.busy = true; $("svstat").textContent = T.svBusy(x.name); for (const b of $("svtools").querySelectorAll("button, select")) if (b !== from) b.disabled = true;
+    const r = await post("/service", { id: s.id, service: x.id, what });
+    if (sv !== s) return;
+    const said = r.ok ? (T.svDone[what] || T.svDone.set)(x.name) : `${x.name}: ${svErr(r)}`;
+    await svLoad();
+    if (sv === s) $("svstat").textContent = said;
+  }
+  function openServ(id) {
+    const T = t(), m = lastDt && lastDt.machines.find(x => x.id === id);
+    if (!m) return;
+    // a mac starts many of them only when needed: not running is no sign of trouble there
+    sv = { id, list: [], cur: "", busy: false, ready: false, mac: /mac/i.test(m.os || ""), autos: /win/i.test(m.os || "") };
+    $("svq").textContent = T.svTitle(nm(m)); $("svfresh").textContent = T.paFresh; $("svclose").textContent = T.paClose; $("svfindl").textContent = T.svFind; $("svshowl").textContent = T.svShow;
+    $("svshow").innerHTML = `<option value="">${esc(T.svAll)}</option>` + Object.entries(T.svOnly).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("");
+    $("svfind").value = $("svstat").textContent = "";
+    svShow(); $("svdlg").showModal(); $("svfind").focus();
+    svLoad();
+  }
+  function closeServ() { const s = sv; sv = null; const b = s && keyBtn("serv:" + s.id); if (b) b.focus(); }
+  $("svlist").addEventListener("change", e => { if (!sv) return; sv.cur = e.target.value; for (const l of $("svlist").querySelectorAll("label")) l.classList.toggle("on", l.contains(e.target)); svTools(); });
+  $("svtools").addEventListener("click", e => { const b = e.target.closest("button[data-v]"); if (b) svDo(b.dataset.v); });
+  $("svtools").addEventListener("change", e => { if (e.target.id === "svhow") svDo(e.target.value); });
+  $("svfind").addEventListener("input", () => { if (sv && sv.ready && !sv.busy) $("svstat").textContent = t().svCount(svShow()); });
+  $("svshow").addEventListener("change", () => { if (sv && sv.ready && !sv.busy) $("svstat").textContent = t().svCount(svShow()); });
+  $("svfresh").addEventListener("click", () => { if (sv && !sv.busy) svLoad(); });
+  $("svclose").addEventListener("click", () => { $("svdlg").close(); closeServ(); });
+  $("svdlg").addEventListener("close", () => { if (!$("svdlg").open) closeServ(); });
   // the programs pop-up. pa: the computer it shows, null: closed. still: asked to quit, but open
   let pa = null;
   const paErr = r => `${t().schFail[r.status] || t().blErr[""]}${r.j && r.j.why ? ` (${r.j.why})` : ""}`;
@@ -4061,6 +4171,8 @@
     if (s) return openSched(s.dataset.key, "pc:" + s.dataset.key.slice(4));
     const f = e.target.closest("button[data-key^='file:']");
     if (f) return openFiles(f.dataset.key, "pc:" + f.dataset.key.slice(5));
+    const v = e.target.closest("button[data-key^='serv:']");
+    if (v) return openServ(v.dataset.key.slice(5));
     const d = e.target.closest("button[data-key^='fman:']");
     if (d) return openMan(d.dataset.key.slice(5));
     const p = e.target.closest("button[data-key^='apps:']");
