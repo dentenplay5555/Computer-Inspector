@@ -202,7 +202,7 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
       {"learn",h.learning(m.id,n)},
       {"name",m.name},{"desc",m.desc},
       {"cpu_model",m.cpu_model},{"cores",m.cores},{"ram_tot_mb",m.ram_tot_mb},
-      {"remote",m.remote},{"input",m.input},{"locked",m.locked},{"block",m.block},{"web",m.web},
+      {"remote",m.remote},{"input",m.input},{"locked",m.locked},{"block",m.block},{"web",m.web},{"helper",m.helper},
       {"hit",m.hit_at?json{{"app",m.hit},{"why",m.hit_why},{"at",m.hit_at},{"site",m.hit_site}}:json()}
     });
   }
@@ -334,7 +334,8 @@ bool core::start(std::string&err) {
 
   // backlog 128 (ixwebsocket's default is 5): a classroom of pcs reconnecting at once after
   // a restart must not be turned away
-  wsr_=std::make_unique<ix::WebSocketServer>(ws_port,"0.0.0.0",128);
+  // (and at most 128 connections): every pc may have two, the agent and the helper
+  wsr_=std::make_unique<ix::WebSocketServer>(ws_port,"0.0.0.0",128,512);
   wsr_->setTLSOptions(tlso);
   wsr_->setOnClientMessageCallback([this](std::shared_ptr<ix::ConnectionState> state,ix::WebSocket&ws,const ix::WebSocketMessagePtr&msg){
     try {
@@ -352,6 +353,12 @@ bool core::start(std::string&err) {
           for (const auto&[rid,v]:remote_) if (v.agent.get()==&ws) seen=rid;
         }
         if (!seen.empty()) view_end(seen,nullptr,4410,"computer disconnected");
+        std::vector<std::string> terms;
+        {
+          std::lock_guard<std::mutex> lock(mu_);
+          for (const auto&[t,v]:terms_) if (v.helper.get()==&ws) terms.push_back(t);
+        }
+        for (auto&t:terms) term_end(t,4410,"computer disconnected");
         {
           std::lock_guard<std::mutex> lock(mu_);
           auto it=conns_.find(&ws);
@@ -368,7 +375,10 @@ bool core::start(std::string&err) {
         break;
       case ix::WebSocketMessageType::Message: {
         if (msg->binary) {                       // screen frame
-          if (rp::is_frame(msg->str)) remote_frame(ws,msg->str);
+          bool helper;
+          {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); helper=it!=conns_.end()&&it->second.helper;}
+          if (helper) helper_out(ws,msg->str);
+          else if (rp::is_frame(msg->str)) remote_frame(ws,msg->str);
           else agent_frame(ws,msg->str);
           break;
         }
@@ -411,15 +421,19 @@ bool core::start(std::string&err) {
         try {
           if (msg->type==ix::WebSocketMessageType::Open) {
             auto h=[&](const char*k){auto it=msg->openInfo.headers.find(k); return it==msg->openInfo.headers.end()?std::string():it->second;};
-            view_open(me,state->getRemoteIp(),msg->openInfo.uri,h("Cookie"),h("Origin"),h("Host"));
+            if (msg->openInfo.uri.rfind("/terminal?",0)==0) term_open(me,state->getRemoteIp(),msg->openInfo.uri,h("Cookie"),h("Origin"),h("Host"));
+            else view_open(me,state->getRemoteIp(),msg->openInfo.uri,h("Cookie"),h("Origin"),h("Host"));
           } else if (msg->type==ix::WebSocketMessageType::Message) {
+            term_msg(*me,msg->str,msg->binary);
             if (!msg->binary&&msg->str.size()<=1024) view_msg(*me,msg->str);
           } else if (msg->type==ix::WebSocketMessageType::Close) {
-            std::string id;
+            std::string id,term;
             {
               std::lock_guard<std::mutex> lock(mu_);
               for (const auto&[rid,v]:remote_) if (v.view==me) id=rid;
+              for (const auto&[t,v]:terms_) if (v.view==me) term=t;
             }
+            if (!term.empty()) term_end(term,0,"");
             if (!id.empty()) view_end(id,me.get(),0,"");
           }
         } catch (const std::exception&e) {
@@ -478,6 +492,16 @@ void core::loop() {
         if (!auth_->session(tok,now_ms())) view_end(id,nullptr,4401,"login ended");
         else if (gone.count(id)) view_end(id,nullptr,4404,"computer removed");
       }
+      std::vector<std::pair<std::string,std::string>> terms;
+      gone.clear();
+      {
+        std::lock_guard<std::mutex> lock(mu_);
+        for (const auto&[id,v]:terms_) {terms.push_back({id,v.token}); if (removed_.count(v.pc)) gone.insert(id);}
+      }
+      for (auto&[id,tok]:terms) {
+        if (auth_->session(tok,now_ms()).role<ADMIN) term_end(id,4401,"login ended");
+        else if (gone.count(id)) term_end(id,4404,"computer removed");
+      }
     }
     if (++tick%10==0) {
       // keys that got old while their pc stayed connected
@@ -490,6 +514,7 @@ void core::loop() {
       for (auto&[w,id]:on) offer_rotation(*w,id);
     }
     std::vector<mah> snp=machines();
+    {const auto hs=helpers(); for (auto&m:snp) m.helper=hs.count(m.id)>0;}
     int64_t n=now_ms();
     watch_pcs(snp,n);
     std::vector<mrow> rows;
@@ -576,7 +601,7 @@ void core::stop() {
   {std::lock_guard<std::mutex> lock(web_mu_); web_.stop();}
   {std::lock_guard<std::mutex> lock(mu_); alerts_.clear();}
   if (http_) {http_->stop(); http_.reset();}
-  {std::lock_guard<std::mutex> lock(mu_); remote_.clear();}
+  {std::lock_guard<std::mutex> lock(mu_); remote_.clear(); terms_.clear();}
   if (wsr_) {wsr_->stop(); wsr_.reset();}
   log(lvl::info,"Server stopped");
 }
@@ -1226,7 +1251,7 @@ void core::agent_open(ix::WebSocket&ws,const std::string&ip) {
     std::lock_guard<std::mutex> lock(mu_);
     size_t unauth_ip=0;
     for (const auto&entry:conns_) if (!entry.second.authed&&entry.second.ip==ip) ++unauth_ip;
-    at_limit=conns_.size()>=256||unauth_ip>=5;
+    at_limit=conns_.size()>=512||unauth_ip>=5;
     if (!at_limit) conns_[&ws]=conn{nonce,"",ip,false,false,now_ms(),0};
   }
   if (at_limit) {log(lvl::warn,"Agent connection limit reached for "+ip); ws.close(); return;}
@@ -1247,6 +1272,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
     if (it==conns_.end()) return;
     c=it->second;
   }
+  if (c.authed&&c.helper&&type!="rekeyed") return helper_msg(ws,ip,c.id,type,txt);
   if (c.authed) {
     if (type=="metrics") hmsg(ip,c.id,txt);
     else if (type=="head") {
@@ -1403,6 +1429,10 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
   };
   std::string id=str("id");
   if (!history::safe_id(id)) return deny("bad_id","An agent without a valid id was refused");
+  // the helper has its own key: the agent's, which the student could get at, opens nothing here
+  const std::string pc=id;
+  const bool helper=str("role")=="helper";
+  if (helper) id=hp::key_id(id);
   std::string key;
   if (type=="join") {
     auto v=keys_->join(id,c.nonce,str("proof"),key);
@@ -1411,7 +1441,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
     if (v==agent_keys::verdict::storage_error) return deny("storage_error","Could not save the new agent key for "+id);
     if (v!=agent_keys::verdict::ok) return deny("bad_join_key",id+" tried to join with a wrong join key");
     log(lvl::info,id+" joined and got its own key");
-    if (auth_) auth_->audit(ip,"agent "+id+" joined");
+    if (auth_) auth_->audit(ip,helper?"helper of "+pc+" joined":"agent "+id+" joined");
   } else {
     auto v=keys_->auth(id,c.nonce,str("sig"));
     if (v==agent_keys::verdict::storage_error) return deny("storage_error","Could not save key rotation for "+id);
@@ -1425,12 +1455,13 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
     if (it==conns_.end()) return;
     it->second.authed=true;
     it->second.id=id;
+    it->second.helper=helper;
     noview_.erase(id);                        // the agent restarted; it may no longer use --no-view
     noctl_.erase(id);                         // nor --no-control
     resume=watch_.count(id)>0;                // the teacher is watching while the agent reconnects
   }
-  if (type=="join") ws.send(json{{"type","welcome"},{"id",id},{"key",key}}.dump());
-  else ws.send(json{{"type","ok"},{"id",id}}.dump());
+  if (type=="join") ws.send(json{{"type","welcome"},{"id",pc},{"key",key}}.dump());
+  else ws.send(json{{"type","ok"},{"id",pc}}.dump());
   offer_rotation(ws,id);
   if (resume) send_stream(id,true,2,60,640);
   } catch (const std::exception&e) {
@@ -1498,7 +1529,7 @@ void core::thumb_tick(int tick) {
     std::map<std::string,std::shared_ptr<ix::WebSocket>> on;   // in a fixed order, for the spreading
     for (const auto&c:all) {
       auto it=conns_.find(c.get());
-      if (it!=conns_.end()&&it->second.authed&&!removed_.count(it->second.id)&&!noview_.count(it->second.id)) on[it->second.id]=c;
+      if (it!=conns_.end()&&it->second.authed&&!it->second.helper&&!removed_.count(it->second.id)&&!noview_.count(it->second.id)) on[it->second.id]=c;
     }
     thumb_every_=(int)on.size()<=sp::THUMB_MANY?sp::THUMB_S:sp::THUMB_MANY_S;
     int i=0;
@@ -1662,13 +1693,16 @@ std::string core::set_password(const std::string&pw,const std::string&who) {
 }
 
 bool core::revoke_key(const std::string&id) {
-  if (!keys_||!keys_->revoke(id)) return false;
+  // its helper's too: whoever had the pc may have had both
+  if (!keys_) return false;
+  const bool a=keys_->revoke(id),h=keys_->revoke(hp::key_id(id));
+  if (!a&&!h) return false;
   // disconnect it now; outside mu_, since closing calls back into the server
   std::vector<std::shared_ptr<ix::WebSocket>> drop;
   if (wsr_) for (const auto&c:wsr_->getClients()) {
     std::lock_guard<std::mutex> lock(mu_);
     auto it=conns_.find(c.get());
-    if (it!=conns_.end()&&it->second.id==id) drop.push_back(c);
+    if (it!=conns_.end()&&(it->second.id==id||it->second.id==hp::key_id(id))) drop.push_back(c);
   }
   for (auto&w:drop) w->close();
   log(lvl::info,"Key of "+id+" revoked; it must join again with the join key");
@@ -1790,6 +1824,142 @@ void core::remote_frame(ix::WebSocket&ws,const std::string&bin) {
   // the agent waits for the browser's answers, so little piles up here; a browser that reads
   // nothing at all must still not fill the memory
   if (view->bufferedAmount()<32u*1024*1024) view->sendBinary(bin);
+}
+
+// ---- remote terminal ----
+std::map<std::string,std::shared_ptr<ix::WebSocket>> core::helpers() {
+  std::map<std::string,std::shared_ptr<ix::WebSocket>> m;
+  std::vector<std::shared_ptr<ix::WebSocket>> all;
+  if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
+  const std::string end=hp::key_id("");
+  std::lock_guard<std::mutex> lock(mu_);
+  for (const auto&c:all) {
+    auto it=conns_.find(c.get());
+    if (it!=conns_.end()&&it->second.authed&&it->second.helper) m[it->second.id.substr(0,it->second.id.size()-end.size())]=c;
+  }
+  return m;
+}
+// close codes as for the view; 4403: not an administrator
+void core::term_open(const std::shared_ptr<ix::WebSocket>&ws,const std::string&ip,const std::string&uri,const std::string&cookie,const std::string&origin,const std::string&host) {
+  const std::string token=cookie_in(cookie,"ci_session"),pre="/terminal?id=";
+  auth::who me;
+  if (auth_&&origin=="https://"+host) me=auth_->session(token,now_ms());
+  if (!me) {ws->close(4401,"login"); return;}
+  if (me.role<ADMIN) {
+    auth_->audit(me.name+" ("+ip+")","not allowed: terminal");
+    ws->close(4403,"administrators only"); return;
+  }
+  std::string id;
+  if (uri.compare(0,pre.size(),pre)!=0||!url_dec(uri.substr(pre.size()),id)) {ws->close(4404,"unknown id"); return;}
+  const auto hs=helpers();
+  const auto h=hs.find(id);
+  const std::string t=rand_hex(hp::SID/2);
+  int bad=0;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    int here=0;
+    for (const auto&[k,v]:terms_) here+=v.pc==id;
+    if (!mah_.count(id)||removed_.count(id)) bad=4404;
+    else if (h==hs.end()||t.size()!=hp::SID) bad=4410;
+    else if (here>=hp::MAX_PC||(int)terms_.size()>=hp::MAX_ALL) bad=4429;
+    else {rterm v; v.view=ws; v.helper=h->second; v.pc=id; v.by=me.name+" ("+ip+")"; v.token=token; terms_[t]=v;}
+  }
+  if (bad) {ws->close((uint16_t)bad,bad==4429?"too many terminals":bad==4410?"computer disconnected":"unknown id"); return;}
+  h->second->send(json{{"type","accounts"},{"t",t}}.dump());
+}
+// from the browser: what is typed is binary, the rest is json
+void core::term_msg(const ix::WebSocket&ws,const std::string&data,bool binary) {
+  std::string t; rterm v;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    for (const auto&[k,x]:terms_) if (x.view.get()==&ws) {t=k; v=x;}
+  }
+  if (t.empty()) return;
+  if (binary) {
+    if (v.asked&&data.size()<=hp::MAX_IN&&v.helper->bufferedAmount()<4u*1024*1024) v.helper->sendBinary(hp::pack(t,data.data(),data.size()));
+    return;
+  }
+  if (data.size()>1024) return;
+  const json j=json::parse(data,nullptr,false);
+  if (!j.is_object()||!j.contains("type")||!j["type"].is_string()) return;
+  auto num=[&](const char*k,int64_t most){return j.contains(k)&&j[k].is_number_unsigned()?(int64_t)std::min<uint64_t>(j[k].get<uint64_t>(),(uint64_t)most):(int64_t)0;};
+  const std::string type=j["type"].get<std::string>();
+  json o={{"t",t}};
+  if (type=="open"&&!v.asked&&j.contains("account")&&j["account"].is_string()) {
+    const std::string who=j["account"].get<std::string>();
+    if (who.empty()||who.size()>256) return;
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      auto it=terms_.find(t);
+      if (it==terms_.end()||it->second.asked) return;
+      it->second.asked=true; it->second.account=who; it->second.since=steady_ms();
+    }
+    // recorded before anything can be typed
+    auth_->audit(v.by,"terminal start "+v.pc+" as "+who);
+    log(lvl::info,"Terminal on "+v.pc+" as "+who+" opened by "+v.by);
+    o["type"]="term_open"; o["account"]=who; o["cols"]=num("cols",500); o["rows"]=num("rows",200);
+  }
+  else if (type=="size"&&v.asked) {o["type"]="term_size"; o["cols"]=num("cols",500); o["rows"]=num("rows",200);}
+  else if (type=="ack"&&v.asked) {o["type"]="term_ack"; o["n"]=num("n",1<<30);}
+  else return;
+  v.helper->send(o.dump(-1,' ',false,json::error_handler_t::replace));
+}
+// code 0: the browser is gone already
+void core::term_end(const std::string&t,int code,const std::string&why) {
+  rterm v;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto it=terms_.find(t);
+    if (it==terms_.end()) return;
+    v=it->second;
+    terms_.erase(it);
+  }
+  if (code!=4410) v.helper->send(json{{"type","term_close"},{"t",t}}.dump());
+  if (v.asked) {
+    auth_->audit(v.by,"terminal stop "+v.pc+" as "+v.account+" ("+std::to_string((steady_ms()-v.since)/1000)+" s"+(why.empty()?"":", "+why)+")");
+    log(lvl::info,"Terminal on "+v.pc+" ended");
+  }
+  if (code) v.view->close((uint16_t)code,why.substr(0,100));
+}
+void core::helper_msg(ix::WebSocket&ws,const std::string&,const std::string&,const std::string&type,const std::string&txt) {
+  const json j=json::parse(txt,nullptr,false);
+  if (!j.is_object()||!j.contains("t")||!j["t"].is_string()||txt.size()>256*1024) return;
+  const std::string t=j["t"].get<std::string>();
+  std::shared_ptr<ix::WebSocket> view;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto it=terms_.find(t);
+    if (it==terms_.end()||it->second.helper.get()!=&ws) return;      // only its own terminals
+    view=it->second.view;
+  }
+  auto say=[&](const json&o){view->send(o.dump(-1,' ',false,json::error_handler_t::replace));};
+  if (type=="accounts"&&j.contains("list")&&j["list"].is_array()) {
+    json a=json::array();
+    for (const auto&x:j["list"])
+      if (a.size()<200&&x.is_object()&&x.contains("name")&&x["name"].is_string())
+        a.push_back({{"name",x["name"]},{"admin",x.contains("admin")&&x["admin"]==true},{"here",x.contains("here")&&x["here"]==true}});
+    say({{"type","accounts"},{"list",a}});
+  }
+  else if (type=="term_on") say({{"type","on"}});
+  else if (type=="term_end") {
+    std::string note,why=j.contains("why")&&j["why"].is_string()?clean_message(j["why"].get<std::string>(),note):std::string();
+    for (char&c:why) if (c=='\n') c=' ';
+    say({{"type","end"},{"why",why}});
+    term_end(t,4000,why);
+  }
+}
+void core::helper_out(const ix::WebSocket&ws,const std::string&bin) {
+  std::string t,d;
+  if (!hp::unpack(bin,t,d)) return;
+  std::shared_ptr<ix::WebSocket> view;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto it=terms_.find(t);
+    if (it==terms_.end()||it->second.helper.get()!=&ws) return;
+    view=it->second.view;
+  }
+  // the helper waits for the browser's answers; this is for one that does not keep to it
+  if (view->bufferedAmount()<8u*1024*1024) view->sendBinary(d);
 }
 
 // a teacher's message for host control: control characters dropped (tabs become spaces,
@@ -2321,7 +2491,7 @@ int core::agent_count() const {
   if (!run_||!wsr_) return 0;
   std::lock_guard<std::mutex> lock(mu_);
   int n=0;
-  for (const auto&c:wsr_->getClients()) {auto it=conns_.find(c.get()); if (it!=conns_.end()&&it->second.authed) n++;}
+  for (const auto&c:wsr_->getClients()) {auto it=conns_.find(c.get()); if (it!=conns_.end()&&it->second.authed&&!it->second.helper) n++;}
   return n;
 }
 

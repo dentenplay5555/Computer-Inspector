@@ -517,6 +517,21 @@
     #rmsg { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; text-align: center; color: #fff; background: rgb(0 0 0 / .6); }
     #rmsg[hidden] { display: none; }
     #rstat { margin: 0; min-height: 1.4em; font-variant-numeric: tabular-nums; }
+    /* remote terminal: always dark, as the colours of programs expect */
+    #tdlg { width: min(1100px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 12px; box-sizing: border-box; }
+    #tdlg.run { height: calc(100dvh - 32px); }
+    #tdlg[open] { display: flex; flex-direction: column; gap: 8px; }
+    #tbox { position: relative; flex: 1; min-height: 0; padding: 8px; background: #10161a; color: #d8dfe1; border-radius: 8px; overflow: hidden; }
+    #tbox:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+    #tscr { height: 100%; overflow-y: auto; font: 14px/18px ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, "DejaVu Sans Mono", "Noto Sans Thai", monospace; white-space: pre; cursor: text; font-variant-ligatures: none; }
+    #tscr div { height: 18px; }
+    #tscr i { display: inline-block; height: 18px; overflow: hidden; vertical-align: top; font-style: inherit; }
+    #tscr .cur { background: #d8dfe1 !important; color: #10161a !important; }
+    #tbox:not(:focus-within) #tscr .cur { background: none !important; color: inherit !important; outline: 1px solid #d8dfe1; outline-offset: -1px; }
+    #tin { position: absolute; left: 8px; bottom: 8px; width: 1px; height: 18px; padding: 0; border: 0; opacity: 0; resize: none; font-size: 16px; outline: none; }
+    #tprobe { position: absolute; visibility: hidden; font: 14px/18px ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, "DejaVu Sans Mono", "Noto Sans Thai", monospace; white-space: pre; }
+    #tstat { margin: 0; min-height: 1.4em; }
+    #twarn { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); font-weight: 600; }
     /* the whole room and the teacher's groups, one row each */
     #groups { padding: 4px 16px 10px; margin-bottom: 16px; }
     .grow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 0; border-bottom: 1px solid var(--line); }
@@ -805,6 +820,24 @@
       </div>
       <div id="rbox" tabindex="-1"><canvas id="rcv" width="16" height="9"></canvas><p id="rmsg" role="status"></p></div>
       <p class="small" id="rstat"></p>
+    </dialog>
+    <dialog class="ask" id="tdlg" aria-labelledby="ttl">
+      <div class="rbar">
+        <h2 id="ttl"></h2>
+        <button type="button" class="btn" id="tagain" hidden></button>
+        <button type="button" class="btn" id="tclose"></button>
+      </div>
+      <form id="tmform" novalidate hidden>
+        <p id="tintro"></p>
+        <label for="tacc" id="taccl"></label>
+        <select id="tacc"></select>
+        <div aria-live="polite"><p id="twarn" hidden></p></div>
+        <div class="acts"><button type="submit" class="btn primary" id="tgo"></button></div>
+      </form>
+      <div id="tsetup" hidden></div>
+      <div id="tbox" hidden><div id="tscr"></div><span id="tprobe" aria-hidden="true"></span>
+        <textarea id="tin" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="tstat"></textarea></div>
+      <p class="small" id="tstat" role="status"></p>
     </dialog>
     <dialog class="ask" id="cdlg" aria-labelledby="cq">
       <form id="cform" novalidate>
@@ -1140,7 +1173,7 @@
   Object.assign(TXT.th, {
     timeline: "ไทม์ไลน์", tlCat: "แสดง", tlPc: "เครื่อง", tlDay: "วันที่", tlFind: "ค้นหา", tlAnyPc: "ทุกเครื่อง", tlMore: "ดูเหตุการณ์ก่อนหน้า", tlFresh: "มีเหตุการณ์ใหม่ กดเพื่อดู",
     tlNone: "ไม่มีเหตุการณ์ที่ตรงกับที่เลือก", tlWait: "กำลังอ่านบันทึก...", tlFail: "อ่านบันทึกไม่สำเร็จ", tlSrv: "เซิร์ฟเวอร์",
-    tlCats: { "": "ทุกเหตุการณ์", pc: "เหตุการณ์ของเครื่อง", block: "การบล็อก", control: "ข้อความ ล็อก และตั้งเวลา", view: "การดูจอและควบคุม", login: "การเข้าสู่ระบบ", agent: "agent และคีย์", setup: "การตั้งค่าอื่น" },
+    tlCats: { "": "ทุกเหตุการณ์", pc: "เหตุการณ์ของเครื่อง", block: "การบล็อก", control: "ข้อความ ล็อก และตั้งเวลา", view: "การดูจอและควบคุม", term: "เทอร์มินัลระยะไกล", login: "การเข้าสู่ระบบ", agent: "agent และคีย์", setup: "การตั้งค่าอื่น" },
     nTitle: "การแจ้งเตือน", nSet: "แจ้งเตือนเมื่อ", nHint: "ใช้กับทุกคนที่เปิดแดชบอร์ดนี้ ไทม์ไลน์บันทึกทุกเหตุการณ์แม้ปิดการแจ้งเตือน", nNone: "ยังไม่มีการแจ้งเตือน", nBell: n => n ? `การแจ้งเตือน ใหม่ ${n} รายการ` : "การแจ้งเตือน",
     nDesk: "แสดงบนเดสก์ท็อปของเครื่องนี้ด้วย เมื่อหน้านี้ไม่ได้อยู่ด้านหน้า", nDeskNo: "เบราว์เซอร์นี้ไม่อนุญาตการแจ้งเตือนบนเดสก์ท็อป", nOpen: "เปิดไทม์ไลน์", nFail: "บันทึกไม่สำเร็จ", nMany: (n, s) => `${s} (${n} รายการ)`,
     nKind: { off: "เครื่องปิด", restart: "เครื่องรีสตาร์ต", crash: "เครื่องดับผิดปกติหรือจอฟ้า", storage: "พื้นที่ดิสก์ใกล้เต็ม", uac: "Windows ขอสิทธิ์ผู้ดูแล (UAC)", login: "ใส่รหัสผ่านแดชบอร์ดผิด", app: "โปรแกรมค้างหรือหยุดทำงาน", offline: "เครื่องขาดการเชื่อมต่อ", block: "โปรแกรมหรือเว็บถูกบล็อก" },
@@ -1153,7 +1186,7 @@
   Object.assign(TXT.en, {
     timeline: "Timeline", tlCat: "Show", tlPc: "Computer", tlDay: "Day", tlFind: "Search", tlAnyPc: "All computers", tlMore: "Show earlier events", tlFresh: "There are new events. Show them",
     tlNone: "No events fit this choice", tlWait: "Reading the log...", tlFail: "The log could not be read", tlSrv: "server",
-    tlCats: { "": "All events", pc: "What happened on computers", block: "Blocking", control: "Messages, locks and schedules", view: "Viewing and control", login: "Logins", agent: "Agents and keys", setup: "Other settings" },
+    tlCats: { "": "All events", pc: "What happened on computers", block: "Blocking", control: "Messages, locks and schedules", view: "Viewing and control", term: "Remote terminal", login: "Logins", agent: "Agents and keys", setup: "Other settings" },
     nTitle: "Notifications", nSet: "Notify about", nHint: "For everyone who uses this dashboard. The timeline has every event, also the ones turned off here.", nNone: "No notifications yet", nBell: n => n ? `Notifications, ${n} new` : "Notifications",
     nDesk: "Also on this computer's desktop, while this page is not in front", nDeskNo: "This browser does not allow desktop notifications", nOpen: "Open the timeline", nFail: "Could not save", nMany: (n, s) => `${s} (${n} times)`,
     nKind: { off: "A computer shuts down", restart: "A computer restarts", crash: "A computer crashed or lost power", storage: "Storage is nearly full", uac: "Windows asks for an administrator (UAC)", login: "A wrong dashboard password", app: "A program crashes or hangs", offline: "A computer loses its connection", block: "A program or website was blocked" },
@@ -1186,6 +1219,28 @@
     uMine: "Your own password", uMineHint: "To make sure it is you.", uSave: "Save", uDel: "Delete", uDelQ: n => `Delete the account ${n}?`, uDelBody: "It will be logged out at once and cannot log in again. Its history in the timeline stays.",
     uErr: { "bad name": "A username can only have a-z 0-9 . _ -", exists: "That username is taken", "too short": "The password needs at least 8 characters", wrong: "Your own password is wrong", "last admin": "There must be at least one administrator", self: "You cannot lower, turn off or delete your own account", unknown: "That account is gone", "too many": "There are too many accounts" },
     uFail: "Could not save", uLoad: "Loading...", emptyTeacher: "Ask IT staff or an administrator to add the student computers.", roleNew: "An administrator changed the role of this account",
+  });
+  Object.assign(TXT.th, {
+    tmBtn: "เทอร์มินัล", tmTitle: n => `เทอร์มินัลบน ${n}`, tmWait: "กำลังเชื่อมต่อ...", tmAcc: "เปิดในชื่อบัญชี", tmOpen: "เปิดเทอร์มินัล", tmAgain: "เปิดใหม่",
+    tmIntro: "คำสั่งจะทำงานบนเครื่องนั้นทันที นักเรียนมองไม่เห็นหน้าต่างนี้ ไทม์ไลน์บันทึกว่าใครเปิดเมื่อไร แต่ไม่บันทึกสิ่งที่พิมพ์",
+    tmAdm: "ผู้ดูแล", tmStd: "ไม่ใช่ผู้ดูแล", tmHere: "กำลังใช้เครื่องอยู่",
+    tmWarn: n => `${n} ไม่ใช่ผู้ดูแลเครื่อง บางคำสั่งอาจใช้ไม่ได้ เช่น ติดตั้งโปรแกรม จัดการบริการ หรือแก้ไฟล์ของระบบ`,
+    tmOn: (a, adm) => `${a} (${adm ? "ผู้ดูแล" : "ไม่ใช่ผู้ดูแล"}) · กด Ctrl+Alt+Shift พร้อมกันเพื่อออกจากเทอร์มินัล`, tmOver: "เทอร์มินัลนี้จบแล้ว", tmFail: w => `เปิดไม่สำเร็จ: ${w}`, tmInput: "พิมพ์คำสั่ง",
+    tmEnd: { 4401: "หมดเวลาการเข้าสู่ระบบ กรุณาเข้าสู่ระบบอีกครั้ง", 4403: "เฉพาะผู้ดูแลระบบ", 4404: "ไม่พบเครื่องนี้", 4410: "เครื่องนี้หลุดการเชื่อมต่อ", 4429: "เปิดเทอร์มินัลครบจำนวนแล้ว ปิดอันอื่นก่อน" }, tmLost: "การเชื่อมต่อขาด",
+    tmNo: "เครื่องนี้ยังไม่ได้ติดตั้งตัวช่วย (helper) ซึ่งเทอร์มินัลต้องใช้ หรือตัวช่วยไม่ได้ทำงานอยู่",
+    tmHow: win => win ? "คัดลอก helper.exe และ setup/helper.ps1 ไปไว้ด้วยกันบนเครื่องนั้น แล้วรันคำสั่งนี้ครั้งเดียวใน PowerShell ที่เปิดแบบผู้ดูแล:" : "คัดลอก helper และ setup/helper.sh ไปไว้ด้วยกันบนเครื่องนั้น แล้วรันคำสั่งนี้ครั้งเดียว:",
+    tmKey: "ตัวติดตั้งจะถาม join key ซึ่งอยู่ในหน้าต่างเพิ่มเครื่อง",
+  });
+  Object.assign(TXT.en, {
+    tmBtn: "Terminal", tmTitle: n => `Terminal on ${n}`, tmWait: "Connecting...", tmAcc: "Open as", tmOpen: "Open terminal", tmAgain: "Open again",
+    tmIntro: "Commands run on that computer at once. The student does not see this window. The timeline records who opened it and when, not what was typed.",
+    tmAdm: "administrator", tmStd: "not an administrator", tmHere: "signed in now",
+    tmWarn: n => `${n} is not an administrator of that computer. Some commands may not work, such as installing programs, managing services or changing system files.`,
+    tmOn: (a, adm) => `${a} (${adm ? "administrator" : "not an administrator"}) · Press Ctrl+Alt+Shift together to leave the terminal`, tmOver: "This terminal has ended", tmFail: w => `Could not open it: ${w}`, tmInput: "Type commands",
+    tmEnd: { 4401: "Your session ended. Please log in again.", 4403: "Administrators only", 4404: "Unknown computer", 4410: "The computer disconnected", 4429: "Too many terminals are open. Close another one first" }, tmLost: "The connection was lost",
+    tmNo: "The helper, which the terminal needs, is not installed on this computer or is not running.",
+    tmHow: win => win ? "Copy helper.exe and setup/helper.ps1 into one folder on that computer, then run this once in PowerShell as administrator:" : "Copy helper and setup/helper.sh into one folder on that computer, then run this once:",
+    tmKey: "It asks for the join key, which is in the window for adding a computer.",
   });
   const STATES = ["ok", "warn", "crit", "offline"];
   // group alerts: texts per kind. Always "likely", never a certain cause.
@@ -1443,7 +1498,8 @@
       ${!can || (off && !m.locked) ? "" : `<div class="watchrow">
         ${off ? "" : `<button type="button" class="btn" data-key="msg:${esc(m.id)}">${esc(T.msgBtn)}</button>`}
         <button type="button" class="btn" data-key="lock:${esc(m.id)}"${busy.has("lock:" + m.id) ? " disabled" : ""}>${esc(m.locked ? T.unlockBtn : T.lockBtn)}</button>
-        ${off || !schedules() ? "" : `<button type="button" class="btn" data-key="sch:${esc(m.id)}">${esc(T.schBtn)}</button>`}</div>`}
+        ${off || !schedules() ? "" : `<button type="button" class="btn" data-key="sch:${esc(m.id)}">${esc(T.schBtn)}</button>`}
+        ${off || !admin ? "" : `<button type="button" class="btn" data-key="term:${esc(m.id)}">${esc(T.tmBtn)}</button>`}</div>`}
       ${hitHTML(m)}
       ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ""}
       ${off ? `<div class="offrow small">${esc(T.noData(fmtDur(m.age)))}</div>` : ""}
@@ -2224,7 +2280,7 @@
       if (el._html === h || (el === document.activeElement && el._html && el._lang === lang)) return;
       const was = el.value; el.innerHTML = h; el._html = h; el._lang = lang; el.value = opts.some(([v]) => v === was) ? was : "";
     };
-    fill($("tcat"), Object.entries(T.tlCats).filter(([k]) => staff || !["login", "agent", "setup"].includes(k)));
+    fill($("tcat"), Object.entries(T.tlCats).filter(([k]) => staff || !["login", "agent", "setup", "term"].includes(k)));
     fill($("tpc"), [["", T.tlAnyPc], ...(lastDt ? lastDt.machines : []).map(m => [m.id, nm(m)])]);
     if (lastDt && !tl.busy && Date.now() - tl.at > 2500 && (lastDt.log !== tl.log || tl.bad)) {
       if (tl.pages <= 1) tlLoad(false); else tl.fresh = true;       // reading further down: do not jump
@@ -2738,6 +2794,358 @@
   // host control: POST /control waits for the computer's answer (up to 4 s), so the notice
   // says what really happened there
   let cTo = null;               // the button the pop-up came from: "msg:<id>", "gmsg:<group>", "lock:<id>" or "glock:<group>"
+  // ---- remote terminal ----
+  // what a program prints, as a screen: the part of xterm's language that powershell, bash, vim,
+  // nano, top and the like use. one cell: its text and its look ("fg;bg;flags", "" is plain)
+  const zero = c => /^[\p{M}\u200b-\u200f\ufe0f]$/u.test(c);
+  const wide = c => { const n = c.codePointAt(0); return n >= 0x1100 && (n <= 0x115f || (n >= 0x2e80 && n <= 0xa4cf) || (n >= 0xac00 && n <= 0xd7a3) || (n >= 0xf900 && n <= 0xfaff) || (n >= 0xfe30 && n <= 0xfe6f) || (n >= 0xff00 && n <= 0xff60) || (n >= 0xffe0 && n <= 0xffe6) || (n >= 0x1f300 && n <= 0x1f64f) || (n >= 0x1f900 && n <= 0x1f9ff) || (n >= 0x20000 && n <= 0x3fffd)); };
+  const PAL = ["#3b464b", "#f07178", "#8fd18a", "#e6c15c", "#7fb2f5", "#d19af0", "#6fd3d8", "#d8dfe1", "#8a989b", "#ff9a9e", "#b5e8b0", "#ffe08a", "#a9ccff", "#e6bfff", "#a0eef2", "#ffffff"];
+  const pal = n => n < 16 ? PAL[n] : n >= 232 ? `rgb(${[0, 0, 0].fill(8 + (n - 232) * 10)})` : `rgb(${[Math.floor((n - 16) / 36), Math.floor((n - 16) / 6) % 6, (n - 16) % 6].map(v => v ? 55 + v * 40 : 0)})`;
+  const BOX = { j: "┘", k: "┐", l: "┌", m: "└", n: "┼", q: "─", t: "├", u: "┤", v: "┴", w: "┬", x: "│", a: "▒", "`": "◆", f: "°", g: "±", o: "⎺", s: "⎽", "~": "·" };
+  class Screen {
+    constructor(cols, rows, reply) { this.c = cols; this.r = rows; this.reply = reply; this.past = []; this.rest = ""; this.reset(); }
+    reset() {
+      this.x = this.y = 0; this.wrap = false; this.look = ""; this.pen = { fg: "", bg: "", f: 0 }; this.top = 0; this.bot = this.r - 1;
+      this.rows = Array.from({ length: this.r }, () => this.blank()); this.other = null; this.saved = null;
+      this.show = true; this.auto = true; this.app = false; this.brk = false; this.org = false; this.ins = false; this.g = ["B", "B"]; this.gl = 0; this.all = true; this.last = " ";
+    }
+    // only the background stays on what is cleared
+    blank(n = this.c) { const l = this.pen && this.pen.bg ? `;${this.pen.bg};0` : ""; return { ch: Array(n).fill(" "), st: Array(n).fill(l), dirty: true }; }
+    up(n = 1) { for (; n-- > 0;) { const o = this.rows.splice(this.top, 1)[0]; if (!this.top && !this.other) this.past.push(o); this.rows.splice(this.bot, 0, this.blank()); } }
+    down(n = 1) { for (; n-- > 0;) { this.rows.splice(this.bot, 1); this.rows.splice(this.top, 0, this.blank()); } }
+    nl() { if (this.y === this.bot) this.up(); else if (this.y < this.r - 1) this.y++; this.wrap = false; }
+    go(x, y) { this.x = Math.max(0, Math.min(this.c - 1, x)); this.y = Math.max(0, Math.min(this.r - 1, y)); this.wrap = false; }
+    clear(y, a, b) { const l = this.rows[y], e = this.blank(1).st[0]; for (let i = a; i < b; i++) { l.ch[i] = " "; l.st[i] = e; } l.dirty = true; }
+    put(c) {
+      if (this.g[this.gl] === "0" && BOX[c]) c = BOX[c];
+      if (zero(c)) {                          // thai vowels and tone marks belong to the letter before
+        let x = this.wrap ? this.x : this.x - 1; const l = this.rows[this.y];
+        if (x > 0 && l.ch[x] === "") x--;
+        if (x >= 0 && l.ch[x].length < 12) { l.ch[x] += c; l.dirty = true; }
+        return;
+      }
+      const w = wide(c) ? 2 : 1;
+      if (this.wrap || this.x + w > this.c) { if (this.auto) { this.x = 0; this.nl(); } else this.x = this.c - w; this.wrap = false; }
+      const l = this.rows[this.y];
+      if (this.ins) { l.ch.splice(this.x, 0, ...Array(w).fill(" ")); l.st.splice(this.x, 0, ...Array(w).fill("")); l.ch.length = l.st.length = this.c; }
+      if (l.ch[this.x] === "" && this.x) l.ch[this.x - 1] = " ";   // over half of a wide one
+      l.ch[this.x] = c; l.st[this.x] = this.look;
+      if (w === 2) { l.ch[this.x + 1] = ""; l.st[this.x + 1] = this.look; }
+      if (l.ch[this.x + w] === "") l.ch[this.x + w] = " ";
+      l.dirty = true; this.last = c;
+      if (this.x + w >= this.c) { this.x = this.c - 1; this.wrap = true; } else this.x += w;
+    }
+    write(s) {
+      s = this.rest + s; this.rest = "";
+      for (let i = 0; i < s.length;) {
+        const c = s[i];
+        if (c === "\x1b") {
+          const n = this.esc(s, i);
+          if (!n) { if (s.length - i < 65536) this.rest = s.slice(i); return; }   // the end is still to come
+          i += n; continue;
+        }
+        i++;
+        if (c >= " " && c !== "\x7f") { const u = String.fromCodePoint(s.codePointAt(i - 1)); i += u.length - 1; this.put(u); }
+        else if (c === "\n" || c === "\v" || c === "\f") this.nl();
+        else if (c === "\r") { this.x = 0; this.wrap = false; }
+        else if (c === "\b") { if (this.x) this.x--; this.wrap = false; }
+        else if (c === "\t") this.go((this.x >> 3) * 8 + 8, this.y);
+        else if (c === "\x0e") this.gl = 1; else if (c === "\x0f") this.gl = 0;
+      }
+      if (this.past.length > 3000) { this.cut = (this.cut || 0) + this.past.length - 2000; this.past.splice(0, this.past.length - 2000); }
+    }
+    // how long the sequence at i is; 0: not all of it is here
+    esc(s, i) {
+      const k = s[i + 1];
+      if (k === undefined) return 0;
+      if (k === "[") {
+        let e = i + 2; while (e < s.length && s.charCodeAt(e) >= 0x20 && s.charCodeAt(e) < 0x40) e++;
+        if (e >= s.length) return 0;
+        this.csi(s.slice(i + 2, e), s[e]); return e - i + 1;
+      }
+      if (k === "]" || k === "P" || k === "_" || k === "^" || k === "X") {       // titles and the like: not used
+        for (let e = i + 2; e < s.length; e++) {
+          if (s[e] === "\x07") return e - i + 1;
+          if (s[e] === "\x1b") return e + 1 >= s.length ? 0 : s[e + 1] === "\\" ? e - i + 2 : e - i;
+        }
+        return 0;
+      }
+      if ("()*+-./#% ".includes(k)) {
+        if (s[i + 2] === undefined) return 0;
+        if (k === "(") this.g[0] = s[i + 2]; if (k === ")") this.g[1] = s[i + 2];
+        return 3;
+      }
+      if (k === "7") this.save(); else if (k === "8") this.back();
+      else if (k === "D") this.nl(); else if (k === "E") { this.x = 0; this.nl(); }
+      else if (k === "M") { if (this.y === this.top) this.down(); else if (this.y) this.y--; this.wrap = false; }
+      else if (k === "c") this.reset();
+      return 2;
+    }
+    save() { this.saved = { x: this.x, y: this.y, look: this.look, pen: { ...this.pen }, g: [...this.g], gl: this.gl }; }
+    back() { const v = this.saved; if (!v) return this.go(0, 0); this.go(v.x, v.y); this.look = v.look; this.pen = { ...v.pen }; this.g = [...v.g]; this.gl = v.gl; }
+    csi(p, f) {
+      const pre = /^[?>=<]/.test(p) ? p[0] : "", mid = /[ !"$']/.test(p);
+      const a = p.replace(/^[?>=<]/, "").split(";").map(v => parseInt(v, 10)), n = Math.min(Math.max(1, a[0] || 1), 5000), y = this.y, x = this.x, l = this.rows[y];
+      if (mid) return;
+      if (pre === "?") { if (f === "h" || f === "l") a.forEach(m => this.mode(m, f === "h")); return; }
+      if (pre) { if (pre === ">" && f === "c") this.reply("\x1b[>0;10;0c"); return; }
+      const lim = this.org ? this.top : 0;
+      if (f === "A") this.go(x, Math.max(y >= this.top ? this.top : 0, y - n));
+      else if (f === "B" || f === "e") this.go(x, Math.min(y <= this.bot ? this.bot : this.r - 1, y + n));
+      else if (f === "C" || f === "a") this.go(x + n, y); else if (f === "D") this.go(x - n, y);
+      else if (f === "E") this.go(0, y + n); else if (f === "F") this.go(0, y - n);
+      else if (f === "G" || f === "`") this.go(n - 1, y); else if (f === "d") this.go(x, lim + n - 1);
+      else if (f === "H" || f === "f") this.go((a[1] || 1) - 1, lim + n - 1);
+      else if (f === "J") {
+        const m = a[0] || 0;
+        if (m === 3) { this.cut = (this.cut || 0) + this.past.length; this.past = []; return; }
+        if (m === 0) this.clear(y, x, this.c); if (m === 1) this.clear(y, 0, x + 1);
+        for (let i = 0; i < this.r; i++) if (m === 2 || (m === 0 && i > y) || (m === 1 && i < y)) this.clear(i, 0, this.c);
+      }
+      else if (f === "K") this.clear(y, a[0] ? 0 : x, a[0] === 1 ? x + 1 : this.c);
+      else if (f === "X") this.clear(y, x, Math.min(this.c, x + n));
+      else if (f === "P" || f === "@") {
+        const e = this.blank(Math.min(n, this.c - x)), at = f === "P" ? this.c : x;
+        if (f === "P") { l.ch.splice(x, e.ch.length); l.st.splice(x, e.ch.length); l.ch.push(...e.ch); l.st.push(...e.st); }
+        else { l.ch.splice(at, 0, ...e.ch); l.st.splice(at, 0, ...e.st); l.ch.length = l.st.length = this.c; }
+        l.dirty = true;
+      }
+      else if (f === "L" || f === "M") {
+        if (y < this.top || y > this.bot) return;
+        for (let k = Math.min(n, this.bot - y + 1); k-- > 0;) { this.rows.splice(f === "L" ? this.bot : y, 1); this.rows.splice(f === "L" ? y : this.bot, 0, this.blank()); }
+        this.x = 0; this.wrap = false;
+      }
+      else if (f === "S") this.up(Math.min(n, this.r)); else if (f === "T") this.down(Math.min(n, this.r));
+      else if (f === "b") { for (let k = Math.min(n, this.c * this.r); k-- > 0;) this.put(this.last); }
+      else if (f === "r") { const t = (a[0] || 1) - 1, b = Math.min(this.r, a[1] || this.r) - 1; if (t < b) { this.top = t; this.bot = b; this.go(0, this.org ? t : 0); } }
+      else if (f === "s") this.save(); else if (f === "u") this.back();
+      else if (f === "h" || f === "l") { if (a[0] === 4) this.ins = f === "h"; }
+      else if (f === "n") { if (a[0] === 6) this.reply(`\x1b[${y - lim + 1};${x + 1}R`); else if (a[0] === 5) this.reply("\x1b[0n"); }
+      else if (f === "c") this.reply("\x1b[?1;2c");
+      else if (f === "m") this.sgr(p);
+    }
+    mode(m, on) {
+      if (m === 1) this.app = on; else if (m === 6) { this.org = on; this.go(0, on ? this.top : 0); } else if (m === 7) this.auto = on;
+      else if (m === 25) this.show = on; else if (m === 2004) this.brk = on;
+      else if (m === 47 || m === 1047 || m === 1049) {      // a screen of its own for vim, less, top
+        if (on === !!this.other) return;
+        if (on) { if (m === 1049) this.save(); this.other = this.rows; this.rows = Array.from({ length: this.r }, () => this.blank()); }
+        else { this.rows = this.other; this.other = null; if (m === 1049) this.back(); }
+        this.top = 0; this.bot = this.r - 1; this.all = true;
+      }
+    }
+    sgr(p) {
+      const v = (p || "0").split(/[;:]/).map(x => parseInt(x, 10) || 0), q = this.pen, F = { 1: 1, 2: 2, 3: 4, 4: 8, 7: 16, 8: 32, 9: 64 }, N = { 22: 3, 23: 4, 24: 8, 27: 16, 28: 32, 29: 64 };
+      for (let i = 0; i < v.length; i++) {
+        const n = v[i];
+        if (!n) { q.fg = q.bg = ""; q.f = 0; }
+        else if (F[n]) q.f |= F[n]; else if (N[n]) q.f &= ~N[n];
+        else if (n >= 30 && n <= 37) q.fg = pal(n - 30); else if (n >= 90 && n <= 97) q.fg = pal(n - 82); else if (n === 39) q.fg = "";
+        else if (n >= 40 && n <= 47) q.bg = pal(n - 40); else if (n >= 100 && n <= 107) q.bg = pal(n - 92); else if (n === 49) q.bg = "";
+        else if (n === 38 || n === 48) {
+          let c = "";
+          if (v[i + 1] === 5) { c = pal(Math.min(255, v[i + 2] || 0)); i += 2; }
+          else if (v[i + 1] === 2) { c = `rgb(${[v[i + 2], v[i + 3], v[i + 4]].map(x => Math.min(255, x || 0))})`; i += 4; }
+          if (c) q[n === 38 ? "fg" : "bg"] = c;
+        }
+      }
+      this.look = q.fg || q.bg || q.f ? `${q.fg};${q.bg};${q.f}` : "";
+    }
+    size(c, r) {
+      const fit = rows => {
+        for (const l of rows) { while (l.ch.length < c) { l.ch.push(" "); l.st.push(""); } l.ch.length = l.st.length = c; l.dirty = true; }
+        return rows;
+      };
+      while (this.r > r) {                    // smaller: empty lines below go first, then the oldest
+        if (this.y < this.r - 1) this.rows.pop(); else { const o = this.rows.shift(); if (!this.other) this.past.push(o); this.y--; }
+        if (this.other) this.other.pop();
+        this.r--;
+      }
+      this.c = c;
+      while (this.r < r) { this.rows.push(this.blank()); if (this.other) this.other.push(this.blank()); this.r++; }
+      fit(this.rows); if (this.other) fit(this.other);
+      this.top = 0; this.bot = r - 1; this.go(this.x, this.y); this.all = true;
+    }
+  }
+  const lookCss = st => {
+    let [fg, bg, f] = st.split(";"); f = +f;
+    if (f & 16) [fg, bg] = [bg || "#10161a", fg || "#d8dfe1"];
+    return (fg ? `color:${fg};` : "") + (bg ? `background:${bg};` : "") + (f & 1 ? "font-weight:700;" : "") + (f & 2 ? "opacity:.7;" : "") + (f & 4 ? "font-style:italic;" : "")
+      + (f & 72 ? `text-decoration:${f & 8 ? "underline" : ""} ${f & 64 ? "line-through" : ""};` : "") + (f & 32 ? "visibility:hidden;" : "");
+  };
+  function lineHTML(l, cur) {
+    let end = l.ch.length; while (end > 0 && l.ch[end - 1] === " " && !l.st[end - 1] && end - 1 !== cur) end--;
+    let h = "", run = "", st = "";
+    const flush = () => { if (run) h += st ? `<span style="${st}">${esc(run)}</span>` : esc(run); run = ""; };
+    for (let i = 0; i < end; i++) {
+      const c = l.ch[i], s = l.st[i] ? lookCss(l.st[i]) : "";
+      if (c === "") continue;
+      // letters from other fonts are not as wide as a cell: each gets its own box
+      if (i === cur || !/^[ -~\u2500-\u259f]$/.test(c)) { flush(); h += `<i${i === cur ? ' class="cur"' : ""} style="width:${l.ch[i + 1] === "" ? 2 : 1}ch;${s}">${esc(c)}</i>`; continue; }
+      if (s !== st) { flush(); st = s; }
+      run += c;
+    }
+    flush();
+    return h;
+  }
+  let tm = null;                              // the open terminal
+  function tmDraw(s) {
+    if (s.raf) return;
+    s.raf = requestAnimationFrame(() => {
+      s.raf = 0;
+      const b = $("tscr"), v = s.scr, low = b.scrollHeight - b.scrollTop - b.clientHeight < 30;
+      for (; v.cut > 0; v.cut--) if (s.done > 0) { b.firstChild.remove(); s.done--; }
+      // lines that went up stay as they are; the screen itself is the last rows
+      while (s.done < v.past.length) {
+        const d = document.createElement("div"); d.innerHTML = lineHTML(v.past[s.done], -1);
+        b.insertBefore(d, b.children[s.done] || null); s.done++;
+      }
+      while (b.children.length < s.done + v.r) b.appendChild(document.createElement("div"));
+      while (b.children.length > s.done + v.r) b.lastChild.remove();
+      const cy = v.show && !s.dead ? v.y : -1;
+      v.rows.forEach((l, i) => {
+        const d = b.children[s.done + i];
+        if (!v.all && !l.dirty && d._l === l && i !== cy && i !== s.cy) return;
+        d.innerHTML = lineHTML(l, i === cy ? v.x : -1); d._l = l; l.dirty = false;
+      });
+      v.all = false; s.cy = cy;
+      if (low || s.low) { b.scrollTop = b.scrollHeight; s.low = false; }
+    });
+  }
+  function tmFit() {
+    const s = tm; if (!s || !s.scr) return;
+    const b = $("tscr"), w = $("tprobe").getBoundingClientRect().width / 50;
+    if (!w || !b.clientHeight) return;
+    const c = Math.max(20, Math.min(500, Math.floor((b.clientWidth - 2) / w))), r = Math.max(4, Math.min(200, Math.floor(b.clientHeight / 18)));
+    if (c === s.scr.c && r === s.scr.r) return;
+    s.scr.size(c, r); s.low = true; tmDraw(s);
+    clearTimeout(s.sz); s.sz = setTimeout(() => s.say({ type: "size", cols: c, rows: r }), s.live ? 120 : 0);
+  }
+  new ResizeObserver(tmFit).observe($("tbox"));
+  const tmEnc = new TextEncoder();
+  // what is typed. long pastes go in pieces that the server takes
+  function tmType(x) {
+    const s = tm; if (!s || !s.live || !x) return;
+    const b = tmEnc.encode(x);
+    for (let i = 0; i < b.length; i += 32768) if (s.ws.readyState === 1) s.ws.send(b.slice(i, i + 32768));
+    s.low = true;
+  }
+  function tmPaste(x) {
+    if (!tm || !tm.scr) return;
+    x = x.replace(/\r?\n/g, "\r");
+    tmType(tm.scr.brk ? `\x1b[200~${x.replace(/\x1b/g, "")}\x1b[201~` : x);
+  }
+  function tmStop(s, text) {                  // over, but what it printed can still be read
+    if (s.dead) return;
+    s.dead = true; s.live = false;
+    $("tstat").textContent = text; $("tagain").hidden = false; $("tmform").hidden = true;
+    if (s.scr) tmDraw(s);
+    if (tm === s) $("tagain").focus();
+  }
+  function tmSetup(m) {
+    const T = t(), win = /win/i.test(m.os) && !/darwin/i.test(m.os), args = win ? ["-Server", "-Pin", "-Id"] : ["--server", "--pin", "--id"];
+    const cmd = `${win ? "powershell -ExecutionPolicy Bypass -File helper.ps1" : "sudo sh helper.sh"} ${args[0]} ${serverHost()} ${args[1]} ${pin || "PIN"} ${args[2]} ${m.id}`;
+    $("tsetup").innerHTML = `<p>${esc(T.tmNo)}</p><p>${esc(T.tmHow(win))}</p><code>${esc(cmd)}</code><p>${esc(T.tmKey)}</p>`;
+    $("tsetup").hidden = false; $("tstat").textContent = "";
+  }
+  function tmWarnShow() {
+    const a = tm && tm.list && tm.list[$("tacc").value];
+    $("twarn").hidden = !a || a.admin; $("twarn").textContent = a && !a.admin ? t().tmWarn(a.name) : "";
+  }
+  function openTerm(id) {
+    const T = t(), m = lastDt && lastDt.machines.find(x => x.id === id);
+    if (!m || !admin) return;
+    closeTerm();
+    $("ttl").textContent = T.tmTitle(nm(m)); $("tclose").textContent = T.close; $("tagain").textContent = T.tmAgain;
+    $("tintro").textContent = T.tmIntro; $("taccl").textContent = T.tmAcc; $("tgo").textContent = T.tmOpen; $("tin").setAttribute("aria-label", T.tmInput);
+    for (const x of ["tagain", "tmform", "tsetup", "tbox", "twarn"]) $(x).hidden = true;
+    $("tdlg").classList.remove("run"); $("tscr").replaceChildren(); $("tprobe").textContent = "M".repeat(50);
+    $("tstat").textContent = T.tmWait;
+    const s = tm = { id, list: null, scr: null, live: false, dead: false, done: 0, cy: -1, low: true, ack: 0, dec: new TextDecoder() };
+    if (!$("tdlg").open) $("tdlg").showModal();
+    $("tclose").focus();
+    if (!m.helper) { s.dead = true; return tmSetup(m); }
+    const ws = s.ws = new WebSocket(`${location.protocol === "http:" ? "ws" : "wss"}://${location.host}/terminal?id=${encodeURIComponent(id)}`);
+    ws.binaryType = "arraybuffer";
+    s.say = o => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
+    ws.onmessage = e => {
+      if (tm !== s || s.dead) return;
+      if (typeof e.data !== "string") {
+        if (!s.scr) return;
+        s.scr.write(s.dec.decode(e.data, { stream: true })); tmDraw(s);
+        s.ack += e.data.byteLength;
+        if (s.ack >= 16384) { s.say({ type: "ack", n: s.ack }); s.ack = 0; }
+        return;
+      }
+      let j; try { j = JSON.parse(e.data); } catch (x) { return; }
+      if (j.type === "accounts" && !s.list) {
+        s.list = j.list; const T = t();
+        $("tacc").innerHTML = s.list.map((a, i) => `<option value="${i}">${esc(`${a.name} (${[a.admin ? T.tmAdm : T.tmStd, a.here ? T.tmHere : ""].filter(Boolean).join(", ")})`)}</option>`).join("");
+        $("tmform").hidden = false; $("tstat").textContent = ""; tmWarnShow(); $("tacc").focus();
+      }
+      else if (j.type === "on") { s.live = true; $("tstat").textContent = t().tmOn(s.acc.name, s.acc.admin); $("tin").value = ""; $("tin").focus(); }
+      else if (j.type === "end") tmStop(s, j.why ? t().tmFail(j.why) : t().tmOver);
+    };
+    ws.onclose = e => { if (tm === s) tmStop(s, t().tmEnd[e.code] || t().tmLost); };
+  }
+  function closeTerm() {
+    const s = tm; tm = null;
+    if (!s) return;
+    if (s.raf) cancelAnimationFrame(s.raf);
+    if (s.ws) s.ws.close();
+    $("tscr").replaceChildren(); $("tin").value = "";
+    const b = keyBtn("term:" + s.id); if (b) b.focus();
+  }
+  $("tacc").addEventListener("change", tmWarnShow);
+  $("tmform").addEventListener("submit", e => {
+    e.preventDefault();
+    const s = tm, a = s && s.list && s.list[$("tacc").value];
+    if (!a || s.acc) return;
+    s.acc = a;
+    $("tmform").hidden = true; $("tbox").hidden = false; $("tdlg").classList.add("run"); $("tstat").textContent = t().tmWait;
+    s.scr = new Screen(80, 24, tmType);
+    tmFit();
+    s.say({ type: "open", account: a.name, cols: s.scr.c, rows: s.scr.r });
+  });
+  $("tclose").addEventListener("click", () => { $("tdlg").close(); closeTerm(); });
+  $("tagain").addEventListener("click", () => { if (tm) openTerm(tm.id); });
+  $("tdlg").addEventListener("close", () => { if (!$("tdlg").open) closeTerm(); });
+  $("tdlg").addEventListener("cancel", e => { if (tm && tm.live) e.preventDefault(); });      // escape is for the program there
+  $("tbox").addEventListener("mouseup", () => { if (String(getSelection()) === "") $("tin").focus({ preventScroll: true }); });
+  $("tin").addEventListener("keydown", e => {
+    const s = tm; if (!s || !s.live || e.isComposing || e.keyCode === 229) return;
+    if (e.ctrlKey && e.altKey && e.shiftKey) { e.preventDefault(); $("tclose").focus(); return; }
+    const k = e.key, sel = String(getSelection()), stop = x => { e.preventDefault(); tmType(x); };
+    if (e.metaKey && isMac) return;          // cmd+c and cmd+v are the browser's
+    if (e.ctrlKey && e.shiftKey && k.toLowerCase() === "c") { e.preventDefault(); if (sel) navigator.clipboard.writeText(sel).catch(() => {}); return; }
+    if (e.ctrlKey && k.toLowerCase() === "v") return;       // the paste event brings the text
+    if (e.ctrlKey && !e.altKey && k.toLowerCase() === "c" && sel) { e.preventDefault(); navigator.clipboard.writeText(sel).catch(() => {}); getSelection().removeAllRanges(); return; }
+    if (e.shiftKey && (k === "PageUp" || k === "PageDown")) { e.preventDefault(); $("tscr").scrollBy(0, (k === "PageUp" ? -1 : 1) * ($("tscr").clientHeight - 36)); return; }
+    const mod = 1 + (e.shiftKey ? 1 : 0) + (e.altKey ? 2 : 0) + (e.ctrlKey ? 4 : 0);
+    const arrow = { ArrowUp: "A", ArrowDown: "B", ArrowRight: "C", ArrowLeft: "D", Home: "H", End: "F" }[k];
+    if (arrow) return stop(mod > 1 ? `\x1b[1;${mod}${arrow}` : `\x1b${s.scr.app ? "O" : "["}${arrow}`);
+    const tilde = { Insert: 2, Delete: 3, PageUp: 5, PageDown: 6, F5: 15, F6: 17, F7: 18, F8: 19, F9: 20, F10: 21, F11: 23, F12: 24 }[k];
+    if (tilde) return stop(mod > 1 ? `\x1b[${tilde};${mod}~` : `\x1b[${tilde}~`);
+    const fn = { F1: "P", F2: "Q", F3: "R", F4: "S" }[k];
+    if (fn) return stop(mod > 1 ? `\x1b[1;${mod}${fn}` : `\x1bO${fn}`);
+    if (k === "Enter") return stop(e.altKey ? "\x1b\r" : "\r");
+    if (k === "Backspace") return stop((e.altKey ? "\x1b" : "") + (e.ctrlKey ? "\b" : "\x7f"));
+    if (k === "Tab") return stop(e.shiftKey ? "\x1b[Z" : "\t");
+    if (k === "Escape") return stop("\x1b");
+    if (e.ctrlKey && !e.altKey) {
+      // by the place of the key when the keyboard is set to thai
+      const c = /^[a-z@[\\\]^_ ]$/i.test(k) ? k.toUpperCase() : /^Key[A-Z]$/.test(e.code) ? e.code[3] : "";
+      if (c) stop(c === " " ? "\0" : String.fromCharCode(c.charCodeAt(0) & 31));
+      return;
+    }
+    if (e.altKey && !e.ctrlKey && !isMac && k.length === 1) return stop("\x1b" + k);
+    // everything else comes as text, also from the thai and chinese input methods
+  });
+  const tmText = () => { const x = $("tin").value; $("tin").value = ""; tmType(x.replace(/\n/g, "\r")); };
+  $("tin").addEventListener("input", e => { if (!e.isComposing) tmText(); });
+  $("tin").addEventListener("compositionend", tmText);
+  $("tin").addEventListener("paste", e => { e.preventDefault(); tmPaste(e.clipboardData.getData("text/plain")); });
+
   function labelOf(id) { const m = lastDt && lastDt.machines.find(x => x.id === id); return m ? nm(m) : id; }
   const cut = key => [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
   const keyBtn = key => [...document.querySelectorAll("button[data-key]")].find(b => b.dataset.key === key);
@@ -3106,6 +3514,8 @@
     if (c) return openMsg(c.dataset.key);
     const s = e.target.closest("button[data-key^='sch:']");
     if (s) return openSched(s.dataset.key, "pc:" + s.dataset.key.slice(4));
+    const x = e.target.closest("button[data-key^='term:']");
+    if (x) return openTerm(x.dataset.key.slice(5));
     const l = e.target.closest("button[data-key^='lock:']");
     if (l) lockOne(l.dataset.key.slice(5));
   });
