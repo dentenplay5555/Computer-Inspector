@@ -74,6 +74,16 @@ stopped and the last shutdown was a proper one.
 - [ ] Desktop notifications in Chrome, Edge, Firefox and Safari
 - [ ] A whole room shutting down at once
 
+## Accounts and roles
+
+Done (2026-12-20): `tests/accounts_test.py` on macOS, with every path for every role. In a browser:
+login with and without a username, adding accounts, a teacher's view, a role changed while logged in.
+
+- [ ] An installation with a teacher password updated: it is the password of `admin`
+- [ ] The password from the server window
+- [ ] Two people logged in at once, one of them in the full-resolution view when their account is turned off
+- [ ] A real teacher: is anything missing, or still too technical
+
 ## Classroom lock
 
 Done: Windows 10 VM, nested Hyprland, X11 through Xwayland, a Mac with two displays.

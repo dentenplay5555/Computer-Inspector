@@ -41,19 +41,26 @@ static std::string read_hidden(const char* prompt) {
   return s;
 }
 
-// server --set-password: sets (or replaces) the teacher password and exits
-static int set_password_cmd() {
+// server --set-password [name]: sets (or replaces) the password of an account and exits. without a
+// name: the first administrator. also the way back in when nobody knows a password any more
+static int set_password_cmd(std::string name) {
   if (!tls_global_init()) {std::cerr<<"Error: no random numbers available\n"; return 1;}
   auth a(exe_dir());
   std::string err;
   if (!a.load(err)) {std::cerr<<"Error: "<<err<<'\n'; return 1;}
-  std::string p1=read_hidden("New teacher password (at least 8 characters): ");
+  if (!name.empty()) {
+    name=auth::clean_name(name);
+    bool known=false;
+    for (const auto& u:a.accounts()) known=known||u.name==name;
+    if (!known) {std::cerr<<"There is no account with that name.\n"; return 1;}
+  }
+  std::string p1=read_hidden(name.empty()?"New administrator password (at least 8 characters): ":"New password (at least 8 characters): ");
   std::string p2=read_hidden("Type it again: ");
   if (p1!=p2) {std::cerr<<"The two passwords are not the same. Nothing changed.\n"; return 1;}
-  std::string why=a.set_password(p1);
+  std::string why=a.set_password(p1,name);
   if (!why.empty()) {std::cerr<<"Not set: "<<why<<"\n"; return 1;}
-  a.audit("console","teacher password set (server --set-password)");
-  std::cout<<"Teacher password saved in "<<exe_dir()<<"/auth.json. A running server needs a restart to use it.\n";
+  a.audit("console","password of "+name+" set (server --set-password)");
+  std::cout<<"Password of the account \""<<name<<"\" saved in "<<exe_dir()<<"/auth.json. A running server needs a restart to use it.\n";
   return 0;
 }
 std::atomic<bool> r{1};
@@ -63,7 +70,7 @@ void hde(int) {
 }
 int main(int argc,char*argv[]) {
   core srv;
-  for (int i=1;i<argc;i++) if (std::string(argv[i])=="--set-password") return set_password_cmd();
+  for (int i=1;i<argc;i++) if (std::string(argv[i])=="--set-password") return set_password_cmd(i+1<argc?argv[i+1]:"");
   for (int i=1;i<argc;i++) {
     std::string a=argv[i];
     if (a=="--learn-min"&&i+1<argc) {

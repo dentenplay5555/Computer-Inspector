@@ -3,7 +3,7 @@ rem Build and start Computer Inspector on Windows.
 rem
 rem   run.bat           build, start the server, open the dashboard in the browser
 rem   run.bat --agent   also start an agent on this computer (to test without other PCs)
-rem   run.bat --set-password   set a new teacher password before starting (asked first time anyway)
+rem   run.bat --set-password   set a new administrator password before starting (asked first time anyway)
 rem
 rem The server and agent open in their own windows; close them to stop.
 rem Builds with Ninja and the compiler on PATH (MinGW g++, or cl). If there is none, Visual
@@ -56,11 +56,11 @@ cmake --build build --target server agent guard || exit /b 1
 rem Ninja puts the .exe files in build\
 set "BIN=build"
 if not exist "%BIN%\server.exe" (echo server.exe not found after building. & exit /b 1)
-rem the teacher password: asked the first time (or with --set-password), typing is hidden
+rem the administrator password: asked the first time (or with --set-password), typing is hidden
 set "ASK=%SETPW%"
 if not exist "%BIN%\auth.json" set "ASK=1"
 if "%ASK%"=="1" (
-  if not exist "%BIN%\auth.json" echo No teacher password yet. It protects the dashboard; set it now.
+  if not exist "%BIN%\auth.json" echo No administrator password yet. It protects the dashboard; set it now.
   set "TRIES=0"
   goto askpw
 )
