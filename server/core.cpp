@@ -385,7 +385,8 @@ bool core::start(std::string&err) {
             bool ours; {std::lock_guard<std::mutex> lock(mu_); auto it=fs_wait_.find(n); ours=it!=fs_wait_.end()&&it->second.ws==&ws;}
             if (ours) {fs_came(ws,n,{200,"",msg->str.substr(9),true}); break;}
           }
-          if (helper) helper_out(ws,msg->str);
+          if (!helper&&!msg->str.empty()&&msg->str[0]=='S') chat_piece(ws,msg->str);
+          else if (helper) helper_out(ws,msg->str);
           else if (rp::is_frame(msg->str)) remote_frame(ws,msg->str);
           else agent_frame(ws,msg->str);
           break;
@@ -412,6 +413,7 @@ bool core::start(std::string&err) {
 
   out_.open(exe_dir()+"/shared-files");
   ups_.open(exe_dir()+"/updates");
+  chat_.open(exe_dir()+"/student-messages");
   http_=std::make_unique<ix::HttpServer>(http_port,"0.0.0.0",128);
   http_->setTLSOptions(tlso);
   http_->setOnConnectionCallback(
@@ -560,6 +562,7 @@ void core::loop() {
     {std::lock_guard<std::mutex> lock(mu_); alerts_=al;}
     thumb_tick(tick);
     upd_tick();
+    if (tick%60==0) chat_.tick(now_ms());
     for (auto&f:out_.tick(now_ms())) {
       file_result(f);
       std::vector<std::string> ids; for (auto&t:f.to) ids.push_back(t.first);
@@ -595,6 +598,12 @@ void core::loop() {
       json na=json::array();
       for (auto&x:notices()) na.push_back({{"id",x.id},{"at",x.at},{"kind",x.kind},{"pc",x.pc},{"what",x.what}});
       sn["notices"]=na; sn["notify"]=notify(); sn["asleep"]=asleep();
+      {
+        json c=json::object();
+        for (auto&[id,x]:chat_.sums()) c[id]={{"fresh",x.fresh},{"all",x.all},{"hand",x.hand}};
+        bool on; {std::lock_guard<std::mutex> lock(mu_); on=chat_on_;}
+        sn["chat"]={{"on",on},{"pcs",c}};
+      }
       std::error_code ec;
       const auto sz=std::filesystem::file_size(exe_dir()+"/audit.log",ec);
       sn["log"]=ec?0:(uint64_t)sz;           // grows: there is something new for the timeline
@@ -854,6 +863,94 @@ void core::file_result(const outbox::file&f) {
   const std::string s="file \""+f.name+"\" to "+f.who+": "+std::to_string(ok)+" of "+std::to_string(f.to.size())+" have it"+(f.off?", cancelled":"")+bad;
   if (auth_) auth_->audit("server",s);
   log(ok==f.to.size()?lvl::info:lvl::warn,s);
+}
+
+// ---------- student messages ----------
+void core::push_desk(const std::string&only) {
+  std::vector<std::shared_ptr<ix::WebSocket>> all;
+  if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
+  std::vector<std::pair<std::shared_ptr<ix::WebSocket>,std::string>> to;
+  bool on;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    on=chat_on_;
+    for (const auto&c:all) {
+      auto it=conns_.find(c.get());
+      if (it!=conns_.end()&&it->second.authed&&it->second.desk&&(only.empty()||it->second.id==only)&&!removed_.count(it->second.id)) to.push_back({c,it->second.id});
+    }
+  }
+  const auto sums=on?chat_.sums():std::map<std::string,chat::info>();
+  for (auto&[ws,id]:to) {
+    json m={{"type","desk"},{"on",on}};
+    if (on) {
+      auto s=sums.find(id);
+      const auto v=chat_.get(id);
+      json l=json::array();
+      for (size_t i=v.size()>50?v.size()-50:0;i<v.size();i++) {
+        l.push_back({{"n",v[i].n},{"at",v[i].at},{"me",v[i].who.empty()}});
+        if (v[i].f.empty()) l.back()["text"]=v[i].text; else l.back()["name"]=v[i].name;
+      }
+      m["msgs"]=l; m["hand"]=s!=sums.end()&&s->second.hand!=0;
+    }
+    ws->send(m.dump(-1,' ',false,json::error_handler_t::replace));
+  }
+}
+void core::chat_msg(ix::WebSocket&ws,const std::string&ip,const std::string&type,const json&j) {
+  if (!j.contains("n")||!j["n"].is_number_unsigned()) return;
+  auto str=[&](const char*k){return j.contains(k)&&j[k].is_string()?j[k].get<std::string>():std::string();};
+  std::string id,why; json a={{"type","ask_ack"},{"n",j["n"]}};
+  const int64_t n=now_ms();
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto it=conns_.find(&ws);
+    if (it==conns_.end()||!it->second.authed||it->second.helper) return;
+    conn&c=it->second; id=c.id;
+    if (n-c.ask_at>60000) {c.ask_at=n; c.asks=0;}
+    if (!chat_on_||removed_.count(id)) why="off";
+    else if (++c.asks>20) why="too many";    // nobody can fill the teacher's list
+  }
+  if (why.empty()&&type=="hand") {
+    const bool up=j.contains("on")&&j["on"]==true;
+    if (chat_.hand(id,up,n)&&up) {auth_->audit(ip,"hand raised by "+id); note("hand",id,"");}
+  } else if (why.empty()&&type=="ask") {
+    const std::string text=clean_message(str("text"),why);
+    if (why.empty()) {
+      chat_.add(id,"",text,n);
+      auth_->audit(ip,"message from "+id+": "+text);
+      size_t k=std::min<size_t>(text.size(),200);
+      while (k<text.size()&&k&&((unsigned char)text[k]&0xC0)==0x80) k--;       // no character cut in half
+      note("ask",id,text.substr(0,k)+(k<text.size()?"...":""));
+    }
+  } else if (why.empty()) {
+    std::string f;
+    why=j.contains("size")&&j["size"].is_number_unsigned()?chat_.begin(id,str("name"),j["size"].get<uint64_t>(),n,f):"size";
+    a["f"]=f;
+  }
+  a["ok"]=why.empty();
+  if (!why.empty()) a["why"]=why;
+  ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));
+  if (why.empty()&&type!="ask_file") push_desk(id);
+}
+void core::chat_piece(ix::WebSocket&ws,const std::string&b) {
+  if (b.size()<34||b.size()>33+1024*1024) return;
+  uint64_t n=0,at=0,have=0;
+  for (size_t i=0;i<8;i++) {n=n<<8|(unsigned char)b[1+i]; at=at<<8|(unsigned char)b[25+i];}
+  std::string id,ip,why; chat::entry done;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto it=conns_.find(&ws);
+    if (it==conns_.end()||!it->second.authed||it->second.helper) return;
+    id=it->second.id; ip=it->second.ip;
+    if (!chat_on_||removed_.count(id)) why="off";
+  }
+  if (why.empty()) why=chat_.piece(id,b.substr(9,16),at,b.substr(33),now_ms(),have,done);
+  json a={{"type","ask_ack"},{"n",n},{"ok",why.empty()},{"have",have}};
+  if (!why.empty()) a["why"]=why;
+  ws.send(a.dump());
+  if (done.f.empty()) return;
+  auth_->audit(ip,"file from "+id+": \""+done.name+"\" ("+size_say(done.size)+")");
+  note("ask",id,done.name);
+  push_desk(id);
 }
 
 // ---------- updates ----------
@@ -1163,7 +1260,7 @@ std::set<std::string> core::web_list(const std::string&ip) const {
 // off and restart: going down; crash: was not shut down properly; app: a program crashed;
 // uac: windows asked for an administrator. the last three are off until turned on
 static const std::pair<const char*,bool> NOTE_KINDS[]={{"off",true},{"restart",true},{"crash",true},{"storage",true},{"uac",true},{"login",true},
-                                                       {"app",false},{"offline",false},{"block",false}};
+                                                       {"ask",true},{"hand",true},{"app",false},{"offline",false},{"block",false}};
 std::vector<core::notice> core::notices() const {std::lock_guard<std::mutex> lock(mu_); return {notes_.begin(),notes_.end()};}
 std::map<std::string,bool> core::notify() const {
   std::lock_guard<std::mutex> lock(mu_);
@@ -1493,6 +1590,7 @@ void core::load_meta() {
     for (auto&[id,at]:j["crash"].items()) if (at.is_number_integer()) crash_[id]=at.get<int64_t>();
   if (j.contains("addr")&&j["addr"].is_object())
     for (auto&[id,a]:j["addr"].items()) if (a.is_string()&&is_ip(a.get<std::string>())) addr_[id]=a.get<std::string>();
+  chat_on_=j.contains("chat")&&j["chat"]==true;
   if (j.contains("macs")&&j["macs"].is_object())
     for (auto&[id,a]:j["macs"].items()) if (a.is_array())
       for (auto&x:a) if (x.is_string()&&mac_ok(x.get<std::string>())&&macs_[id].size()<4) macs_[id].push_back(x.get<std::string>());
@@ -1516,7 +1614,7 @@ void core::save_meta() {
     for (auto&[id,m]:meta_) j["machines"][id]={{"name",m.name},{"desc",m.desc}};
     for (auto&id:removed_) j["removed"].push_back(id);
     j["web"]={{"on",web_on_},{"dns",web_dns_}};
-    j["addr"]=addr_; j["macs"]=macs_;
+    j["chat"]=chat_on_; j["addr"]=addr_; j["macs"]=macs_;
     j["notify"]=notify_; j["crash"]=crash_;
     for (auto&g:groups_) j["groups"].push_back({{"id",g.id},{"name",g.name},{"ids",g.ids}});
     for (auto&s:sched_) {
@@ -1601,6 +1699,8 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
         }
       }
       upd_head(ws,j);
+      {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()) it->second.desk=j.contains("desk")&&j["desk"]==true;}
+      push_desk(c.id);
       push_blocks(c.id);
       push_files({c.id});
       if (locks) {
@@ -1710,6 +1810,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
     }
     else if (type=="event") pc_event(c.id,ip,str("kind"),str("what"),j.contains("at")&&j["at"].is_number_integer()?j["at"].get<int64_t>():0);
     else if (type=="update_get"||type=="update_done") upd_msg(ws,type,j);
+    else if (type=="ask"||type=="ask_file"||type=="hand") chat_msg(ws,ip,type,j);
     else if (type=="file_get") {
       if (!j.contains("at")||!j["at"].is_number_unsigned()) return;
       {std::lock_guard<std::mutex> lock(mu_); if (removed_.count(c.id)) return;}
@@ -2336,6 +2437,7 @@ static int role_for(bool post,const std::string&path) {
     {"/logout",TEACHER},{"/password",TEACHER},
     {"/watch",TEACHER},{"/unwatch",TEACHER},{"/thumbs",TEACHER},{"/control",TEACHER},{"/programs",TEACHER},
     {"/file",TEACHER},{"/file/data",TEACHER},{"/file/cancel",TEACHER},{"/wake",TEACHER},
+    {"/chat/get",TEACHER},{"/chat/say",TEACHER},{"/chat/file",TEACHER},{"/chat/clear",TEACHER},{"/chat/on",TEACHER},{"/chat/hand",TEACHER},
     {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
     {"/blocklist",TEACHER},{"/blocklist/delete",TEACHER},{"/meta",TEACHER},{"/layout.json",TEACHER},
     {"/forget",STAFF},{"/restore",STAFF},{"/revoke",STAFF},{"/fs",STAFF},{"/fs/read",STAFF},{"/webfilter",STAFF}};
@@ -2770,6 +2872,50 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     return reply(200,"OK",got);
   }
   if (post?(u=="/update"||u=="/updates/new"||u=="/updates/data"||u=="/updates/delete"):u=="/updates") return upd_http(u,post,rq,j,ip,by,who.name,reply);
+  if (post&&u=="/chat/on") {
+    if (!j.contains("on")||!j["on"].is_boolean()) return reply(400,"Bad Request",{{"error","needs \"on\""}});
+    const bool on=j["on"].get<bool>();
+    {std::lock_guard<std::mutex> lock(mu_); chat_on_=on;}
+    save_meta();
+    if (!on) chat_.lower_all();
+    auth_->audit(by,std::string("messages from students ")+(on?"on":"off"));
+    push_desk("");
+    return reply(200,"OK",{{"ok",true}});
+  }
+  if (post&&u=="/chat/hand"&&j.contains("all")&&j["all"]==true) {chat_.lower_all(); push_desk(""); return reply(200,"OK",{{"ok",true}});}
+  if (post&&u.rfind("/chat/",0)==0) {
+    const std::string id=str("id");
+    {std::lock_guard<std::mutex> lock(mu_); if (!mah_.count(id)||removed_.count(id)) return reply(id.empty()?400:404,"Error",{{"error",id.empty()?"needs \"id\"":"unknown id"}});}
+    if (u=="/chat/get") {
+      // "seen": the newest one that a teacher has on the screen
+      if (j.contains("seen")&&j["seen"].is_number_unsigned()) chat_.seen(id,j["seen"].get<uint64_t>());
+      json l=json::array();
+      for (auto&x:chat_.get(id)) l.push_back({{"n",x.n},{"at",x.at},{"who",x.who},{"text",x.text},{"f",x.f},{"name",x.name},{"size",x.size}});
+      return reply(200,"OK",{{"ok",true},{"msgs",l}});
+    }
+    if (u=="/chat/say") {
+      std::string why; const std::string text=clean_message(str("text"),why);
+      if (!why.empty()) return reply(400,"Bad Request",{{"error",why}});
+      chat_.add(id,who.name,text,now);
+      auth_->audit(by,"answer to "+id+": "+text);
+      push_desk(id);
+      return reply(200,"OK",{{"ok",true}});
+    }
+    if (u=="/chat/file") {
+      if (!j.contains("at")||!j["at"].is_number_unsigned()) return reply(400,"Bad Request",{{"error","needs \"at\""}});
+      std::string d; chat::entry e; const uint64_t at=j["at"].get<uint64_t>();
+      if (!chat_.read(id,str("f"),at,4*1024*1024,d,e)) return reply(404,"Not Found",{{"error","unknown"}});
+      if (!at) auth_->audit(by,"file \""+e.name+"\" from "+id+" downloaded");
+      head["Content-Type"]="application/octet-stream"; head["X-Size"]=std::to_string(e.size);
+      return std::make_shared<ix::HttpResponse>(200,"OK",ix::HttpErrorCode::Ok,head,d);
+    }
+    if (u=="/chat/clear") {
+      if (chat_.clear(id)) auth_->audit(by,"messages with "+id+" deleted");
+      push_desk(id);
+      return reply(200,"OK",{{"ok",true}});
+    }
+    if (u=="/chat/hand") {chat_.hand(id,false,now); push_desk(id); return reply(200,"OK",{{"ok",true}});}
+  }
   if (post&&u=="/wake") {
     // turns computers on that are off: one ("id"), a group ("group") or all of them ("all")
     const std::string id=str("id"),gid=str("group");

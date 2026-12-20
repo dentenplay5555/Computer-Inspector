@@ -22,6 +22,7 @@
 #include "webfilter.hpp"
 #include "outbox.hpp"
 #include "updates.hpp"
+#include "chat.hpp"
 #include "common/stream_proto.hpp"
 #include "common/remote_proto.hpp"
 #include "common/helper_proto.hpp"
@@ -192,7 +193,7 @@ private:
   void send_stream(const std::string&id,bool on,int fps,int q,int w);  // call without mu_
   // tries: sign-in attempts on this connection; one that has not signed in after 10 s is closed
   struct prog {std::string sha,os,arch,why;};   // a program that can be updated. why: what is in the way
-  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false,svc=false; prog self; std::string side;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager. svc: a helper that knows the services
+  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false,svc=false; prog self; std::string side; bool desk=false; int64_t ask_at=0; int asks=0;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager. svc: a helper that knows the services
   std::map<const void*,conn> conns_;  // agent connections, guarded by mu_
   std::unique_ptr<agent_keys> keys_;  // agents.json; has its own lock
   std::unique_ptr<auth> auth_;        // auth.json, sessions, audit.log; has its own lock
@@ -259,6 +260,12 @@ private:
   void push_files(const std::vector<std::string>&ids);   // tells their agents which files wait for them. call without mu_
   void file_ended(const std::string&id,bool full,const std::string&f,const std::string&why);
   void file_result(const outbox::file&f);    // for the log, when the last computer is done
+  // student messages (README): what students write, their files and raised hands
+  chat chat_;                                // its own lock
+  bool chat_on_=false;                       // guarded by mu_, saved
+  void push_desk(const std::string&only);    // tells the agents what their page shows; "": all. these without mu_
+  void chat_msg(ix::WebSocket&ws,const std::string&ip,const std::string&type,const nlohmann::json&j);
+  void chat_piece(ix::WebSocket&ws,const std::string&bin);
   // updates (README): a newer agent or helper for a computer
   struct upd_job {
     int st=0;                                // 0 waits, 1 loads, 2 starts again, 3 done, 4 failed

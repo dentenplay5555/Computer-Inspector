@@ -16,6 +16,7 @@
 #include "block.hpp"
 #include "launch.hpp"
 #include "receive.hpp"
+#include "page.hpp"
 #include "trash.hpp"
 #include "netid.hpp"
 #include "common/filer.hpp"
@@ -232,6 +233,7 @@ int main(int argc, char *argv[]) {
     if (const std::string mac=net_mac(host);!mac.empty()) a["mac"]=mac;   // for Wake on LAN
     a["fs"]=true;                           // has the file manager, or says why not
     a["files"]=true;                        // takes files, or says why not
+    a["desk"]=!no_control;                  // has the student's page
     a["build"]={{"sha",updater.sha()},{"os",CI_OS},{"arch",CI_ARCH},{"why",no_control?"no-control":updater.cannot()}};
     if (!updater.failed().empty()) {a["update_failed"]=updater.failed(); updater.told();}
     try {
@@ -240,6 +242,8 @@ int main(int argc, char *argv[]) {
   };
   // shutdown, crashes and administrator prompts, for the teacher's notifications
   const bad_end crash=last_bad_end();
+  // the page on which the student writes to the teacher
+  Page page([&ws](const std::string&s){ws.send(s);},[&ws](const std::string&s){ws.sendBinary(s);});
   auto tell_crash=[&ws,&crash] {if (crash.at) ws.send(json{{"type","event"},{"kind","crash"},{"what",crash.what},{"at",crash.at}}.dump());};
   // signing in (see README "Joining and keys"): the server says hello with a random nonce,
   // the agent answers with a signature, and metrics only count after "ok" / "welcome"
@@ -259,6 +263,7 @@ int main(int argc, char *argv[]) {
         streamer.off();                  // connection lost: stop streaming at once
         remote.off();
         updater.lost();
+        page.online(false);
         std::cout<<"Disconnected\n"; 
         break;
       case ix::WebSocketMessageType::Message: {
@@ -277,11 +282,11 @@ int main(int argc, char *argv[]) {
           have_key=true;
           if (!save_key(keyfile,sk)) std::cerr<<"Error: joined, but cannot save the key to "<<keyfile<<"; the next start will fail\n";
           else std::cout<<"Joined. This pc's own key is saved in "<<keyfile<<" (--join-key is no longer needed)\n";
-          authed=true;
+          authed=true; page.online(true);
           send_head();
           tell_crash();
         } else if (type=="ok") {
-          authed=true;
+          authed=true; page.online(true);
           std::cout<<"Signed in as "<<id<<'\n';
           send_head();
           tell_crash();
@@ -322,6 +327,10 @@ int main(int argc, char *argv[]) {
         } else if (type=="update") {
           if (!authed||no_control||!m.contains("sha")||!m["sha"].is_string()||!m.contains("size")||!m["size"].is_number_unsigned()) break;
           updater.begin(m["sha"].get<std::string>(),m["size"].get<uint64_t>());
+        } else if (type=="desk") {
+          if (authed&&!no_control) page.set(m);
+        } else if (type=="ask_ack") {
+          if (authed) page.ack(m);
         } else if (type=="restart") {
           if (authed&&!no_control) {fresh=true; r=0;}   // the helper has replaced this program
         } else if (type=="fs") {

@@ -45,7 +45,7 @@ def audit(): return open(os.path.join(tmp, "audit.log"), encoding="utf8").read()
 # path -> the lowest role, as in the README. bodies are empty: allowed ones answer 200, 400 or 404
 T, S, A = 1, 2, 3
 GET = {"/snapshot": T, "/timeline": T, "/history?id=x": T, "/frame?id=x": T, "/thumb?id=x": T, "/layout.json": T, "/files": T, "/users": A, "/updates": A, "/nothing": A}
-POST = {"/watch": T, "/unwatch": T, "/thumbs": T, "/control": T, "/programs": T, "/file": T, "/file/cancel": T, "/fs": S, "/fs/read": S, "/services": A, "/update": A, "/updates/new": A, "/updates/delete": A, "/wake": T, "/service": A, "/group": T, "/group/delete": T, "/schedule": T, "/schedule/delete": T,
+POST = {"/watch": T, "/unwatch": T, "/thumbs": T, "/control": T, "/programs": T, "/file": T, "/file/cancel": T, "/fs": S, "/fs/read": S, "/services": A, "/update": A, "/updates/new": A, "/updates/delete": A, "/wake": T, "/chat/get": T, "/chat/say": T, "/chat/file": T, "/chat/clear": T, "/chat/on": T, "/chat/hand": T, "/service": A, "/group": T, "/group/delete": T, "/schedule": T, "/schedule/delete": T,
         "/blocklist": T, "/blocklist/delete": T, "/meta": T, "/layout.json": T, "/forget": S, "/restore": S, "/revoke": S, "/webfilter": S,
         "/notify": A, "/apps": A, "/app": A, "/users/add": A, "/users/set": A, "/users/delete": A, "/nothing": A}
 try:

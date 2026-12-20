@@ -18,24 +18,31 @@
 #endif
 namespace fs=std::filesystem;
 
-namespace {
-// the student's downloads folder; why when there is none
-fs::path downloads(std::string&why) {
-  fs::path d;
+bool is_student(std::string&why) {
 #ifdef _WIN32
   // started with somebody else's password, the agent would put it into that person's folder
   wchar_t me[257]=L""; DWORD n=257; LPWSTR who=nullptr; DWORD b=0;
   if (GetUserNameW(me,&n)&&WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE,WTS_CURRENT_SESSION,WTSUserName,&who,&b)&&who) {
     const bool other=*who&&_wcsicmp(me,who)!=0;
     WTSFreeMemory(who);
-    if (other) {why="the agent runs as another user than the student"; return d;}
+    if (other) {why="the agent runs as another user than the student"; return false;}
   }
+#else
+  if (geteuid()==0) {why="the agent runs as root, not as the student"; return false;}
+#endif
+  return true;
+}
+namespace {
+// the student's downloads folder; why when there is none
+fs::path downloads(std::string&why) {
+  fs::path d;
+  if (!is_student(why)) return d;
+#ifdef _WIN32
   const GUID DOWNLOADS={0x374DE290,0x123F,0x4565,{0x91,0x64,0x39,0xC4,0x92,0x5E,0x46,0x7B}};
   PWSTR p=nullptr;
   if (SUCCEEDED(SHGetKnownFolderPath(DOWNLOADS,KF_FLAG_CREATE,nullptr,&p))&&p) d=p;
   CoTaskMemFree(p);
 #else
-  if (geteuid()==0) {why="the agent runs as root, not as the student"; return d;}
   const char*h=std::getenv("HOME");
   if (!h||!*h) {why="no home folder"; return d;}
   d=fs::path(h)/"Downloads";
