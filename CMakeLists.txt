@@ -136,6 +136,7 @@ add_executable(server
   server/tlscert.cpp
   server/agentkeys.cpp
   server/auth.cpp
+  server/ctl.cpp
   common/tlspin.cpp
   common/keys.cpp
   ${SERVER_PLATFORM}
@@ -215,6 +216,7 @@ if (SERVER_GUI)
     server/tlscert.cpp
     server/agentkeys.cpp
     server/auth.cpp
+    server/ctl.cpp
     common/tlspin.cpp
     common/keys.cpp
     ${SERVER_PLATFORM}
