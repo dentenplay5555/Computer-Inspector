@@ -41,6 +41,8 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Limited host control (send message, lock the computer) with authentication, for one computer, a group or the whole room
 - [x] Blocked programs, for one computer, a group or the whole room (tested on macOS and Windows)
 - [x] Blocked websites through a DNS filter on the server (student PCs: Windows)
+- [x] Accounts with roles: teacher, IT staff, administrator
+- [x] Timeline of what happened and who did it, and notifications
 - [x] Scheduled shutdown and restart, once or every week, for one computer, a group or the whole room
 - [x] Full-resolution view with low delay (Windows, Linux)
 - [x] Remote mouse and keyboard (Windows, Linux)
@@ -74,7 +76,7 @@ One script builds everything, starts the server and opens the dashboard:
 run.bat             # Windows
 ```
 
-The first time, it asks for a teacher password (it protects the dashboard; typing is
+The first time, it asks for an administrator password (it protects the dashboard; typing is
 hidden). `--set-password` sets a new one before starting. Add `--agent` to also start an
 agent on the same computer (handy for testing without
 other PCs). `./run.sh --help` lists the other options. Ctrl+C stops everything on
@@ -207,30 +209,58 @@ PBKDF2 jobs. Failed agent authentication uses the same response for an unknown I
 key, so an unauthenticated caller cannot distinguish those cases; the local server log may
 still record the specific reason.
 
-## Teacher login and audit log
+## Accounts, logins and the audit log
 
-The dashboard only shows student PCs after logging in with the teacher password.
+Everyone who uses the dashboard has their own username, password and role. The first account is
+`admin`, an administrator; the others are made in the dashboard, under the person icon, **Manage
+accounts**. As long as there is only one account, logging in asks for the password alone.
 
-- **First time:** `run.sh` / `run.bat` ask for it before starting the server (typing is
-  hidden; `--set-password` changes it later). It can also be set in the server window,
-  with `server --set-password`, or in the dashboard opened on the server PC itself. Until then the
-  dashboard on other PCs says to do that. At least 8 characters.
-- The password is stored only as a salted PBKDF2-SHA256 hash (600,000 rounds) in
-  `auth.json` next to the server (owner-only on Mac / Linux and restricted to the current
-  user on Windows). At most two password hashes run at once. `server --set-password`
-  replaces it (restart a running server afterwards).
+| | Teacher | IT staff | Administrator |
+|---|---|---|---|
+| See the computers, their screens and history; full-resolution view with mouse and keyboard | yes | yes | yes |
+| Messages, locks, groups, schedules, block lists, names, seat map | yes | yes | yes |
+| Timeline | without logins, agents, settings and addresses | all | all |
+| Technical details (address, system, hardware) on the cards | no | yes | yes |
+| Add a computer (pin and join key), remove, add back, revoke a key | no | yes | yes |
+| Turn the website filter on, its DNS servers | no | yes | yes |
+| Which notifications there are, for everyone | no | no | yes |
+| Accounts | no | no | yes |
+
+The server checks the role on every request, from one table (`role_for` in `server/core.cpp`);
+what is not in it is for administrators. The dashboard only leaves out what would be refused.
+A new role counts at once, also for someone who is logged in.
+
+- **First time:** `run.sh` / `run.bat` ask for the administrator password before starting the server
+  (typing is hidden). It can also be set in the server window, with `server --set-password`, or in
+  the dashboard opened on the server PC itself. Until then the dashboard on other PCs says to do
+  that. At least 8 characters.
+- **From a version with one teacher password:** it becomes the password of `admin`. After the first
+  change `auth.json` cannot be read by the older version.
+- **Forgotten:** an administrator sets a new one under Manage accounts. If no administrator can log
+  in: `server --set-password` on the server PC, or `--set-password <username>` for another account,
+  then restart the server.
+- **Changing accounts** asks for the administrator's own password again, so a browser left open is
+  not enough. Nobody can lower, turn off or delete their own account, so one administrator is
+  always left.
+- Passwords are stored only as salted PBKDF2-SHA256 hashes (600,000 rounds) in `auth.json` next to
+  the server (owner-only on Mac / Linux and restricted to the current user on Windows). At most two
+  password hashes run at once.
 - **Sessions:** a random cookie (`HttpOnly`, `Secure`, `SameSite=Strict`), ended by
-  **Log out**, 30 minutes without use, 12 hours in all, or a server restart. The person
-  icon in the header changes the password, which logs out every other browser.
-- **Wrong passwords:** 5 from one address lock it out for 1 minute, then 2, 4, ... up to 15.
-- **What needs the login:** everything except the page itself and `GET /me`: the data
-  (`/snapshot`, `/history`, `/layout.json`), renaming, removing, revoking, saving the seat
-  map. Requests that change something must be JSON, which other websites cannot send in
-  the teacher's name.
-- **Audit log:** `audit.log` next to the server gets one line per event, with the time and
-  address: logins (and failed ones), log outs, password changes, renames, removals, revokes,
+  **Log out**, 30 minutes without use, 12 hours in all, or a server restart. A new password ends
+  the account's other sessions; turning it off or deleting it ends all of them.
+- **Wrong passwords:** 5 for one username from one address lock that out for 1 minute, then 2, 4, ...
+  up to 15. 30 from one address, with any usernames, do the same. An unknown username takes as long
+  and gets the same answer as a wrong password.
+- **What needs a login:** everything except the page itself, `GET /me`, and the list of blocked
+  websites a student PC asks for. Requests that change something must be JSON, which other websites
+  cannot send in the teacher's name.
+- **Audit log:** `audit.log` next to the server gets one line per event, with the time, the username
+  and the address: logins (and failed ones), log outs, accounts and passwords, what an account was
+  not allowed to do, renames, removals, revokes,
   seat-map saves, new join keys, card previews and screen viewing (start and stop), messages, locks and unlocks, groups, schedules, block lists, blocked programs,
   and agents that joined, rotated their key or were refused.
+
+`python3 tests/accounts_test.py` tries every path with every role.
 
 ## Timeline and notifications
 

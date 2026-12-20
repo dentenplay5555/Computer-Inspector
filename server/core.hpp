@@ -166,9 +166,9 @@ public:
   std::map<std::string,bool> notify() const; // which kinds are on
   bool set_notify(const std::string&kind,bool on);   // false: no such kind
 
-  // teacher login (false / "not started" before the first start())
+  // logins (false / "not started" before the first start())
   bool has_password() const;
-  // "" when set; else why ("too short", ...). who: for the audit log
+  // of the first administrator. "" when set; else why ("too short", ...). who: for the audit log
   std::string set_password(const std::string&pw,const std::string&who);
 
 private:
@@ -196,7 +196,7 @@ private:
   std::unique_ptr<ix::WebSocketServer> wsr_;
   std::unique_ptr<ix::HttpServer> http_;
   tls_id tls_;                       // server.crt / server.key next to the executable
-  std::string snap_;                 // newest snapshot JSON, for GET /snapshot; guarded by mu_
+  std::string snap_,snap_t_;         // newest snapshot JSON, for GET /snapshot; snap_t_: for teachers. guarded by mu_
   std::vector<alert> alerts_;        // newest group alerts; guarded by mu_
   std::unique_ptr<history> hist_;  // has its own lock; never call it while holding mu_
 

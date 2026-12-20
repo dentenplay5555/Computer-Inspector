@@ -408,7 +408,7 @@
     @media (prefers-reduced-motion: reduce) { .sw input::after { transition: none; } }
     .ask .err { color: var(--crit); font-weight: 600; font-size: 14px; margin: 10px 0 0; min-height: 0; }
     .ask .acts .grow { flex: 1; }
-    .ask input[type="password"], .gate input[type="password"] {
+    .ask input[type="password"], .gate input[type="password"], .gate input[type="text"] {
       width: 100%;
       min-height: 44px;
       padding: 8px 12px;
@@ -621,7 +621,10 @@
         <h2 id="gtitle"></h2>
         <p class="small" id="ghint"></p>
         <div id="gfields">
-          <input type="text" name="username" value="teacher" autocomplete="username" hidden>
+          <div id="gnamebox">
+            <label for="guser" id="guserl"></label>
+            <input type="text" id="guser" name="username" maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false">
+          </div>
           <label for="gpw" id="gpwl"></label>
           <input type="password" id="gpw" maxlength="256">
           <div id="gpw2box">
@@ -684,10 +687,12 @@
     <dialog class="ask" id="adlg" aria-labelledby="aq">
       <form id="aform" novalidate>
         <h2 id="aq"></h2>
+        <p id="awho"></p>
+        <button type="button" class="btn" id="ausers" hidden></button>
         <label class="sw" for="swin"><span id="swinl"></span><input type="checkbox" role="switch" id="swin" aria-describedby="swinh"></label>
         <p class="small" id="swinh"></p>
         <h3 id="aq2"></h3>
-        <input type="text" name="username" value="teacher" autocomplete="username" hidden>
+        <input type="text" id="auser" name="username" autocomplete="username" hidden>
         <label for="apw0" id="apw0l"></label>
         <input type="password" id="apw0" maxlength="256" autocomplete="current-password">
         <label for="apw1" id="apw1l"></label>
@@ -700,6 +705,42 @@
           <span class="grow"></span>
           <button type="button" class="btn" id="aclose"></button>
           <button type="submit" class="btn primary" id="achg"></button>
+        </div>
+      </form>
+    </dialog>
+    <dialog class="ask" id="udlg" aria-labelledby="uq">
+      <h2 id="uq"></h2>
+      <p class="small" id="uh"></p>
+      <div id="ulist"></div>
+      <p class="err" id="uerr" role="alert"></p>
+      <div class="acts">
+        <button type="button" class="btn" id="unew"></button>
+        <button type="button" class="btn primary" id="uclose"></button>
+      </div>
+    </dialog>
+    <dialog class="ask" id="uedlg" aria-labelledby="ueq">
+      <form id="ueform" novalidate autocomplete="off">
+        <h2 id="ueq"></h2>
+        <div id="uenamebox">
+          <label for="uename" id="uenamel"></label>
+          <input type="text" id="uename" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="uenameh">
+          <p class="small" id="uenameh"></p>
+        </div>
+        <label for="uerole" id="uerolel"></label>
+        <select id="uerole" aria-describedby="ueroleh"></select>
+        <p class="small" id="ueroleh"></p>
+        <label class="sw" for="ueon" id="ueonbox"><span id="ueonl"></span><input type="checkbox" role="switch" id="ueon"></label>
+        <label for="uepw" id="uepwl"></label>
+        <input type="password" id="uepw" maxlength="256" autocomplete="new-password">
+        <label for="uemine" id="ueminel"></label>
+        <input type="password" id="uemine" maxlength="256" autocomplete="current-password" aria-describedby="uemineh">
+        <p class="small" id="uemineh"></p>
+        <p class="err" id="ueerr" role="alert"></p>
+        <div class="acts">
+          <button type="button" class="btn danger" id="uedel"></button>
+          <span class="grow"></span>
+          <button type="button" class="btn" id="uecancel"></button>
+          <button type="submit" class="btn primary" id="uesave"></button>
         </div>
       </form>
     </dialog>
@@ -856,7 +897,7 @@
   // text, thai and english
   const TXT = {
     th: {
-      subtitle: "แดชบอร์ดครู", cards: "การ์ด", map: "ผังห้อง",
+      cards: "การ์ด", map: "ผังห้อง",
       langCode: "EN", langLabel: "เปลี่ยนเป็นภาษาอังกฤษ (English)",
       dark: "เปลี่ยนเป็นโหมดมืด", light: "เปลี่ยนเป็นโหมดสว่าง",
       connecting: "กำลังเชื่อมต่อเซิร์ฟเวอร์...", connected: "เชื่อมต่อแล้ว",
@@ -875,17 +916,15 @@
       rvBody: "เครื่องนี้จะถูกตัดการเชื่อมต่อทันที และต้องเข้าร่วมใหม่ด้วยคีย์สำหรับเข้าร่วม (agent --join-key …) ใช้เมื่อเครื่องถูกติดตั้งใหม่ หรือคีย์ของเครื่องอาจรั่วไหล",
       rvYes: "ยกเลิกคีย์", rvDone: id => `ยกเลิกคีย์ของ ${id} แล้ว เครื่องนี้ต้องเข้าร่วมใหม่ด้วยคีย์สำหรับเข้าร่วม`,
       rvFail: id => `ยกเลิกคีย์ของ ${id} ไม่สำเร็จ (เครื่องนี้อาจยังไม่ได้เข้าร่วม)`,
-      setupTitle: "ตั้งรหัสผ่านครู", setupHint: "ทำครั้งแรกครั้งเดียว รหัสผ่านนี้ใช้เข้าแดชบอร์ดจากเครื่องใดก็ได้ อย่างน้อย 8 ตัวอักษร",
-      setupRemote: "ยังไม่ได้ตั้งรหัสผ่านครู ตั้งได้ที่เครื่องที่รัน server: ในหน้าต่าง server หรือเปิดหน้านี้บนเครื่องนั้น",
       pw: "รหัสผ่าน", pw2: "พิมพ์รหัสผ่านอีกครั้ง", setPw: "ตั้งรหัสผ่าน",
-      loginTitle: "เข้าสู่ระบบครู", loginHint: "ข้อมูลของเครื่องนักเรียนแสดงหลังเข้าสู่ระบบเท่านั้น", loginBtn: "เข้าสู่ระบบ",
+      loginHint: "ข้อมูลของเครื่องนักเรียนแสดงหลังเข้าสู่ระบบเท่านั้น", loginBtn: "เข้าสู่ระบบ",
       checking: "กำลังตรวจสอบ...", errWrong: "รหัสผ่านไม่ถูกต้อง", errLocked: n => `ลองผิดหลายครั้ง รออีก ${n} วินาที`,
       errShort: "อย่างน้อย 8 ตัวอักษร", errSame: "รหัสผ่านสองช่องไม่ตรงกัน", errNet: "ติดต่อเซิร์ฟเวอร์ไม่ได้",
       expired: "หมดเวลาการเข้าสู่ระบบ กรุณาเข้าสู่ระบบอีกครั้ง",
-      acct: "การตั้งค่าและบัญชีครู", setTitle: "การตั้งค่า", setWin: "ส่งปุ่ม Windows ขณะควบคุมเครื่อง",
+      setTitle: "การตั้งค่า", setWin: "ส่งปุ่ม Windows ขณะควบคุมเครื่อง",
       setWinHint: "ปุ่ม Windows บนคีย์บอร์ดนี้จะใช้กับเครื่องนักเรียน ดูแบบเต็มจอใน Chrome หรือ Edge จะได้ผลดีที่สุด เพราะปกติระบบของเครื่องนี้ใช้ปุ่มนี้เอง",
       setWinMac: "เปิด: ปุ่ม Cmd เป็นปุ่ม Windows ของเครื่องนักเรียน ปิด: ปุ่ม Cmd เป็น Ctrl ถ้าเครื่องนั้นเป็น Mac ด้วย ปุ่ม Cmd จะเป็น Cmd เสมอ ระบบ macOS ยังใช้บางปุ่มเอง เช่น Cmd+Tab",
-      chgTitle: "เปลี่ยนรหัสผ่านครู", pwOld: "รหัสผ่านปัจจุบัน", pwNew: "รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)",
+      pwOld: "รหัสผ่านปัจจุบัน", pwNew: "รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)",
       chgBtn: "เปลี่ยนรหัสผ่าน", chgDone: "เปลี่ยนรหัสผ่านแล้ว เบราว์เซอร์อื่นที่เข้าสู่ระบบไว้ต้องเข้าสู่ระบบใหม่",
       errOld: "รหัสผ่านปัจจุบันไม่ถูกต้อง", logout: "ออกจากระบบ",
       rmBody: "เครื่องนี้จะถูกซ่อน และเซิร์ฟเวอร์จะไม่รับข้อมูลจากเครื่องนี้จนกว่าจะกด เพิ่มกลับ ใน แสดงเครื่องที่เอาออก ด้านล่างของหน้านี้ ประวัติของเครื่องยังเก็บไว้",
@@ -929,7 +968,7 @@
       discard: "ทิ้งการแก้ไขที่ยังไม่ได้บันทึก?", discardHint: "ผังที่บันทึกไว้จะไม่เปลี่ยน", discardYes: "ทิ้งการแก้ไข", keep: "แก้ไขต่อ",
     },
     en: {
-      subtitle: "Teacher dashboard", cards: "Cards", map: "Room map",
+      cards: "Cards", map: "Room map",
       langCode: "TH", langLabel: "Switch to Thai (ภาษาไทย)",
       dark: "Switch to dark mode", light: "Switch to light mode",
       connecting: "Connecting to the server...", connected: "Connected",
@@ -948,17 +987,15 @@
       rvBody: "It is disconnected now and must join again with the join key (agent --join-key …). Use this when the PC was reinstalled, or its key may have leaked.",
       rvYes: "Revoke key", rvDone: id => `${id}'s key was revoked. It must join again with the join key.`,
       rvFail: id => `Could not revoke ${id}'s key (it may not have joined)`,
-      setupTitle: "Set the teacher password", setupHint: "First time only. This password opens the dashboard from any PC. At least 8 characters.",
-      setupRemote: "No teacher password yet. Set it on the server computer: in the server window, or by opening this page there.",
       pw: "Password", pw2: "Type it again", setPw: "Set password",
-      loginTitle: "Teacher login", loginHint: "Student PCs are only shown after logging in.", loginBtn: "Log in",
+      loginHint: "Student PCs are only shown after logging in.", loginBtn: "Log in",
       checking: "Checking...", errWrong: "Wrong password", errLocked: n => `Too many wrong tries. Wait ${n} s.`,
       errShort: "At least 8 characters", errSame: "The two passwords are not the same", errNet: "Cannot reach the server",
       expired: "Your session ended. Please log in again.",
-      acct: "Settings and account", setTitle: "Settings", setWin: "Send the Windows key while controlling",
+      setTitle: "Settings", setWin: "Send the Windows key while controlling",
       setWinHint: "The Windows key on this keyboard works on the student's computer. Best in full screen in Chrome or Edge, as this computer's own system normally takes the key.",
       setWinMac: "On: Cmd is the Windows key of the student's computer. Off: Cmd is Ctrl. If that computer is a Mac too, Cmd is always Cmd. macOS keeps some shortcuts for itself, such as Cmd+Tab.",
-      chgTitle: "Change the teacher password", pwOld: "Current password", pwNew: "New password (at least 8 characters)",
+      pwOld: "Current password", pwNew: "New password (at least 8 characters)",
       chgBtn: "Change password", chgDone: "Password changed. Other logged-in browsers must log in again.",
       errOld: "The current password is wrong", logout: "Log out",
       rmBody: "It is hidden, and the server ignores its data, until you press Add back under Show removed computers at the bottom of this page. Its history is kept.",
@@ -1126,6 +1163,30 @@
       uac: /^allowed /.test(w) ? `${w.slice(8)} was started as administrator on ${p}` : w === "refused" ? `The administrator request on ${p} was not allowed` : `A program on ${p} asks for an administrator`,
       login: `Wrong dashboard password from ${w}`, block: `${w} was blocked on ${p}` })[k],
   });
+  Object.assign(TXT.th, {
+    subtitle: "แดชบอร์ดห้องเรียน", loginTitle: "เข้าสู่ระบบ", acct: "การตั้งค่าและบัญชี", chgTitle: "เปลี่ยนรหัสผ่านของคุณ", user: "ชื่อผู้ใช้", errWrongName: "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง",
+    setupTitle: "ตั้งรหัสผ่านผู้ดูแล", setupHint: "ทำครั้งแรกครั้งเดียว รหัสผ่านนี้เป็นของบัญชีชื่อ admin ซึ่งเพิ่มบัญชีให้ครูและเจ้าหน้าที่ได้ อย่างน้อย 8 ตัวอักษร",
+    setupRemote: "ยังไม่ได้ตั้งรหัสผ่านผู้ดูแล ตั้งได้ที่เครื่องที่รัน server: ในหน้าต่าง server หรือเปิดหน้านี้บนเครื่องนั้น",
+    role: { teacher: "ครู", staff: "เจ้าหน้าที่ไอที", admin: "ผู้ดูแลระบบ" },
+    roleHint: { teacher: "ดูจอ ควบคุม ส่งข้อความ ล็อก ตั้งเวลา และบล็อก ไม่เห็นเรื่องทางเทคนิค", staff: "เหมือนครู และเพิ่มหรือเอาเครื่องออก ตั้งค่าตัวกรองเว็บ และเห็นไทม์ไลน์ทั้งหมด", admin: "ทำได้ทุกอย่าง รวมถึงจัดการบัญชีและการแจ้งเตือน" },
+    uWho: (n, r) => `เข้าสู่ระบบเป็น ${n} (${r})`, uBtn: "จัดการบัญชี", uTitle: "บัญชี", uHint: "ให้แต่ละคนมีบัญชีของตัวเอง ไทม์ไลน์จะบอกว่าใครทำอะไร", uNew: "เพิ่มบัญชี", uEdit: n => `แก้ไขบัญชี ${n}`,
+    uYou: "คุณ", uOff: "ปิดอยู่", uIn: "กำลังใช้งาน", uNameHint: "a-z 0-9 . _ - ไม่เกิน 32 ตัว เปลี่ยนภายหลังไม่ได้", uRole: "บทบาท", uOn: "เข้าสู่ระบบได้", uPw: "รหัสผ่าน (อย่างน้อย 8 ตัวอักษร)", uPwNew: "รหัสผ่านใหม่ (เว้นว่างถ้าไม่เปลี่ยน)",
+    uMine: "รหัสผ่านของคุณ", uMineHint: "เพื่อยืนยันว่าเป็นคุณ", uSave: "บันทึก", uDel: "ลบบัญชี", uDelQ: n => `ลบบัญชี ${n}?`, uDelBody: "บัญชีนี้จะถูกออกจากระบบทันทีและเข้าใช้ไม่ได้อีก ประวัติในไทม์ไลน์ยังอยู่",
+    uErr: { "bad name": "ชื่อผู้ใช้ใช้ได้เฉพาะ a-z 0-9 . _ -", exists: "มีชื่อนี้แล้ว", "too short": "รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร", wrong: "รหัสผ่านของคุณไม่ถูกต้อง", "last admin": "ต้องมีผู้ดูแลระบบอย่างน้อยหนึ่งบัญชี", self: "ลดสิทธิ์ ปิด หรือลบบัญชีของตัวเองไม่ได้", unknown: "ไม่มีบัญชีนี้แล้ว", "too many": "มีบัญชีมากเกินไป" },
+    uFail: "บันทึกไม่สำเร็จ", uLoad: "กำลังโหลด...", emptyTeacher: "ให้เจ้าหน้าที่ไอทีหรือผู้ดูแลระบบเพิ่มเครื่องนักเรียน", roleNew: "ผู้ดูแลระบบเปลี่ยนบทบาทของบัญชีนี้",
+  });
+  Object.assign(TXT.en, {
+    subtitle: "Classroom dashboard", loginTitle: "Log in", acct: "Settings and account", chgTitle: "Change your password", user: "Username", errWrongName: "Wrong username or password",
+    setupTitle: "Set the administrator password", setupHint: "First time only. It belongs to the account named admin, which can add accounts for teachers and IT staff. At least 8 characters.",
+    setupRemote: "No administrator password yet. Set it on the server computer: in the server window, or by opening this page there.",
+    role: { teacher: "Teacher", staff: "IT staff", admin: "Administrator" },
+    roleHint: { teacher: "Viewing, control, messages, locks, schedules and blocking. Technical things are left out.", staff: "Like a teacher, and adds or removes computers, sets up the website filter, and sees the whole timeline.", admin: "Everything, including accounts and notifications." },
+    uWho: (n, r) => `Logged in as ${n} (${r})`, uBtn: "Manage accounts", uTitle: "Accounts", uHint: "Give everyone their own account. The timeline then says who did what.", uNew: "Add an account", uEdit: n => `Edit the account ${n}`,
+    uYou: "you", uOff: "turned off", uIn: "logged in now", uNameHint: "a-z 0-9 . _ - and at most 32. It cannot be changed later.", uRole: "Role", uOn: "Can log in", uPw: "Password (at least 8 characters)", uPwNew: "New password (empty: no change)",
+    uMine: "Your own password", uMineHint: "To make sure it is you.", uSave: "Save", uDel: "Delete", uDelQ: n => `Delete the account ${n}?`, uDelBody: "It will be logged out at once and cannot log in again. Its history in the timeline stays.",
+    uErr: { "bad name": "A username can only have a-z 0-9 . _ -", exists: "That username is taken", "too short": "The password needs at least 8 characters", wrong: "Your own password is wrong", "last admin": "There must be at least one administrator", self: "You cannot lower, turn off or delete your own account", unknown: "That account is gone", "too many": "There are too many accounts" },
+    uFail: "Could not save", uLoad: "Loading...", emptyTeacher: "Ask IT staff or an administrator to add the student computers.", roleNew: "An administrator changed the role of this account",
+  });
   const STATES = ["ok", "warn", "crit", "offline"];
   // group alerts: texts per kind. Always "likely", never a certain cause.
   const alabel = {
@@ -1226,7 +1287,9 @@
   let serverIp = "";            // the server's own network address, for a logged-in teacher
   let joinKey = "";             // join key, for a logged-in teacher
   let pin = "";                 // agent pin, for a logged-in teacher
-  let can = false;              // this browser may manage computers (it is on the server computer)
+  let can = false;              // logged in
+  // what this account may do, from GET /me. it only decides what is shown: the server checks
+  let me = "", myRole = "", staff = false, admin = false, needName = false;
   const nm = m => m.name || m.id;
   const t = () => TXT[lang];
 
@@ -1329,7 +1392,7 @@
     if (!w) return "";
     const say = !w.on ? T.wfOff : !w.running ? T.wfBad : w.err ? T.wfNoDns : T.wfOn(w.ip, w.up.join(", "));
     return `<div class="grow"><div class="who"><b>${esc(T.wfTitle)}</b><span class="small">${esc(say)}</span></div>
-        <div class="acts"><button type="button" class="btn" data-key="wflip"${busy.has("web") ? " disabled" : ""} aria-label="${esc(`${w.on ? T.blOff : T.blOn}: ${T.wfTitle}`)}">${esc(w.on ? T.blOff : T.blOn)}</button><button type="button" class="btn edit" data-key="wedit" aria-label="${esc(T.wfDns)}" title="${esc(T.wfDns)}">${ICON.pencil}</button></div></div>`;
+        ${!staff ? "" : `<div class="acts"><button type="button" class="btn" data-key="wflip"${busy.has("web") ? " disabled" : ""} aria-label="${esc(`${w.on ? T.blOff : T.blOn}: ${T.wfTitle}`)}">${esc(w.on ? T.blOff : T.blOn)}</button><button type="button" class="btn edit" data-key="wedit" aria-label="${esc(T.wfDns)}" title="${esc(T.wfDns)}">${ICON.pencil}</button></div>`}</div>`;
   }
   // the last blocked program on a card, for ten minutes
   function hitHTML(m) {
@@ -1362,7 +1425,7 @@
   function card(m, inAlert) {
     const T = t(), st = STATES.includes(m.status) ? m.status : "offline", g = alertTag(inAlert && inAlert.get(m.id));
     const off = st === "offline";
-    const meta = [m.name ? m.id : "", m.ip, m.os].filter(Boolean).map(esc).join(" · ");
+    const meta = [m.name ? m.id : "", ...(staff ? [m.ip, m.os] : [])].filter(Boolean).map(esc).join(" · ");
     const cores = Number(m.cores) || 0, ram = Number(m.ram_tot_mb) || 0;
     const spec = [
       `${T.cpuModel}: ${m.cpu_model || "-"}`,
@@ -1375,7 +1438,7 @@
       ${g.tag}
       <div class="head"><div class="name">${esc(nm(m))}</div>${edit}</div>
       <div class="sub"><span class="state ${st}"><span class="dot"></span>${esc(T[st])}</span>${m.locked ? lockTag() : ""}<span class="meta">${meta}</span></div>
-      <div class="spec">${spec}</div>
+      ${staff ? `<div class="spec">${spec}</div>` : ""}
       ${off ? "" : `<button type="button" class="prev" data-key="watch:${esc(m.id)}" aria-label="${esc(T.prevOpen(nm(m)))}" title="${esc(T.prevOpen(nm(m)))}"><span class="cue" aria-hidden="true">${ICON.expand}${esc(T.prevCue)}</span></button>`}
       ${!can || (off && !m.locked) ? "" : `<div class="watchrow">
         ${off ? "" : `<button type="button" class="btn" data-key="msg:${esc(m.id)}">${esc(T.msgBtn)}</button>`}
@@ -1928,7 +1991,7 @@
     $("mnamel").textContent = T.mName;
     $("mnameh").textContent = T.mNameHint;
     $("mdescl").textContent = T.mDesc;
-    $("mrm").textContent = T.removeBtn;
+    $("mrm").textContent = T.removeBtn; $("mrm").hidden = $("mrv").hidden = !staff;
     $("mrv").textContent = T.revokeBtn;
     $("mcancel").textContent = T.mCancel;
     $("msave").textContent = T.mSave;
@@ -2001,7 +2064,7 @@
   let showRemoved = false;      // the removed list stays folded until asked for
   function removedHTML() {
     const T = t(), list = lastDt && Array.isArray(lastDt.removed) ? lastDt.removed : [];
-    if (!list.length) return "";
+    if (!list.length || !staff) return "";
     const btn = `<button type="button" class="linkbtn" data-key="toggle-removed" aria-expanded="${showRemoved}">${esc((showRemoved ? T.hideRemoved : T.showRemoved)(list.length))}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>`;
     if (!showRemoved) return btn;
     return btn + `<div class="panel"><p class="small">${esc(T.removedHint)}</p><ul>${list.map(x =>
@@ -2042,7 +2105,7 @@
     $("bell").hidden = gated || !lastDt || !Array.isArray(lastDt.notices);
     if (gated) { document.title = "Computer Inspector"; $("toasts").replaceChildren(); if ($("odlg").open) $("odlg").close(); }
     else bellShow();
-    $("addpc").textContent = T.addPc;
+    $("addpc").textContent = T.addPc; $("addpc").hidden = !staff;
     $("acct").innerHTML = ICON.user;
     $("acct").setAttribute("aria-label", T.acct);
     $("acct").title = T.acct;
@@ -2053,6 +2116,8 @@
       $("gfields").hidden = setup && !isLocal;
       $("gpw2box").hidden = !setup;
       $("gpw").autocomplete = setup ? "new-password" : "current-password";
+      $("gnamebox").hidden = setup || !needName;
+      $("guserl").textContent = T.user;
       $("gpwl").textContent = T.pw;
       $("gpw2l").textContent = T.pw2;
       if (!$("gbtn").disabled) $("gbtn").textContent = setup ? T.setPw : T.loginBtn;
@@ -2118,7 +2183,7 @@
     if (!ms.length) {
       $("grid").hidden = false; $("map").hidden = true;
       setHTML($("grid"), `<div class="empty" style="grid-column:1/-1"><h2>${esc(T.empty)}</h2>
-        <p>${esc(T.emptyHint)}</p><code>${esc(agentCmd("./agent", serverHost(), ""))}</code></div>`);
+        ${staff ? `<p>${esc(T.emptyHint)}</p><code>${esc(agentCmd("./agent", serverHost(), ""))}</code>` : `<p>${esc(T.emptyTeacher)}</p>`}</div>`);
       return;
     }
     if (mapOn) setHTML($("map"), layout ? renderMap(ms)
@@ -2159,7 +2224,7 @@
       if (el._html === h || (el === document.activeElement && el._html && el._lang === lang)) return;
       const was = el.value; el.innerHTML = h; el._html = h; el._lang = lang; el.value = opts.some(([v]) => v === was) ? was : "";
     };
-    fill($("tcat"), Object.entries(T.tlCats));
+    fill($("tcat"), Object.entries(T.tlCats).filter(([k]) => staff || !["login", "agent", "setup"].includes(k)));
     fill($("tpc"), [["", T.tlAnyPc], ...(lastDt ? lastDt.machines : []).map(m => [m.id, nm(m)])]);
     if (lastDt && !tl.busy && Date.now() - tl.at > 2500 && (lastDt.log !== tl.log || tl.bad)) {
       if (tl.pages <= 1) tlLoad(false); else tl.fresh = true;       // reading further down: do not jump
@@ -2233,7 +2298,8 @@
     $("oq").textContent = T.nTitle; $("oq2").textContent = T.nSet; $("oh").textContent = T.nHint; $("oerr").textContent = "";
     $("otl").textContent = T.nOpen; $("oclose").textContent = T.close;
     const on = lastDt.notify || {}, sw = (id, s, v) => `<label class="sw" for="${id}"><span>${esc(s)}</span><input type="checkbox" role="switch" id="${id}"${v ? " checked" : ""}></label>`;
-    $("osw").innerHTML = Object.keys(T.nKind).filter(k => k in on).map(k => sw("n-" + k, T.nKind[k], on[k])).join("") + ("Notification" in window ? `<hr style="border:0;border-top:1px solid var(--line);margin:12px 0 0">` + sw("ndesk", T.nDesk, nDesk && deskOk()) : "");
+    $("oq2").hidden = $("oh").hidden = !admin;
+    $("osw").innerHTML = Object.keys(T.nKind).filter(k => admin && k in on).map(k => sw("n-" + k, T.nKind[k], on[k])).join("") + ("Notification" in window ? `<hr style="border:0;border-top:1px solid var(--line);margin:12px 0 0">` + sw("ndesk", T.nDesk, nDesk && deskOk()) : "");
     noteList(); bellShow();
     $("toasts").replaceChildren();
     if (!$("odlg").open) $("odlg").showModal();
@@ -3076,10 +3142,12 @@
     fetch("/snapshot", { cache: "no-store" })
       .then(r => {
         if (r.status === 401) {               // session ended: back to the login form
-          polling = false; authState = "login"; can = false; gateErr = "expired"; lastDt = null;
+          polling = false; authState = "login"; can = false; gateErr = "expired"; lastDt = null; myRole = ""; closeAll(); setTimeout(refreshMe);
           throw new Error("login");
         }
         if (!r.ok) throw new Error(r.status);
+        const now = r.headers.get("X-Role");
+        if (now && myRole && now !== myRole) refreshMe();
         return r.json();
       })
       .then(dt => {
@@ -3106,6 +3174,14 @@
     if (j) {
       isLocal = j.local === true;
       can = j.logged_in === true;
+      const was = myRole;
+      me = typeof j.user === "string" ? j.user : ""; myRole = typeof j.role === "string" ? j.role : ""; needName = j.need_name === true;
+      if (me) store.set("ci-user", me);       // for the next login, also when a name is not asked for yet
+      admin = myRole === "admin"; staff = admin || myRole === "staff";
+      if (was && myRole && was !== myRole) {    // pop-ups of the old role must not stay open
+        for (const d of document.querySelectorAll("dialog[open]")) if (!["vdlg", "rdlg"].includes(d.id)) d.close();
+        tl.list = null; tl.next = 0; tl.log = -1; tl.pages = 0; toast(t().roleNew, "", "role");
+      }
       pin = typeof j.pin === "string" ? j.pin : "";
       joinKey = typeof j.join_key === "string" ? j.join_key : "";
       serverIp = typeof j.ip === "string" ? j.ip : "";
@@ -3115,7 +3191,10 @@
     }
     render();
     if (authState === "in") startPolling();
-    else if (!$("gfields").hidden) $("gpw").focus();
+    else if (!$("gfields").hidden) {
+      $("guser").value = $("guser").value || store.get("ci-user") || "";
+      $(needName && !$("guser").value ? "guser" : "gpw").focus();
+    }
   }
   $("gform").addEventListener("submit", async e => {
     e.preventDefault();
@@ -3127,7 +3206,7 @@
     let r = null, j = null;
     try {
       r = await fetch(setup ? "/setup" : "/login", { method: "POST", headers: { "Content-Type": "application/json" },
-                                                     body: JSON.stringify({ password: pw }), cache: "no-store" });
+                                                     body: JSON.stringify({ password: pw, ...(needName && !setup ? { name: $("guser").value } : {}) }), cache: "no-store" });
       j = await r.json().catch(() => null);
     } catch (err) {}
     $("gbtn").disabled = false;
@@ -3137,9 +3216,10 @@
       return;
     }
     $("gpw").value = "";
-    gateErr = !r ? "errNet" : r.status === 429 && j ? (T => T.errLocked(j.retry_s)) : r.status === 401 ? "errWrong"
+    gateErr = !r ? "errNet" : r.status === 429 && j ? (T => T.errLocked(j.retry_s)) : r.status === 401 ? (needName ? "errWrongName" : "errWrong")
             : j && j.error === "too short" ? "errShort" : r.status === 409 ? "" : "errNet";
     if (r && r.status === 409) { await refreshMe(); return; }   // set up elsewhere meanwhile
+    if (r && r.status === 401 && !needName) { const e = gateErr; await refreshMe(); gateErr = e; }   // a second account since
     render();
     $("gpw").focus();
   });
@@ -3184,6 +3264,8 @@
   function openAcct() {
     const T = t();
     $("aq").textContent = T.setTitle; $("aq2").textContent = T.chgTitle;
+    $("awho").textContent = T.uWho(me, T.role[myRole] || myRole); $("auser").value = me;
+    $("ausers").hidden = !admin; $("ausers").textContent = T.uBtn;
     $("swinl").textContent = T.setWin; $("swinh").textContent = isMac ? T.setWinMac : T.setWinHint;
     $("swin").checked = winKey;
     $("apw0l").textContent = T.pwOld; $("apw1l").textContent = T.pwNew; $("apw2l").textContent = T.pw2;
@@ -3207,12 +3289,83 @@
     const r = await post("/password", { old: $("apw0").value, new: $("apw1").value });
     $("achg").disabled = false;
     if (r.ok) { for (const id of ["apw0", "apw1", "apw2"]) $(id).value = ""; say(T.chgDone, true); }
-    else say(r.status === 403 ? T.errOld : r.status === 401 ? T.expired : r.error === "too short" ? T.errShort : T.errNet);
+    else say(r.status === 403 ? T.errOld : r.status === 429 && r.j ? T.errLocked(r.j.retry_s) : r.status === 401 ? T.expired : r.error === "too short" ? T.errShort : T.errNet);
   });
+  // ---- accounts, for administrators
+  const closeAll = () => { for (const d of document.querySelectorAll("dialog[open]")) d.close(); };
+  let users = [], uName = "";   // uName: the account being edited, "" for a new one
+  async function usersLoad() {
+    let j = null;
+    try { const r = await fetch("/users", { cache: "no-store" }); if (r.ok) j = await r.json(); } catch (e) {}
+    if (!j || !Array.isArray(j.users)) { $("uerr").textContent = t().errNet; return; }
+    const T = t(), order = ["admin", "staff", "teacher"];
+    users = j.users.sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role) || a.name.localeCompare(b.name));
+    setHTML($("ulist"), users.map(u => `<div class="grow"><div class="who"><b>${esc(u.name)}</b><span class="small">${esc([T.role[u.role] || u.role, u.name === me ? T.uYou : "", !u.on ? T.uOff : u.sessions ? T.uIn : ""].filter(Boolean).join(" · "))}</span></div>
+      <div class="acts"><button type="button" class="btn edit" data-key="user:${esc(u.name)}" aria-label="${esc(T.uEdit(u.name))}" title="${esc(T.uEdit(u.name))}">${ICON.pencil}</button></div></div>`).join(""));
+  }
+  function openUsers() {
+    const T = t();
+    if ($("adlg").open) $("adlg").close();
+    $("uq").textContent = T.uTitle; $("uh").textContent = T.uHint; $("unew").textContent = "+ " + T.uNew; $("uclose").textContent = T.close; $("uerr").textContent = "";
+    $("ulist")._html = null; setHTML($("ulist"), `<p class="small">${esc(T.uLoad)}</p>`);
+    $("udlg").showModal();
+    usersLoad();
+  }
+  function openUser(name) {
+    const T = t(), u = users.find(x => x.name === name);
+    if (name && !u) return;
+    uName = name;
+    const self = name === me;
+    $("ueq").textContent = name ? T.uEdit(name) : T.uNew;
+    $("uenamebox").hidden = !!name; $("uenamel").textContent = T.user; $("uenameh").textContent = T.uNameHint; $("uename").value = "";
+    $("uerolel").textContent = T.uRole;
+    $("uerole").innerHTML = Object.keys(T.role).map(k => `<option value="${k}">${esc(T.role[k])}</option>`).join("");
+    $("uerole").value = u ? u.role : "teacher"; $("uerole").disabled = self; $("ueroleh").textContent = T.roleHint[$("uerole").value];
+    $("ueonbox").hidden = !name || self; $("ueonl").textContent = T.uOn; $("ueon").checked = !u || u.on;
+    $("uepwl").textContent = name ? T.uPwNew : T.uPw; $("ueminel").textContent = T.uMine; $("uemineh").textContent = T.uMineHint;
+    $("uepw").value = ""; $("uemine").value = ""; $("ueerr").textContent = "";
+    $("uedel").hidden = !name || self; $("uedel").textContent = T.uDel; $("uecancel").textContent = T.rmNo; $("uesave").textContent = T.uSave;
+    $("uedlg").showModal();
+    $(name ? "uerole" : "uename").focus();
+  }
+  async function userSend(path, body) {
+    const T = t();
+    if (!$("uemine").value) { $("ueerr").textContent = T.uErr.wrong; $("uemine").focus(); return; }
+    for (const id of ["uesave", "uedel"]) $(id).disabled = true;
+    $("ueerr").textContent = T.checking;
+    const r = await post(path, { ...body, mine: $("uemine").value });
+    for (const id of ["uesave", "uedel"]) $(id).disabled = false;
+    if (!r.ok) { $("ueerr").textContent = r.status === 429 && r.j ? T.errLocked(r.j.retry_s) : r.status === 401 ? T.expired : T.uErr[r.error] || T.uFail; return; }
+    $("uepw").value = ""; $("uemine").value = "";
+    if ($("uedlg").open) $("uedlg").close();
+    usersLoad();
+  }
+  $("ausers").addEventListener("click", openUsers);
+  $("unew").addEventListener("click", () => openUser(""));
+  $("uclose").addEventListener("click", () => { $("udlg").close(); $("acct").focus(); });
+  $("ulist").addEventListener("click", e => { const b = e.target.closest("[data-key]"); if (b) openUser(b.dataset.key.slice(5)); });
+  $("uerole").addEventListener("change", () => { $("ueroleh").textContent = t().roleHint[$("uerole").value]; });
+  $("uecancel").addEventListener("click", () => $("uedlg").close());
+  $("ueform").addEventListener("submit", e => {
+    e.preventDefault();
+    const T = t(), pw = $("uepw").value, name = uName || $("uename").value.trim().toLowerCase();
+    if (!uName && !/^[a-z0-9._-]{1,32}$/.test(name)) { $("ueerr").textContent = T.uErr["bad name"]; $("uename").focus(); return; }
+    if ((!uName || pw) && pw.length < 8) { $("ueerr").textContent = T.uErr["too short"]; $("uepw").focus(); return; }
+    const role = $("uerole").value;
+    if (!uName) userSend("/users/add", { name, role, password: pw });
+    else userSend("/users/set", { name, ...(name === me ? {} : { role, on: $("ueon").checked }), ...(pw ? { password: pw } : {}) });
+  });
+  $("uedel").addEventListener("click", () => {
+    const b = $("uedel");                      // a second press on the same button confirms
+    if (b.dataset.sure !== uName) { b.dataset.sure = uName; b.textContent = t().uDelQ(uName); $("ueerr").textContent = t().uDelBody; return; }
+    delete b.dataset.sure;
+    userSend("/users/delete", { name: uName });
+  });
+  $("uedlg").addEventListener("close", () => { delete $("uedel").dataset.sure; $("uepw").value = ""; $("uemine").value = ""; });
   $("aout").addEventListener("click", async () => {
     await post("/logout", {});
     if ($("adlg").open) $("adlg").close();
-    polling = false; lastDt = null; tl.list = null; tl.next = 0; tl.log = -1; tl.pages = 0; nShown = -1; can = false; pin = ""; joinKey = ""; serverIp = ""; gateErr = "";
+    polling = false; lastDt = null; tl.list = null; tl.next = 0; tl.log = -1; tl.pages = 0; nShown = -1; can = false; myRole = ""; pin = ""; joinKey = ""; serverIp = ""; gateErr = "";
     await refreshMe();
   });
   render();

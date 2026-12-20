@@ -12,6 +12,7 @@ struct tl_entry {
 struct tl_query {
   uint64_t before=0;                         // a place in the file, from next; 0: from the end
   std::string cat,pc,text,day;               // empty: all of them. day: "2026-12-20"
+  bool plain=false;                          // for teachers: no logins, agents and settings, no addresses
   size_t most=100;
 };
 // next: where older ones go on, 0: there are none. it may come with few or no entries, when a

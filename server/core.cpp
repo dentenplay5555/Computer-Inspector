@@ -300,7 +300,7 @@ bool core::start(std::string&err) {
     if (!a->load(err)) {err="teacher login: "+err; log(lvl::err,err); return false;}
     auth_=std::move(a);
   }
-  if (!auth_->has_password()) log(lvl::warn,"No teacher password yet: set it in the server window, with server --set-password, or in the dashboard on this computer");
+  if (!auth_->has_password()) log(lvl::warn,"No administrator password yet: set it in the server window, with server --set-password, or in the dashboard on this computer");
   log(lvl::info,"Join key is available in the server window; each new PC gets its own key after joining");
   if (!hist_) {
     hist_=std::make_unique<history>(hist);
@@ -553,8 +553,13 @@ void core::loop() {
       const auto sz=std::filesystem::file_size(exe_dir()+"/audit.log",ec);
       sn["log"]=ec?0:(uint64_t)sz;           // grows: there is something new for the timeline
       std::string pl=sn.dump(-1,' ',false,json::error_handler_t::replace);
+      // teachers: without wrong passwords and removed computers, which are for the others
+      json few=json::array();
+      for (auto&x:na) if (x["kind"]!="login") few.push_back(x);
+      sn["notices"]=few; sn["removed"]=json::array();
+      std::string plt=sn.dump(-1,' ',false,json::error_handler_t::replace);
       std::lock_guard<std::mutex> lock(mu_);
-      snap_=pl;
+      snap_=pl; snap_t_=plt;
     } catch (const json::exception&e) {
       log(lvl::err,std::string("JSON EXCEPTION ERROR: ")+e.what());
     }
@@ -1650,8 +1655,9 @@ bool core::joined(const std::string&id) const {return keys_&&keys_->joined(id);}
 bool core::has_password() const {return auth_&&auth_->has_password();}
 std::string core::set_password(const std::string&pw,const std::string&who) {
   if (!auth_) return "not started";
-  std::string why=auth_->set_password(pw);
-  if (why.empty()) {auth_->audit(who,"teacher password set"); log(lvl::info,"Teacher password set");}
+  std::string name;
+  std::string why=auth_->set_password(pw,name);
+  if (why.empty()) {auth_->audit(who,"password of "+name+" set"); log(lvl::info,"Password of "+name+" set");}
   return why;
 }
 
@@ -1669,7 +1675,7 @@ bool core::revoke_key(const std::string&id) {
   return true;
 }
 
-// ---------- dashboard http (see README "Teacher login and audit log") ----------
+// ---------- dashboard http (see README "Accounts, logins and the audit log") ----------
 static std::string cookie_in(const std::string&c,const std::string&name) {
   for (size_t p=0;p<c.size();) {
     size_t e=c.find(';',p);
@@ -1693,7 +1699,10 @@ void core::view_open(const std::shared_ptr<ix::WebSocket>&ws,const std::string&i
   std::string token=cookie_in(cookie,"ci_session");
   // the same login as every other request. the origin check keeps other sites' pages out
   // (browsers do not apply their usual cross-site rules to websockets)
-  if (!auth_||origin!="https://"+host||!auth_->session(token,now_ms())) {ws->close(4401,"login"); return;}
+  auth::who me;
+  if (auth_&&origin=="https://"+host) me=auth_->session(token,now_ms());
+  if (!me) {ws->close(4401,"login"); return;}
+  const std::string by=me.name+" ("+ip+")";
   const std::string pre="/remote?id=";
   std::string id;
   if (uri.compare(0,pre.size(),pre)!=0||!url_dec(uri.substr(pre.size()),id)) {ws->close(4404,"unknown id"); return;}
@@ -1714,13 +1723,13 @@ void core::view_open(const std::shared_ptr<ix::WebSocket>&ws,const std::string&i
       if (!agent) bad=4410;
       else {
         rview v;
-        v.view=ws; v.agent=agent; v.ip=ip; v.token=token; v.since=steady_ms();
+        v.view=ws; v.agent=agent; v.ip=by; v.token=token; v.since=steady_ms();
         remote_[id]=v;
       }
     }
   }
   if (bad) {ws->close((uint16_t)bad,bad==4409?"already viewed":bad==4429?"too many viewers":bad==4410?"computer disconnected":"unknown id"); return;}
-  auth_->audit(ip,"full-resolution view start "+id);
+  auth_->audit(by,"full-resolution view start "+id);
   log(lvl::info,"Full-resolution view of "+id+" started");
   agent->send(json{{"type","remote"},{"on",true},{"fps",rp::FPS_DEF},{"kbps",rp::KBPS_DEF}}.dump());
 }
@@ -1801,6 +1810,20 @@ static std::string clean_message(const std::string&in,std::string&why,size_t mos
   return s;
 }
 
+// who may do what: the lowest role for a path. what is not here is for administrators, so
+// something new is never open by accident. the same table is in README "Accounts ..."
+static int role_for(bool post,const std::string&path) {
+  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/layout.json",TEACHER}};
+  static const std::map<std::string,int> POST={
+    {"/logout",TEACHER},{"/password",TEACHER},
+    {"/watch",TEACHER},{"/unwatch",TEACHER},{"/thumbs",TEACHER},{"/control",TEACHER},{"/programs",TEACHER},
+    {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
+    {"/blocklist",TEACHER},{"/blocklist/delete",TEACHER},{"/meta",TEACHER},{"/layout.json",TEACHER},
+    {"/forget",STAFF},{"/restore",STAFF},{"/revoke",STAFF},{"/webfilter",STAFF}};
+  const auto&m=post?POST:GET;
+  auto it=m.find(path);
+  return it==m.end()?ADMIN:it->second;
+}
 ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
   ix::WebSocketHttpHeaders head;
   // the page may not be framed by other sites, and the browser must not guess types
@@ -1820,7 +1843,9 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
   const bool post=rq->method=="POST";
   int64_t now=now_ms();
   std::string token=cookie_of(rq,ck);
-  bool in=auth_->session(token,now);
+  const auth::who who=auth_->session(token,now);
+  const bool in=(bool)who;
+  const std::string by=who.name+" ("+ip+")";    // for the audit log
 
   // ---- open to everyone: the page, who am i, first set-up, login ----
   if (!post&&(u=="/"||u=="/index.html")) {
@@ -1833,7 +1858,9 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
   }
   if (!post&&u=="/me") {
     json me={{"local",is_local(ip)},{"logged_in",in},{"setup_needed",!auth_->has_password()}};
-    if (in) {me["pin"]=pin(); me["join_key"]=join_key(); me["ip"]=ipvfour().net_ip;}
+    me["need_name"]=auth_->accounts().size()>1;
+    if (in) {me["user"]=who.name; me["role"]=role_name(who.role);}
+    if (who.role>=STAFF) {me["pin"]=pin(); me["join_key"]=join_key(); me["ip"]=ipvfour().net_ip;}
     return reply(200,"OK",me);
   }
   if (!post&&u=="/weblist") {
@@ -1857,48 +1884,103 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     // the very first password: only from the server computer itself
     if (auth_->has_password()) return reply(409,"Conflict",{{"error","already set"}});
     if (!is_local(ip)) return reply(403,"Forbidden",{{"error","local only"}});
-    std::string why=auth_->set_password(str("password"));
+    std::string name;
+    std::string why=auth_->set_password(str("password"),name);
     if (!why.empty()) return reply(400,"Bad Request",{{"error",why}});
-    auth_->audit(ip,"teacher password set (first time, dashboard)");
-    log(lvl::info,"Teacher password set");
-    set_cookie(auth_->new_session());
+    auth_->audit(ip,"password of "+name+" set (first time, dashboard)");
+    log(lvl::info,"Administrator password set");
+    set_cookie(auth_->new_session(name));
     return reply(200,"OK",{{"ok",true}});
   }
   if (post&&u=="/login") {
     if (!auth_->has_password()) return reply(409,"Conflict",{{"error","setup"}});
     std::string why; int retry=0;
-    std::string t=auth_->login(ip,str("password"),why,retry);
-    if (t.empty()) {
+    const auth::who w=auth_->verify(ip,str("name"),str("password"),why,retry);
+    if (!w) {
       if (why=="locked") {
         if (retry>0&&str("password").size()) {auth_->audit(ip,"login refused: locked out for "+std::to_string(retry)+" s"); note("login","",ip);}
         return reply(429,"Too Many Requests",{{"error","locked"},{"retry_s",retry}});
       }
-      auth_->audit(ip,"login failed (wrong password)");
+      // which name only when there is one: people type passwords into the wrong box
+      std::string name=auth::clean_name(str("name")); bool known=false;
+      for (const auto&a:auth_->accounts()) known=known||a.name==name;
+      auth_->audit(ip,known?"login failed (wrong password for "+name+")":name.empty()?"login failed (wrong password)":"login failed (no such name)");
       note("login","",ip);
       log(lvl::warn,"Dashboard login failed from "+ip);
       return reply(401,"Unauthorized",{{"error","wrong"}});
     }
-    auth_->audit(ip,"login");
+    const std::string t=auth_->new_session(w.name);
+    if (t.empty()) return reply(500,"Internal Server Error",{{"error","no random numbers"}});
+    auth_->audit(w.name+" ("+ip+")",std::string("login (")+role_name(w.role)+")");
     set_cookie(t);
     return reply(200,"OK",{{"ok",true}});
   }
 
-  // ---- everything below needs a teacher session ----
+  // ---- everything below needs a login, and the role for it ----
   if (!in) return reply(401,"Unauthorized",{{"error","login"}});
+  head["X-Role"]=role_name(who.role);         // the dashboard sees when an administrator changed it
+  const std::string path=u.substr(0,u.find('?'));
+  if (who.role<role_for(post,path)) {
+    if (post) auth_->audit(by,"not allowed for this account: "+path.substr(0,60));
+    return reply(403,"Forbidden",{{"error","role"}});
+  }
 
   if (post&&u=="/logout") {
     auth_->logout(token);
-    auth_->audit(ip,"logout");
+    auth_->audit(by,"logout");
     set_cookie("");
     return reply(200,"OK",{{"ok",true}});
   }
   if (post&&u=="/password") {
-    if (!auth_->check_password(str("old"))) {auth_->audit(ip,"password change refused (wrong current password)"); return reply(403,"Forbidden",{{"error","wrong"}});}
-    std::string why=auth_->set_password(str("new"));
+    std::string why; int retry=0;
+    if (!auth_->verify(ip,who.name,str("old"),why,retry)) {
+      auth_->audit(by,"password change refused (wrong current password)");
+      return why=="locked"?reply(429,"Too Many Requests",{{"error",why},{"retry_s",retry}}):reply(403,"Forbidden",{{"error","wrong"}});
+    }
+    why=str("new").empty()?"too short":auth_->change(who.name,NOBODY,-1,str("new"),token);
     if (!why.empty()) return reply(400,"Bad Request",{{"error",why}});
-    auth_->logout_others(token);
-    auth_->audit(ip,"teacher password changed (other sessions logged out)");
-    log(lvl::info,"Teacher password changed");
+    auth_->audit(by,"password changed (other sessions logged out)");
+    log(lvl::info,"Password of "+who.name+" changed");
+    return reply(200,"OK",{{"ok",true}});
+  }
+  if (!post&&u=="/users") {
+    json a=json::array();
+    for (const auto&x:auth_->accounts()) a.push_back({{"name",x.name},{"role",role_name(x.role)},{"on",x.on},{"sessions",x.sessions}});
+    return reply(200,"OK",{{"users",a}});
+  }
+  if (post&&(u=="/users/add"||u=="/users/set"||u=="/users/delete")) {
+    // the administrator's own password again: a browser left open must not be enough to make
+    // an administrator
+    std::string why; int retry=0;
+    if (!auth_->verify(ip,who.name,str("mine"),why,retry)) {
+      auth_->audit(by,"account change refused (wrong password)");
+      return why=="locked"?reply(429,"Too Many Requests",{{"error",why},{"retry_s",retry}}):reply(403,"Forbidden",{{"error","wrong"}});
+    }
+    const std::string name=auth::clean_name(str("name")),pw=str("password"); const int role=role_of(str("role"));
+    const bool self=name==who.name,off=j.contains("on")&&j["on"]==false;
+    if (u=="/users/add") {
+      why=auth_->add(name,role,pw);
+      if (why.empty()) auth_->audit(by,"account "+name+" made ("+role_name(role)+")");
+    } else if (u=="/users/delete") {
+      why=self?"self":auth_->drop(name);
+      if (why.empty()) auth_->audit(by,"account "+name+" deleted");
+    } else {
+      int was=NOBODY; bool on=true;
+      for (const auto&x:auth_->accounts()) if (x.name==name) {was=x.role; on=x.on;}
+      if (j.contains("role")&&!role) why="bad role";
+      else if (self&&(off||(role&&role!=was))) why="self";
+      else why=auth_->change(name,role,j.contains("on")&&j["on"].is_boolean()?!off:-1,pw,self?token:"");
+      if (why.empty()) {
+        std::string what;
+        if (role&&role!=was) what+=std::string(", now ")+role_name(role);
+        if (j.contains("on")&&j["on"].is_boolean()&&on==off) what+=off?", turned off":", turned on";
+        if (!pw.empty()) what+=", new password";
+        auth_->audit(by,"account "+name+" changed"+(what.empty()?"":":"+what.substr(1)));
+      }
+    }
+    if (why=="unknown") return reply(404,"Not Found",{{"error",why}});
+    if (!why.empty()) return reply(400,"Bad Request",{{"error",why}});
+    log(lvl::info,"Account "+name+(u=="/users/add"?" made":u=="/users/delete"?" deleted":" changed"));
     return reply(200,"OK",{{"ok",true}});
   }
   if (post&&(u=="/forget"||u=="/restore"||u=="/meta"||u=="/revoke")) {
@@ -1910,10 +1992,10 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     else why=set_meta(id,str("name"),str("desc"));
     if (why=="unknown") return reply(404,"Not Found",{{"error","unknown id"}});
     if (!why.empty()) return reply(400,"Bad Request",{{"error",why}});
-    if (u=="/forget") auth_->audit(ip,"removed "+id+" from the dashboard");
-    else if (u=="/restore") auth_->audit(ip,"added "+id+" back");
-    else if (u=="/revoke") auth_->audit(ip,"revoked the key of "+id);
-    else auth_->audit(ip,"renamed "+id+" to \""+str("name")+"\", description \""+str("desc")+"\"");
+    if (u=="/forget") auth_->audit(by,"removed "+id+" from the dashboard");
+    else if (u=="/restore") auth_->audit(by,"added "+id+" back");
+    else if (u=="/revoke") auth_->audit(by,"revoked the key of "+id);
+    else auth_->audit(by,"renamed "+id+" to \""+str("name")+"\", description \""+str("desc")+"\"");
     return reply(200,"OK",{{"ok",true}});
   }
   if (post&&u=="/layout.json") {
@@ -1927,7 +2009,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     }
     if (!replace_file(tmp,lp)) return reply(500,"Internal Server Error",{{"error","cannot replace "+lp}});
     log(lvl::info,"Seat map saved: "+lp);
-    auth_->audit(ip,"seat map saved");
+    auth_->audit(by,"seat map saved");
     return reply(200,"OK",{{"ok",true}});
   }
     if (post&&(u=="/watch"||u=="/unwatch")) {
@@ -1941,7 +2023,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
       if (stt==429) return reply(429,"Too Many Requests",{{"error","too many viewers"}});
       if (started) {                          // audit only the first request, not every 5 s
         send_stream(id,true,2,60,640);
-        auth_->audit(ip,"watch start "+id);
+        auth_->audit(by,"watch start "+id);
       }
       return reply(200,"OK",{{"ok",true}});
     }
@@ -1950,7 +2032,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
       std::lock_guard<std::mutex> lock(mu_);
       had=watch_.erase(id)>0; frames_.erase(id); frate_.erase(id);
     }
-    if (had) {send_stream(id,false,0,0,0); auth_->audit(ip,"watch stop "+id);}
+    if (had) {send_stream(id,false,0,0,0); auth_->audit(by,"watch stop "+id);}
     return reply(200,"OK",{{"ok",true}});
   }
   if (post&&u=="/thumbs") {
@@ -1966,7 +2048,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
       for (const auto&[k,c]:conns_) if (c.authed&&c.old&&!thumbs_.count(c.id)) old.push_back(c.id);
       every=thumb_every_;
     }
-    if (started) auth_->audit(ip,"card previews start");
+    if (started) auth_->audit(by,"card previews start");
     return reply(200,"OK",{{"ok",true},{"every",every},{"ver",ver},{"none",none},{"refused",no},{"old",old}});
   }
   if (post&&(u=="/group"||u=="/group/delete")) {
@@ -1985,7 +2067,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     }
     if (why=="unknown") return reply(404,"Not Found",{{"error","unknown group"}});
     if (!why.empty()) return reply(400,"Bad Request",{{"error",why}});
-    auth_->audit(ip,u=="/group"?"group \""+name+"\" saved":"group \""+name+"\" deleted");
+    auth_->audit(by,u=="/group"?"group \""+name+"\" saved":"group \""+name+"\" deleted");
     return reply(200,"OK",{{"ok",true},{"id",id}});
   }
   if (post&&u=="/schedule") {
@@ -2000,7 +2082,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     pick(s.kind,s.target,ids,who);
     static const char*const day[]={"Sun","Mon","Tue","Wed","Thu","Fri","Sat"};
     for (int d:s.days) when+=(when.empty()?"every ":",")+std::string(day[d]);
-    auth_->audit(ip,"schedule "+s.id+" saved: "+s.action+" of "+who+", "+when+" "+s.time);
+    auth_->audit(by,"schedule "+s.id+" saved: "+s.action+" of "+who+", "+when+" "+s.time);
     return reply(200,"OK",{{"ok",true},{"id",s.id},{"next",s.next}});
   }
   if (post&&u=="/blocklist") {
@@ -2019,20 +2101,20 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     std::vector<std::string> ids; std::string who=b.target,list;
     pick(b.kind,b.target,ids,who);
     for (auto*v:{&b.apps,&b.sites}) for (auto&a:*v) list+=(list.empty()?"":", ")+a;
-    auth_->audit(ip,"block list \""+b.name+"\" "+(b.on?"on":"off")+" for "+who+": "+list);
+    auth_->audit(by,"block list \""+b.name+"\" "+(b.on?"on":"off")+" for "+who+": "+list);
     return reply(200,"OK",{{"ok",true},{"id",b.id},{"apps",b.apps},{"sites",b.sites}});
   }
   if (post&&u=="/notify") {
     const std::string kind=str("kind"); const bool on=j.contains("on")&&j["on"]==true;
     if (!set_notify(kind,on)) return reply(400,"Bad Request",{{"error","unknown kind"}});
-    auth_->audit(ip,"notification \""+kind+"\" "+(on?"on":"off"));
+    auth_->audit(by,"notification \""+kind+"\" "+(on?"on":"off"));
     return reply(200,"OK",{{"ok",true},{"notify",notify()}});
   }
   if (post&&u=="/webfilter") {
     const bool on=j.contains("on")&&j["on"]==true;
     const std::string dns=str("dns"),why=set_web(on,dns);
     if (!why.empty()) return reply(400,"Bad Request",{{"error",why}});
-    auth_->audit(ip,std::string("website filter ")+(on?"on":"off")+(dns.empty()?"":", real dns "+dns));
+    auth_->audit(by,std::string("website filter ")+(on?"on":"off")+(dns.empty()?"":", real dns "+dns));
     const web_state w=web();
     return reply(200,"OK",{{"ok",true},{"web",{{"on",w.on},{"running",w.running},{"ip",w.ip},{"dns",w.dns},{"err",w.err},{"up",w.up}}}});
   }
@@ -2041,7 +2123,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     std::string name;
     for (auto&b:blocklists()) if (b.id==id) name=b.name;
     if (!drop_blocklist(id).empty()) return reply(404,"Not Found",{{"error","unknown"}});
-    auth_->audit(ip,"block list \""+name+"\" deleted");
+    auth_->audit(by,"block list \""+name+"\" deleted");
     return reply(200,"OK",{{"ok",true}});
   }
   if (post&&u=="/programs") {
@@ -2049,7 +2131,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     const std::string id=str("id");
     const std::vector<ctl_res> res=control({id},"programs","");
     const ctl_res r=res.empty()?ctl_res{id,404,""}:res[0];
-    if (r.st!=404) auth_->audit(ip,"list of open programs on "+id+" ("+ctl_say(r)+")");
+    if (r.st!=404) auth_->audit(by,"list of open programs on "+id+" ("+ctl_say(r)+")");
     if (r.st!=200) return reply(r.st,"Error",{{"error","failed"},{"why",r.why}});
     json list=json::parse(r.data,nullptr,false);
     return reply(200,"OK",{{"ok",true},{"programs",list.is_array()?list:json::array()}});
@@ -2057,7 +2139,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
   if (post&&u=="/schedule/delete") {
     const std::string id=str("id");
     if (!drop_schedule(id).empty()) return reply(404,"Not Found",{{"error","unknown"}});
-    auth_->audit(ip,"schedule "+id+" deleted");
+    auth_->audit(by,"schedule "+id+" deleted");
     return reply(200,"OK",{{"ok",true}});
   }
   if (post&&u=="/control") {
@@ -2089,7 +2171,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     const std::string what=action=="message"?"message to "+who+": \""+shown+"\"":action+" "+who+(shown.empty()?"":": \""+shown+"\"");
     if (!id.empty()) {
       const ctl_res r=res.empty()?ctl_res{id,404,""}:res[0];
-      if (r.st!=404&&r.st!=429) auth_->audit(ip,what+" ("+ctl_say(r)+")");
+      if (r.st!=404&&r.st!=429) auth_->audit(by,what+" ("+ctl_say(r)+")");
       if (r.st==200) {
         log(lvl::info,(action=="message"?"Message sent to ":action=="lock"?"Locked ":"Unlocked ")+id);
         return reply(200,"OK",r.why.empty()?json{{"ok",true}}:json{{"ok",true},{"notext",json::array({id})}});
@@ -2113,14 +2195,14 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
       failed.push_back({{"id",r.id},{"st",r.st},{"why",r.why}});
       bad+="; "+r.id+": "+ctl_say(r);
     }
-    auth_->audit(ip,what+" ("+std::to_string(done.size())+" of "+std::to_string(res.size())+" done"+bad+")");
+    auth_->audit(by,what+" ("+std::to_string(done.size())+" of "+std::to_string(res.size())+" done"+bad+")");
     log(lvl::info,(action=="message"?"Message to ":action=="lock"?"Lock ":"Unlock ")+who+": "+std::to_string(done.size())+" of "+std::to_string(res.size())+" done");
     return reply(200,"OK",{{"ok",true},{"done",done},{"failed",failed},{"notext",notext}});
   }
   if (!post&&u=="/snapshot") {
     // the dashboard polls this once a second (same port and certificate as the page)
     std::string body;
-    {std::lock_guard<std::mutex> lock(mu_); body=snap_;}
+    {std::lock_guard<std::mutex> lock(mu_); body=who.role>=STAFF?snap_:snap_t_;}
     if (body.empty()) body=json{{"type","snapshot"},{"ts",now},{"machines",json::array()},{"removed",json::array()}}.dump();
     head["Content-Type"]="application/json";
     return std::make_shared<ix::HttpResponse>(200,"OK",ix::HttpErrorCode::Ok,head,body);
@@ -2137,6 +2219,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
       }
       return std::string();
     };
+    q.plain=who.role<STAFF;
     q.cat=param("cat"); q.pc=param("pc"); q.text=param("q"); q.day=param("day");
     const std::string from=param("before");
     if (from.size()>15||from.find_first_not_of("0123456789")!=std::string::npos||(!q.day.empty()&&!shaped(q.day,"dddd-dd-dd"))||q.text.size()>200)
