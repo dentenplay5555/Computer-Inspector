@@ -14,6 +14,7 @@ NSMutableArray<NSWindow*>* covers=nil;
 CFMachPortRef tap=nullptr;
 CGEventFlags held=0;                         // modifier keys that still count as pressed
 bool teacher=false;
+CGPoint at={0,0};                            // where the pointer belongs: as it was, or where the teacher put it
 NSRunningApplication* before=nil;            // what the student was using
 constexpr uint64_t MODS=kCGEventFlagMaskShift|kCGEventFlagMaskControl|kCGEventFlagMaskAlternate|kCGEventFlagMaskCommand;
 
@@ -24,7 +25,10 @@ CGEventRef on_event(CGEventTapProxy,CGEventType t,CGEventRef e,void*) {
     CGEventTapEnable(tap,true);
     return e;
   }
-  if (CGEventGetIntegerValueField(e,kCGEventSourceUserData)==(int64_t)INPUT_TAG) return e;
+  if (CGEventGetIntegerValueField(e,kCGEventSourceUserData)==(int64_t)INPUT_TAG) {
+    if (t==kCGEventMouseMoved||t==kCGEventLeftMouseDragged||t==kCGEventRightMouseDragged||t==kCGEventOtherMouseDragged) at=CGEventGetLocation(e);
+    return e;
+  }
   switch (t) {
     // letting go of what was held when the lock came, or it would stay pressed
     case kCGEventKeyUp: case kCGEventLeftMouseUp: case kCGEventRightMouseUp: case kCGEventOtherMouseUp: return e;
@@ -34,6 +38,10 @@ CGEventRef on_event(CGEventTapProxy,CGEventType t,CGEventRef e,void*) {
       held=f;
       return e;
     }
+    // the pointer itself has moved all the same: put it back
+    case kCGEventMouseMoved: case kCGEventLeftMouseDragged: case kCGEventRightMouseDragged: case kCGEventOtherMouseDragged:
+      CGWarpMouseCursorPosition(at);
+      return nullptr;
     default: return nullptr;
   }
 }
@@ -49,6 +57,10 @@ CGImageRef picture(int w,int h) {
   return i;
 }
 void cover() {
+  // told also when only the menu bar came or went
+  bool same=covers.count==NSScreen.screens.count;
+  for (NSUInteger i=0;same&&i<covers.count;i++) same=NSEqualRects(covers[i].frame,NSScreen.screens[i].frame);
+  if (same) return;
   NSMutableArray<NSWindow*>* old=covers;
   covers=[NSMutableArray new];
   for (NSScreen* s in NSScreen.screens) {
@@ -59,6 +71,7 @@ void cover() {
     w.collectionBehavior=NSWindowCollectionBehaviorCanJoinAllSpaces|NSWindowCollectionBehaviorStationary|
       NSWindowCollectionBehaviorFullScreenAuxiliary|NSWindowCollectionBehaviorIgnoresCycle;
     w.hidesOnDeactivate=NO;
+    w.animationBehavior=NSWindowAnimationBehaviorNone;
     w.sharingType=NSWindowSharingNone;       // newer systems ignore it; the capture leaves it out itself
     w.ignoresMouseEvents=teacher;
     w.contentView.wantsLayer=YES;
@@ -72,6 +85,14 @@ void cover() {
   }
   for (NSWindow* w in old) [w orderOut:nil];
 }
+// back to the student's program. newer systems only let the active one give that away
+void hand_over() {
+  if (!before||before.terminated) {[NSApp deactivate]; return;}
+  if (@available(macOS 14.0,*)) {
+    [NSApp yieldActivationToApplication:before];
+    [before activateFromApplication:NSRunningApplication.currentApplication options:0];
+  } else [before activateWithOptions:NSApplicationActivateIgnoringOtherApps];
+}
 // in front the system's own shortcuts and gestures can be turned off (the app switcher,
 // mission control, the dock, force quit)
 void front() {
@@ -79,7 +100,7 @@ void front() {
   if (teacher) {
     NSApp.presentationOptions=NSApplicationPresentationDefault;
     [NSCursor unhide];
-    [before activateWithOptions:0];
+    hand_over();
     return;
   }
   [NSApp activateIgnoringOtherApps:YES];
@@ -98,7 +119,7 @@ void set_teacher(bool on) {
 }
 [[noreturn]] void end() {
   NSApp.presentationOptions=NSApplicationPresentationDefault;
-  if (!teacher) [before activateWithOptions:0];
+  if (!teacher) hand_over();
   _exit(0);                                  // the windows and the tap go with it
 }
 }
@@ -112,6 +133,7 @@ int lock_main() {
     before=NSWorkspace.sharedWorkspace.frontmostApplication;
     [NSApplication sharedApplication];
     NSApp.activationPolicy=NSApplicationActivationPolicyAccessory;   // not in the dock
+    if (CGEventRef e=CGEventCreate(nullptr)) {at=CGEventGetLocation(e); CFRelease(e);}
     held=CGEventSourceFlagsState(kCGEventSourceStateHIDSystemState)&MODS;
     tap=CGEventTapCreate(kCGHIDEventTap,kCGHeadInsertEventTap,kCGEventTapOptionDefault,kCGEventMaskForAllEvents,on_event,nullptr);
     if (!tap) {answer("no macOS does not let this program block the mouse and keyboard"); return 1;}

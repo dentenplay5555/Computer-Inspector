@@ -5,7 +5,7 @@
 import sys
 from PIL import Image, ImageDraw, ImageFont
 D = sys.argv[1]
-W, H = 1200, 470
+W, H = 1200, 300
 im = Image.new("L", (W, H), 0)
 d = ImageDraw.Draw(im)
 def font(name, size): return ImageFont.truetype(f"{D}/{name}.ttf", size, layout_engine=ImageFont.Layout.RAQM)
@@ -19,10 +19,7 @@ d.rectangle((c - 60, 78, c + 60, 150), fill=0)
 d.rounded_rectangle((c - 60, 66, c + 60, 156), 14, fill=255)
 d.ellipse((c - 11, 92, c + 11, 114), fill=0)
 d.rectangle((c - 5, 106, c + 5, 132), fill=0)
-line(252, "ครูล็อกเครื่องนี้ไว้", "NotoSansThai-Bold", 68, 255)
-line(326, "Locked by your teacher", "NotoSans-Bold", 52, 255)
-line(396, "งานที่เปิดไว้ยังอยู่ครบ", "NotoSansThai-Regular", 32, 190)
-line(444, "Your open work stays as it is", "NotoSans-Regular", 30, 190)
+line(262, "จำกัดการเข้าถึงเครื่องชั่วคราว", "NotoSansThai-Bold", 68, 255)
 # 16 shades; runs of the same shade: one byte, length - 1 (high half) and shade (low half)
 px = [(v + 8) // 17 for v in im.tobytes()]
 out, i = [], 0

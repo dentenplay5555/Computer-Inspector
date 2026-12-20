@@ -490,9 +490,9 @@ For a logged-in teacher, on each online card, and for a group or the whole room 
   other control characters are dropped. At most 3 can be open on one computer at once. A locked
   computer shows it once it is unlocked.
 - **Lock:** takes the computer away from the student until you press **Unlock**. Every monitor
-  is covered with "ครูล็อกเครื่องนี้ไว้ / Locked by your teacher", and the mouse and keyboard
-  do nothing. Programs keep running and open work stays as it is. Nobody is signed out, and the
-  student's password does not open it.
+  is covered with a padlock and "จำกัดการเข้าถึงเครื่องชั่วคราว" (access to this computer is limited
+  for now), and the mouse and keyboard do nothing. Programs keep running and open work stays as
+  it is. Nobody is signed out, and the student's password does not open it.
 
 There is no shutdown or file access. Mouse and keyboard are part of the full-resolution view
 (see "Mouse and keyboard").
