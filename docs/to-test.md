@@ -92,6 +92,19 @@ a teacher refused, the log.
 - [ ] Windows: the lockout after wrong passwords, and deleting an account that is logged in
 - [ ] The dashboard used for a whole day: the logout after 30 minutes without use does not get in the way
 
+## File manager
+
+Done (2026-12-20): `tests/manager_test.py` on macOS and Arch, with agent and helper (the helper not as root).
+Windows 10 VM with the student's rights: all actions, Thai names, recycle bin, 40 MB both ways, folders
+without permission. The dashboard in a browser: both languages, light, dark, phone width.
+
+- [ ] Full rights for real: the helper installed as a service on Windows, and as root on Linux and macOS
+- [ ] That full rights refuse to delete system folders there. Only on a computer that may break
+- [ ] macOS: the question for Desktop, Documents and Downloads, and what the window says when it is refused
+- [ ] Windows: a file that a program has open, paths longer than 260 characters, OneDrive files that are only online
+- [ ] A copy that takes longer than 30 s, and a USB stick
+- [ ] Downloading a file near 2 GB in Chrome, Edge, Firefox and Safari
+
 ## Sending files
 
 Done (2026-12-20): `tests/files_test.py` on macOS and Arch. Windows 10 VM: dropped on the card and chosen for all

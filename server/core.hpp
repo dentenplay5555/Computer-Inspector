@@ -25,6 +25,7 @@
 #include "common/remote_proto.hpp"
 #include "common/helper_proto.hpp"
 #include <ixwebsocket/IXHttp.h>
+#include "agent/json.hpp"
 
 namespace ix { class WebSocketServer; class HttpServer; class WebSocket; }
 
@@ -43,6 +44,7 @@ struct mah {
   bool hit_site=false;     // it was a website
   bool web=false;          // it looks up names through the website filter
   bool helper=false;       // its helper is connected (remote terminal)
+  bool fs=false,hfs=false; // the file manager works there, through the agent and through the helper
   double cpu=0,ram=0,disk=0,rx=0,tx=0;
   int64_t l_s=0;
 };
@@ -186,7 +188,7 @@ private:
   int  may_watch(const std::string&id,bool&started);   // 200, 403, 404 or 429
   void send_stream(const std::string&id,bool on,int fps,int q,int w);  // call without mu_
   // tries: sign-in attempts on this connection; one that has not signed in after 10 s is closed
-  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it
+  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager
   std::map<const void*,conn> conns_;  // agent connections, guarded by mu_
   std::unique_ptr<agent_keys> keys_;  // agents.json; has its own lock
   std::unique_ptr<auth> auth_;        // auth.json, sessions, audit.log; has its own lock
@@ -251,8 +253,16 @@ private:
   std::mutex push_mu_;
   outbox out_;                               // files for the computers; has its own lock
   void push_files(const std::vector<std::string>&ids);   // tells their agents which files wait for them. call without mu_
-  void file_ended(const std::string&id,const std::string&f,const std::string&why);
+  void file_ended(const std::string&id,bool full,const std::string&f,const std::string&why);
   void file_result(const outbox::file&f);    // for the log, when the last computer is done
+  // file manager (README): asks the agent, or with full the helper, and waits for the answer.
+  // st as in ctl_res. raw: a piece of a file instead of json. call without mu_
+  struct fs_ans {int st=0; std::string why,data; bool raw=false;};
+  fs_ans fs_ask(const std::string&id,bool full,nlohmann::json m,int wait_ms);
+  void fs_came(const ix::WebSocket&ws,uint64_t n,fs_ans a);
+  struct fs_wait {const void*ws=nullptr; bool done=false; fs_ans a;};
+  std::map<uint64_t,fs_wait> fs_wait_;       // guarded by mu_; numbers from ctl_n_
+  std::condition_variable fs_cv_;
   std::deque<notice> notes_;                 // guarded by mu_, the newest 50
   uint64_t note_n_=0;
   std::map<std::string,bool> notify_;        // guarded by mu_, only what was changed; saved in machines.json

@@ -1,5 +1,5 @@
 #include "receive.hpp"
-#include "desk.hpp"
+#include "common/filer.hpp"
 #include "common/file_proto.hpp"
 #include <mbedtls/sha256.h>
 #include <algorithm>
@@ -72,8 +72,8 @@ struct Receiver::sum {
     return s;
   }
 };
-Receiver::Receiver(std::function<void(const std::string&,uint64_t)> get,std::function<void(const std::string&,const std::string&,const std::string&)> done)
-  :get_(std::move(get)),done_(std::move(done)) {}
+Receiver::Receiver(std::function<void(const std::string&,uint64_t)> get,std::function<void(const std::string&,const std::string&,const std::string&)> done,std::function<void(const std::string&,const std::string&)> notice)
+  :get_(std::move(get)),done_(std::move(done)),notice_(std::move(notice)) {}
 Receiver::~Receiver() {std::lock_guard<std::mutex> l(mu_); close();}
 
 void Receiver::close() {
@@ -102,7 +102,9 @@ void Receiver::next() {
     cur_=wait_.front(); wait_.erase(wait_.begin());
     cur_.name=fp::safe_name(cur_.name);       // checked here too, whatever the server sends
     std::string why;
-    dir_=downloads(why);
+    if (cur_.dir.empty()) {if (notice_) dir_=downloads(why); else why="no downloads folder";}
+    else if (real_folder(cur_.dir)!=cur_.dir) why="the folder has changed, open it again";
+    else dir_=fs::u8path(cur_.dir);
     if (!why.empty()) {fail(why); continue;}
     if (cur_.name.empty()||cur_.size>fp::MAX_FILE) {fail("bad file"); continue;}
     std::error_code e;
@@ -120,7 +122,7 @@ void Receiver::next() {
     if (!e&&sp.available<cur_.size+200ull*1024*1024) {fail("the disk is full"); continue;}
     tmp_=dir_/("ci-"+cur_.id+".part");
     out_.clear(); out_.open(tmp_,std::ios::binary|std::ios::trunc);
-    if (!out_) {fail("cannot write to the downloads folder"); continue;}
+    if (!out_) {fail("cannot write to that folder"); continue;}
     sum_=std::make_unique<sum>(); at_=0;
     std::cout<<"File from the teacher: "<<cur_.name<<" ("<<cur_.size<<" bytes)"<<std::endl;
     if (!cur_.size) finish();
@@ -133,7 +135,7 @@ void Receiver::piece(const std::string&bin) {
   std::lock_guard<std::mutex> l(mu_);
   const size_t n=bin.size()-fp::HDR;
   if (cur_.id.empty()||id!=cur_.id||at!=at_||!n||n>cur_.size-at_) return;
-  if (!out_.write(bin.data()+fp::HDR,(std::streamsize)n)) {fail("cannot write to the downloads folder"); next(); return;}
+  if (!out_.write(bin.data()+fp::HDR,(std::streamsize)n)) {fail("cannot write to that folder"); next(); return;}
   mbedtls_sha256_update(&sum_->c,(const unsigned char*)bin.data()+fp::HDR,n);
   at_+=n;
   if (at_<cur_.size) {get_(cur_.id,at_); return;}
@@ -149,7 +151,7 @@ void Receiver::fail(const std::string&why) {
 }
 void Receiver::finish() {
   out_.close();
-  if (!out_) return fail("cannot write to the downloads folder");
+  if (!out_) return fail("cannot write to that folder");
   if (sum_->end()!=cur_.sha) return fail("it arrived damaged");
   // "a.pdf", "a (2).pdf", ...: what is there already stays
   const size_t dot=cur_.name.rfind('.');
@@ -164,20 +166,21 @@ void Receiver::finish() {
   }
   if (to.empty()) return fail("too many files with this name");
   fs::rename(tmp_,to,e);
-  if (e) return fail("cannot write to the downloads folder");
+  if (e) return fail("cannot write to that folder");
   tmp_.clear();
   const std::string id=cur_.id;
+  const bool quiet=!cur_.dir.empty();
   close();
   std::cout<<"File saved: "<<name<<std::endl;
   over_[id]={"",name};
-  fresh_.push_back(name); quiet_=0;
+  if (!quiet) {fresh_.push_back(name); quiet_=0;}
   done_(id,"",name);
 }
 void Receiver::tick() {
   std::lock_guard<std::mutex> l(mu_);
-  if (fresh_.empty()||!cur_.id.empty()||++quiet_<3) return;
+  if (!notice_||fresh_.empty()||!cur_.id.empty()||++quiet_<3) return;
   const std::string n=std::to_string(fresh_.size());
-  if (fresh_.size()==1) desk_notify("Computer Inspector","ครูส่งไฟล์ "+fresh_[0]+" ให้ อยู่ในโฟลเดอร์ดาวน์โหลด\nYour teacher sent "+fresh_[0]+". It is in your Downloads folder.");
-  else desk_notify("Computer Inspector","ครูส่งไฟล์ให้ "+n+" ไฟล์ อยู่ในโฟลเดอร์ดาวน์โหลด\nYour teacher sent "+n+" files. They are in your Downloads folder.");
+  if (fresh_.size()==1) notice_("Computer Inspector","ครูส่งไฟล์ "+fresh_[0]+" ให้ อยู่ในโฟลเดอร์ดาวน์โหลด\nYour teacher sent "+fresh_[0]+". It is in your Downloads folder.");
+  else notice_("Computer Inspector","ครูส่งไฟล์ให้ "+n+" ไฟล์ อยู่ในโฟลเดอร์ดาวน์โหลด\nYour teacher sent "+n+" files. They are in your Downloads folder.");
   fresh_.clear();
 }

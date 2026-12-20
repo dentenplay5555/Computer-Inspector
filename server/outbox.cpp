@@ -41,13 +41,13 @@ void outbox::drop(file&f) {
   std::error_code e; fs::remove(path(f.id),e);
 }
 
-std::string outbox::make(const std::string&by,const std::string&name,uint64_t size,const std::string&who,const std::vector<std::string>&ids,int64_t now,std::string&id) {
+std::string outbox::make(const std::string&by,const std::string&name,uint64_t size,const std::string&who,const std::vector<std::string>&ids,int64_t now,std::string&id,const std::string&dir,bool full) {
   file f;
   f.name=fp::safe_name(name);
   if (f.name.empty()) return "name";
   if (size>fp::MAX_FILE) return "size";
   if (ids.empty()) return "no computers";
-  f.by=by; f.who=who; f.size=size; f.made=f.last=now;
+  f.dir=dir; f.full=full; f.by=by; f.who=who; f.size=size; f.made=f.last=now;
   for (auto&x:ids) f.to[x];
   std::lock_guard<std::mutex> l(mu_);
   size_t active=0; uint64_t all=size,missing=size;
@@ -92,17 +92,17 @@ std::vector<outbox::file> outbox::list() const {
   std::lock_guard<std::mutex> l(mu_);
   return {v_.rbegin(),v_.rend()};
 }
-std::vector<outbox::offer> outbox::offers(const std::string&pc) const {
+std::vector<outbox::offer> outbox::offers(const std::string&pc,bool full) const {
   std::lock_guard<std::mutex> l(mu_);
   std::vector<offer> o;
-  for (auto&x:v_) if (x.ready) {auto t=x.to.find(pc); if (t!=x.to.end()&&!t->second.st) o.push_back({x.id,x.name,x.sha,x.size});}
+  for (auto&x:v_) if (x.ready&&x.full==full) {auto t=x.to.find(pc); if (t!=x.to.end()&&!t->second.st) o.push_back({x.id,x.name,x.sha,x.size,x.dir});}
   return o;
 }
-std::string outbox::piece(const std::string&pc,const std::string&id,uint64_t at,int64_t now) {
+std::string outbox::piece(const std::string&pc,bool full,const std::string&id,uint64_t at,int64_t now) {
   uint64_t n=0;
   {
     std::lock_guard<std::mutex> l(mu_);
-    auto f=std::find_if(v_.begin(),v_.end(),[&](const file&x){return x.id==id&&x.ready;});
+    auto f=std::find_if(v_.begin(),v_.end(),[&](const file&x){return x.id==id&&x.ready&&x.full==full;});
     if (f==v_.end()) return "";
     auto t=f->to.find(pc);
     if (t==f->to.end()||t->second.st||at>=f->size) return "";
@@ -114,9 +114,9 @@ std::string outbox::piece(const std::string&pc,const std::string&id,uint64_t at,
   if (!i.seekg((std::streamoff)at)||!i.read(&d[0],(std::streamsize)n)) return "";
   return fp::pack(id,at,d);
 }
-bool outbox::ended(const std::string&pc,const std::string&id,const std::string&why,file&f) {
+bool outbox::ended(const std::string&pc,bool full,const std::string&id,const std::string&why,file&f) {
   std::lock_guard<std::mutex> l(mu_);
-  for (auto&x:v_) if (x.id==id&&x.ready) {
+  for (auto&x:v_) if (x.id==id&&x.ready&&x.full==full) {
     auto t=x.to.find(pc);
     if (t==x.to.end()||t->second.st) return false;
     t->second.st=why.empty()?1:2; t->second.why=why;

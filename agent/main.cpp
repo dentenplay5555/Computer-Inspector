@@ -16,6 +16,8 @@
 #include "block.hpp"
 #include "launch.hpp"
 #include "receive.hpp"
+#include "trash.hpp"
+#include "common/filer.hpp"
 #include "events.hpp"
 #include "remote.hpp"
 #include "screens.hpp"
@@ -192,7 +194,9 @@ int main(int argc, char *argv[]) {
   auto file_done=[&ws](const std::string&f,const std::string&why,const std::string&name){
     ws.send(json{{"type","file_done"},{"f",f},{"ok",why.empty()},{"why",why},{"name",name}}.dump(-1,' ',false,json::error_handler_t::replace));
   };
-  Receiver receiver([&ws](const std::string&f,uint64_t at){ws.send(json{{"type","file_get"},{"f",f},{"at",at}}.dump());},file_done);
+  Receiver receiver([&ws](const std::string&f,uint64_t at){ws.send(json{{"type","file_get"},{"f",f},{"at",at}}.dump());},file_done,desk_notify);
+  // the file manager, with the student's rights
+  Filer filer([&ws](const std::string&s){ws.send(s);},[&ws](const std::string&s){ws.sendBinary(s);},to_trash);
   auto send_head=[&ws,&id,&remote,&locked,&lock_words,&lm,&no_control] {
     json a;
     uint64_t tot=0,av=0;
@@ -212,6 +216,7 @@ int main(int argc, char *argv[]) {
       if (locked) a["lock_text"]=lock_words;
     }
     a["block"]=!no_control;                 // closes blocked programs
+    a["fs"]=true;                           // has the file manager, or says why not
     a["files"]=true;                        // takes files, or says why not
     try {
       ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));
@@ -298,12 +303,16 @@ int main(int argc, char *argv[]) {
           std::vector<std::string> v;
           for (auto&x:m["apps"]) if (x.is_string()) v.push_back(x.get<std::string>());
           blocker.set(v);
+        } else if (type=="fs") {
+          if (!authed||!m.contains("n")||!m["n"].is_number_unsigned()) break;
+          if (no_control) ws.send(json{{"type","fs_ack"},{"n",m["n"]},{"ok",false},{"why","no-control"}}.dump());
+          else filer.push(m);
         } else if (type=="files") {
           if (!authed||!m.contains("list")||!m["list"].is_array()) break;
           std::vector<Receiver::offer> v;
           auto is=[](const json&x,const char*k){return x.contains(k)&&x[k].is_string();};
           for (auto&x:m["list"]) if (x.is_object()&&is(x,"f")&&is(x,"name")&&is(x,"sha")&&x.contains("size")&&x["size"].is_number_unsigned())
-            v.push_back({x["f"].get<std::string>(),x["name"].get<std::string>(),x["sha"].get<std::string>(),x["size"].get<uint64_t>()});
+            v.push_back({x["f"].get<std::string>(),x["name"].get<std::string>(),x["sha"].get<std::string>(),x["size"].get<uint64_t>(),is(x,"dir")?x["dir"].get<std::string>():std::string()});
           if (no_control) for (auto&o:v) file_done(o.id,"no-control","");
           else receiver.set(v);
         } else if (type=="control") {

@@ -18,21 +18,23 @@ public:
     std::string id,name,by,who; uint64_t size=0,have=0; int64_t made=0,last=0;
     bool ready=false,over=false,off=false;   // all of it is here; nobody needs it any more; cancelled
     std::string sha; std::map<std::string,target> to;
+    std::string dir; bool full=false;        // from the file manager: into this folder, through the helper
   };
-  struct offer {std::string id,name,sha; uint64_t size=0;};
+  struct offer {std::string id,name,sha; uint64_t size=0; std::string dir;};
   outbox();
   ~outbox();
   void open(const std::filesystem::path&dir);          // empties it: nothing survives a restart
   // "" and the id, or "name", "size", "no computers", "too many", "disk"
-  std::string make(const std::string&by,const std::string&name,uint64_t size,const std::string&who,const std::vector<std::string>&ids,int64_t now,std::string&id);
+  std::string make(const std::string&by,const std::string&name,uint64_t size,const std::string&who,const std::vector<std::string>&ids,int64_t now,std::string&id,const std::string&dir={},bool full=false);
   // the next bytes. "" or "unknown", "at" (have: where to go on), "size", "disk". ready: that was all
   std::string data(const std::string&id,const std::string&by,uint64_t at,const std::string&d,int64_t now,uint64_t&have,bool&ready);
   bool cancel(const std::string&id,const std::string&by,bool any,file&f);   // any: also somebody else's
   std::vector<file> list() const;                      // newest first
-  std::vector<offer> offers(const std::string&pc) const;
-  std::string piece(const std::string&pc,const std::string&id,uint64_t at,int64_t now);   // "" when it may not have it
+  // full: asked by the computer's helper. the student's agent never gets what is meant for that
+  std::vector<offer> offers(const std::string&pc,bool full) const;
+  std::string piece(const std::string&pc,bool full,const std::string&id,uint64_t at,int64_t now);   // "" when it may not have it
   // how it ended on one computer (why "": it has it). true: that was the last one, f is the result
-  bool ended(const std::string&pc,const std::string&id,const std::string&why,file&f);
+  bool ended(const std::string&pc,bool full,const std::string&id,const std::string&why,file&f);
   std::vector<file> tick(int64_t now);                 // gives up old ones; those are returned
 private:
   struct sum;

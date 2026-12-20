@@ -1,5 +1,6 @@
 // installed programs on linux (.desktop files) and macos (.app). started directly, no shell
 #include "launch.hpp"
+#include "trash.hpp"
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
@@ -125,3 +126,9 @@ std::string ask_close(const std::vector<proc>&v) {
   for (auto&p:v) if (kill(p.pid,SIGTERM)!=0&&errno!=ESRCH) why="the system did not allow it";
   return why;
 }
+#ifndef __APPLE__
+std::string to_trash(const std::string&path) {
+  const int rc=start({"gio","trash","--",path});
+  return rc==0?"":rc==-1||rc==127?"gio is missing (it comes with glib)":rc==-2?"still being moved to the trash":"could not be moved to the trash";
+}
+#endif

@@ -88,7 +88,7 @@ set(AGENT_VIDEO  agent/video_stub.cpp)   # full-resolution view
 set(AGENT_INPUT  agent/input_stub.cpp)   # remote mouse and keyboard
 if(WIN32)
   set(AGENT_SCREEN agent/screen_win.cpp)
-  set(AGENT_DESK   agent/desk_win.cpp agent/lock_win.cpp agent/block.cpp agent/block_win.cpp agent/launch_win.cpp agent/events_win.cpp)
+  set(AGENT_DESK   agent/desk_win.cpp agent/lock_win.cpp agent/block.cpp agent/block_win.cpp agent/launch_win.cpp agent/trash_win.cpp agent/events_win.cpp)
   set(AGENT_INPUT  agent/input_win.cpp agent/screens_win.cpp)
   # the full-resolution view needs the media foundation headers (visual studio has them, an
   # old mingw may not)
@@ -195,6 +195,7 @@ add_executable(agent
   agent/pin.cpp
   agent/keystore.cpp
   agent/receive.cpp
+  common/filer.cpp
   common/tlspin.cpp
   common/keys.cpp
   common/exedir.cpp
@@ -246,12 +247,12 @@ if(WIN32)
 else()
   set(HELPER_PLATFORM helper/term_posix.cpp)
 endif()
-add_executable(helper helper/main.cpp ${HELPER_PLATFORM} agent/pin.cpp agent/keystore.cpp common/tlspin.cpp common/keys.cpp common/exedir.cpp)
+add_executable(helper helper/main.cpp ${HELPER_PLATFORM} agent/receive.cpp common/filer.cpp agent/pin.cpp agent/keystore.cpp common/tlspin.cpp common/keys.cpp common/exedir.cpp)
 target_link_libraries(helper PRIVATE ixwebsocket ${MBEDTLS_LIBS})
 target_include_directories(helper PRIVATE ${CMAKE_SOURCE_DIR})
 target_compile_options(helper PRIVATE ${WARN_FLAGS})
 if(WIN32)
-  target_link_libraries(helper PRIVATE ws2_32 advapi32 netapi32 secur32 userenv wtsapi32)
+  target_link_libraries(helper PRIVATE ws2_32 advapi32 netapi32 secur32 userenv wtsapi32 ole32 shell32)
 elseif(NOT APPLE)
   target_link_libraries(helper PRIVATE util)
 endif()
