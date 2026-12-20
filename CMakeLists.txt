@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
 project(ComputerInspector C CXX)   # C: mbedTLS is written in C
+# before the libraries below, or they are built without optimisation (slow tls)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
 include(FetchContent)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
@@ -65,9 +69,6 @@ target_compile_definitions(ixwebsocket PRIVATE IXWEBSOCKET_USE_MBED_TLS_MIN_VERS
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-if(NOT CMAKE_BUILD_TYPE)
-  set(CMAKE_BUILD_TYPE Release)
-endif()
 if(WIN32)
   set(AGENT_PLATFORM  agent/windows.cpp)
   set(SERVER_PLATFORM server/netinfo_win32.cpp)
@@ -193,6 +194,7 @@ add_executable(agent
   agent/metric.cpp
   agent/pin.cpp
   agent/keystore.cpp
+  agent/receive.cpp
   common/tlspin.cpp
   common/keys.cpp
   common/exedir.cpp
@@ -266,6 +268,7 @@ add_executable(server
   server/tlscert.cpp
   server/agentkeys.cpp
   server/auth.cpp
+  server/outbox.cpp
   server/webfilter.cpp
   server/timeline.cpp
   common/tlspin.cpp
@@ -347,6 +350,7 @@ if (SERVER_GUI)
     server/tlscert.cpp
     server/agentkeys.cpp
     server/auth.cpp
+    server/outbox.cpp
     server/webfilter.cpp
   server/timeline.cpp
     common/tlspin.cpp

@@ -15,6 +15,7 @@
 #include "lock.hpp"
 #include "block.hpp"
 #include "launch.hpp"
+#include "receive.hpp"
 #include "events.hpp"
 #include "remote.hpp"
 #include "screens.hpp"
@@ -187,6 +188,11 @@ int main(int argc, char *argv[]) {
     ws.send(json{{"type","blocked"},{"app",app},{"why",why}}.dump(-1,' ',false,json::error_handler_t::replace));
   });
   blocker.start();
+  // files from the teacher, into the downloads folder
+  auto file_done=[&ws](const std::string&f,const std::string&why,const std::string&name){
+    ws.send(json{{"type","file_done"},{"f",f},{"ok",why.empty()},{"why",why},{"name",name}}.dump(-1,' ',false,json::error_handler_t::replace));
+  };
+  Receiver receiver([&ws](const std::string&f,uint64_t at){ws.send(json{{"type","file_get"},{"f",f},{"at",at}}.dump());},file_done);
   auto send_head=[&ws,&id,&remote,&locked,&lock_words,&lm,&no_control] {
     json a;
     uint64_t tot=0,av=0;
@@ -206,6 +212,7 @@ int main(int argc, char *argv[]) {
       if (locked) a["lock_text"]=lock_words;
     }
     a["block"]=!no_control;                 // closes blocked programs
+    a["files"]=true;                        // takes files, or says why not
     try {
       ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));
     } catch (const json::exception&e) {std::cerr<<"JSON ERROR: "<<e.what()<<'\n';}
@@ -234,7 +241,7 @@ int main(int argc, char *argv[]) {
         std::cout<<"Disconnected\n"; 
         break;
       case ix::WebSocketMessageType::Message: {
-        if (msg->binary) break;          // the server never sends binary
+        if (msg->binary) {if (authed&&!no_control) receiver.piece(msg->str); break;}   // only files
         json m=json::parse(msg->str,nullptr,false);
         if (m.is_discarded()||!m.is_object()) break;
         // check the type before reading: m.value("type","") throws if type is not a string
@@ -291,6 +298,14 @@ int main(int argc, char *argv[]) {
           std::vector<std::string> v;
           for (auto&x:m["apps"]) if (x.is_string()) v.push_back(x.get<std::string>());
           blocker.set(v);
+        } else if (type=="files") {
+          if (!authed||!m.contains("list")||!m["list"].is_array()) break;
+          std::vector<Receiver::offer> v;
+          auto is=[](const json&x,const char*k){return x.contains(k)&&x[k].is_string();};
+          for (auto&x:m["list"]) if (x.is_object()&&is(x,"f")&&is(x,"name")&&is(x,"sha")&&x.contains("size")&&x["size"].is_number_unsigned())
+            v.push_back({x["f"].get<std::string>(),x["name"].get<std::string>(),x["sha"].get<std::string>(),x["size"].get<uint64_t>()});
+          if (no_control) for (auto&o:v) file_done(o.id,"no-control","");
+          else receiver.set(v);
         } else if (type=="control") {
           // host control from the teacher (README "Host control"); only after signing in
           if (!authed||!m.contains("n")||!m["n"].is_number_unsigned()) break;
@@ -361,6 +376,7 @@ int main(int argc, char *argv[]) {
   while (r) {
     std::this_thread::sleep_for(std::chrono::seconds(1));
     if (!r) break;
+    receiver.tick();
     stats rev=cor.st();
     const auto now=std::chrono::steady_clock::now();
     if (authed||(!locked&&!blocker.on())) seen=now;
