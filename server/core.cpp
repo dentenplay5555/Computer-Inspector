@@ -782,14 +782,12 @@ void core::web_apply() {
   if (err.empty()) log(lvl::info,"Website filter (DNS) is on at "+ip);
   else log(lvl::err,"Website filter cannot open "+err+": used by another program, or not allowed (see the README)");
 }
-// the computer that asks is known by its address; one that is not gets what is for everyone
-bool core::web_blocked(const std::string&ip,const std::string&name) {
-  const bool own=is_local(ip);
-  const int64_t n=now_ms();
-  std::lock_guard<std::mutex> lock(mu_);
-  if (web_seen_.size()<2000||web_seen_.count(ip)) web_seen_[ip]=n;
+// the computer that asks is known by its address; one that is not gets what is for everyone.
+// call with mu_
+std::vector<std::string> core::ids_at(const std::string&ip) const {
   // connected ones with this address; if there are none, the last one that had it
   std::vector<std::string> ids; std::string last; int64_t at=-1;
+  const int64_t n=now_ms();
   for (auto&[id,a]:addr_) {
     if (a!=ip||removed_.count(id)) continue;
     auto m=mah_.find(id);
@@ -798,14 +796,25 @@ bool core::web_blocked(const std::string&ip,const std::string&name) {
     if (s>at) {at=s; last=id;}
   }
   if (ids.empty()&&!last.empty()) ids.push_back(last);
+  return ids;
+}
+bool core::sites_on(const blocklist&b,const std::vector<std::string>&ids,bool own) const {
+  if (!b.on||b.sites.empty()) return false;
+  if (b.kind=="all") return !own;
+  for (auto&id:ids) {
+    if (b.kind=="pc"&&b.target==id) return true;
+    if (b.kind=="group"&&!own) for (auto&g:groups_) if (g.id==b.target&&std::count(g.ids.begin(),g.ids.end(),id)) return true;
+  }
+  return false;
+}
+bool core::web_blocked(const std::string&ip,const std::string&name) {
+  const bool own=is_local(ip);
+  const int64_t n=now_ms();
+  std::lock_guard<std::mutex> lock(mu_);
+  if (web_seen_.size()<2000||web_seen_.count(ip)) web_seen_[ip]=n;
+  const std::vector<std::string> ids=ids_at(ip);
   for (auto&b:blocks_) {
-    if (!b.on||b.sites.empty()) continue;
-    bool in=b.kind=="all"&&!own;
-    for (auto&id:ids) {
-      if (b.kind=="pc") in|=b.target==id;
-      else if (b.kind=="group"&&!own) for (auto&g:groups_) if (g.id==b.target) in|=std::count(g.ids.begin(),g.ids.end(),id)>0;
-    }
-    if (!in) continue;
+    if (!sites_on(b,ids,own)) continue;
     for (auto&r:b.sites) if (sites::match(r,name)) {
       // pages look a blocked name up again and again: told once in 10 minutes
       const std::string who=ids.empty()?ip:ids.front();
@@ -816,6 +825,15 @@ bool core::web_blocked(const std::string&ip,const std::string&name) {
     }
   }
   return false;
+}
+std::set<std::string> core::web_list(const std::string&ip) const {
+  const bool own=is_local(ip);
+  std::set<std::string> v;
+  std::lock_guard<std::mutex> lock(mu_);
+  if (!web_on_) return v;
+  const std::vector<std::string> ids=ids_at(ip);
+  for (auto&b:blocks_) if (sites_on(b,ids,own)) v.insert(b.sites.begin(),b.sites.end());
+  return v;
 }
 // its own thread: telling a student waits for the computer's answer
 void core::web_loop() {
@@ -1720,6 +1738,13 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     json me={{"local",is_local(ip)},{"logged_in",in},{"setup_needed",!auth_->has_password()}};
     if (in) {me["pin"]=pin(); me["join_key"]=join_key(); me["ip"]=ipvfour().net_ip;}
     return reply(200,"OK",me);
+  }
+  if (!post&&u=="/weblist") {
+    // the guard on a student pc asks what is blocked there. no login: it only gets the list of
+    // its own address, which the student can find out by trying
+    const std::string v4=ip.rfind("::ffff:",0)==0?ip.substr(7):ip;
+    if (!private_ip(v4)) return reply(403,"Forbidden",{{"error","local network only"}});
+    return reply(200,"OK",{{"sites",web_list(v4)}});
   }
   json j;
   if (post) {

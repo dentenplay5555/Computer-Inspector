@@ -638,7 +638,9 @@ to the real DNS server.
    ```
 
    It sends all lookups to the server and turns secure DNS off in Edge, Chrome and Firefox.
-   `-Undo` takes both back. Students without administrator rights cannot change either.
+   Copy `guard.exe` (from `build\`) beside the script and add `-Pin <agent pin>` to also install the
+   **guard**, see below. `-Undo` takes everything back. Students without administrator rights cannot
+   change any of it.
 
 - **What the student sees:** a message from the agent, at most once in 10 minutes for a website. A
   page says so too for `http://`; with `https://` (nearly every website) the browser only says that
@@ -650,8 +652,14 @@ to the real DNS server.
 - **While the server is off**, PCs use the router instead and nothing is blocked. `-Fallback none`
   turns that around: without the server no website opens.
 - **An open page** may keep working until it is closed, and a list takes up to a minute to act.
-- **Ways around it that remain:** a browser started with special options, a portable browser or a
-  VPN that needs no installation (block those as programs), and a phone's hotspot.
+- **The guard** is a Windows service. Every 10 seconds it asks the server (its dashboard port, 8081)
+  what is blocked on this PC and writes it into the browsers' own site policies, so that a browser
+  started with options that go around the DNS filter does not open the websites either. Edge and
+  Chrome follow a change while they run, Firefox when it starts. Entries of the school's own stay.
+  After 5 minutes without the server it takes its entries out.
+- **Ways around it that remain:** a portable browser other than these three or a VPN that needs no
+  installation (block those as programs), and a phone's hotspot for the DNS filter. Without the
+  guard, also a browser started with special options.
 - Only computers on the local network get an answer.
 
 The dashboard uses `POST /webfilter` with `{"on": true, "dns": ""}`.

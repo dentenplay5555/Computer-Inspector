@@ -252,6 +252,9 @@ private:
   std::map<std::string,int64_t> web_told_;   // "<id or address> <site>" -> when; guarded by mu_
   void web_apply();                          // starts or stops it as set. call without mu_
   bool web_blocked(const std::string&ip,const std::string&name);
+  std::vector<std::string> ids_at(const std::string&ip) const;   // call these two with mu_
+  bool sites_on(const blocklist&b,const std::vector<std::string>&ids,bool own) const;
+  std::set<std::string> web_list(const std::string&ip) const;    // blocked for that address
   void web_loop();
   std::thread web_th_;
   // the computers of a target (kind as in schedule) and its name for the log; false: no such group

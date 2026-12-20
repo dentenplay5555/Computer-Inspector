@@ -1,9 +1,11 @@
 # sets this Windows PC up for the website filter, or undoes it. run once as administrator:
 #   powershell -ExecutionPolicy Bypass -File web-filter.ps1 -Server 192.168.1.20
 #   powershell -ExecutionPolicy Bypass -File web-filter.ps1 -Undo
+# with -Pin <agent pin, from the server window> it also installs the guard, guard.exe from beside
+# this script or -Guard <path>: a service that blocks the websites inside the browsers too
 # -Fallback: the dns server used while the filter does not answer (default: the router).
 # -Fallback none: then nothing opens without the server
-param([string]$Server,[string]$Fallback,[switch]$Undo)
+param([string]$Server,[string]$Fallback,[string]$Pin,[string]$Guard,[switch]$Undo)
 $ErrorActionPreference='Stop'
 $tag='Computer Inspector website filter'
 $pol='HKLM:\SOFTWARE\Policies\'
@@ -17,8 +19,22 @@ $set=@(
 $me=New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if(!$me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){ Write-Host 'Run this as administrator.'; exit 1 }
 
+$svc='ComputerInspectorGuard'
+$dir=Join-Path $env:ProgramFiles 'Computer Inspector'
+function Remove-Guard {
+  if(Get-Service $svc -EA 0){
+    Stop-Service $svc -Force                 # takes its entries out of the policies
+    $null=sc.exe delete $svc
+  }
+  $f=Join-Path $dir 'guard.exe'
+  if(Test-Path $f){
+    for($i=0;$i -lt 20;$i++){ try{ Remove-Item $f -Force; break }catch{ Start-Sleep -Milliseconds 500 } }
+    if(!(Get-ChildItem $dir -Force)){ Remove-Item $dir }
+  }
+}
 function Remove-Rule { Get-DnsClientNrptRule | Where-Object Comment -eq $tag | Remove-DnsClientNrptRule -Force }
 if($Undo){
+  Remove-Guard
   Remove-Rule
   foreach($s in $set){
     $k=$pol+$s[0]
@@ -33,6 +49,11 @@ if($Undo){
 }
 $ip=$null
 if(!$Server -or ![Net.IPAddress]::TryParse($Server,[ref]$ip)){ Write-Host 'Give the address of the server: -Server 192.168.1.20'; exit 1 }
+if($Pin){
+  if(!$Guard){ $Guard=Join-Path $PSScriptRoot 'guard.exe' }
+  if(!(Test-Path $Guard)){ Write-Host "guard.exe was not found at $Guard. Copy it beside this script, or give -Guard. Nothing was changed."; exit 1 }
+  if($Pin -notmatch '^[0-9a-fA-F: -]{32,}$'){ Write-Host 'That is not a pin. Copy "Agent pin" from the server window. Nothing was changed.'; exit 1 }
+}
 $old=@(Get-DnsClientNrptRule | Where-Object { $_.Namespace -contains '.' -and $_.Comment -ne $tag })
 if($old){ Write-Host 'This PC already has a DNS rule for all names, probably from the school. Nothing was changed.'; exit 1 }
 try { $null=Resolve-DnsName example.com -Server $Server -Type A -DnsOnly -QuickTimeout }
@@ -47,4 +68,18 @@ foreach($s in $set){
   $null=New-ItemProperty $k $s[1] -Value $s[2] -PropertyType $s[3] -Force
 }
 Clear-DnsClientCache
+if($Pin){
+  $ErrorActionPreference='Continue'          # what it writes to stderr is not an exception
+  $said=& $Guard --once --host $Server --pin $Pin 2>&1 | Out-String
+  if($LASTEXITCODE){ Write-Host "The guard was not installed: $said"; exit 1 }
+  $ErrorActionPreference='Stop'
+  Remove-Guard
+  $null=New-Item $dir -ItemType Directory -Force
+  $exe=Join-Path $dir 'guard.exe'
+  Copy-Item $Guard $exe -Force
+  $null=New-Service $svc -BinaryPathName "`"$exe`" --host $Server --pin $($Pin -replace '[: ]','-')" -DisplayName 'Computer Inspector website guard' -StartupType Automatic
+  $null=sc.exe failure $svc reset= 86400 actions= restart/5000/restart/5000/restart/5000
+  Start-Service $svc
+  Write-Host 'The guard is installed and running.'
+}
 Write-Host "Done: names are looked up at $($to -join ', then '). Restart the browsers."

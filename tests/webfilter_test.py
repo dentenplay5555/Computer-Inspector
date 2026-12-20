@@ -122,6 +122,9 @@ try:
     p = parse(udp(LAN, query("notyoutube.com"))); check("notyoutube.com is not blocked", p[2] != [LAN], p)
     p = parse(udp(LAN, query("python.org"))); check("python.org is not blocked", p[1] == 0 and p[2] and p[2] != [LAN], p)
     check("firefox's sign that names are filtered", parse(udp(LAN, query("use-application-dns.net")))[1] == 3)
+    def guard():
+        g = http.client.HTTPSConnection(LAN, 8081, context=TLS, timeout=5); g.request("GET", "/weblist"); r = g.getresponse(); return r.status, json.loads(r.read())
+    check("the guard's list, without a login", guard() == (200, {"sites": ["example.com", "youtube.com"]}), guard())
     c = http.client.HTTPConnection(LAN, 80, timeout=3); c.request("GET", "/", headers={"Host": "example.com"}); r = c.getresponse()
     check("the page", r.status == 403 and "blocked this website" in r.read().decode())
     t = time.time()
@@ -155,6 +158,8 @@ try:
     api("/blocklist", {**L, "kind": "pc", "target": "WEB-1", "on": False}); check("list off: opens again", parse(udp(LAN, query("youtube.com")))[2] != [LAN])
     api("/blocklist", {**L, "kind": "pc", "target": "WEB-1", "on": True}); time.sleep(1)
 
+    api("/webfilter", {"on": False, "dns": "1.1.1.1"}); check("filter off: the guard's list is empty", guard() == (200, {"sites": []}), guard())
+    api("/webfilter", {"on": True, "dns": "1.1.1.1"})
     srv.send_signal(2); srv.wait(15); check("stops", srv.returncode == 0, srv.returncode)
     start(); time.sleep(1)
     w = api("/snapshot")[1]
