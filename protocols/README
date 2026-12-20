@@ -1,3 +1,4 @@
 Wayland protocols the Linux agent speaks, written down here only as far as it needs them
 (names, order and types as on the wire). Full texts: https://gitlab.freedesktop.org/wlroots/wlr-protocols
-and, for the virtual keyboard, the wlroots sources.
+and, for the virtual keyboard, the wlroots sources; ext-session-lock is in
+https://gitlab.freedesktop.org/wayland/wayland-protocols

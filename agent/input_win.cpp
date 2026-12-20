@@ -16,7 +16,7 @@ std::set<int> keys,buttons;                // held down by the teacher
 void mouse(DWORD flags,LONG x=0,LONG y=0,DWORD data=0) {
   INPUT i{};
   i.type=INPUT_MOUSE;
-  i.mi.dx=x; i.mi.dy=y; i.mi.dwFlags=flags; i.mi.mouseData=data;
+  i.mi.dx=x; i.mi.dy=y; i.mi.dwFlags=flags; i.mi.mouseData=data; i.mi.dwExtraInfo=(ULONG_PTR)INPUT_TAG;
   SendInput(1,&i,sizeof i);
 }
 void button(int b,bool down) {
@@ -35,6 +35,7 @@ void key(int scan,bool down) {
   i.type=INPUT_KEYBOARD;
   i.ki.wScan=(WORD)(scan&0xFF);
   i.ki.dwFlags=KEYEVENTF_SCANCODE|((scan>>8)==0xE0?KEYEVENTF_EXTENDEDKEY:0)|(down?0:KEYEVENTF_KEYUP);
+  i.ki.dwExtraInfo=(ULONG_PTR)INPUT_TAG;
   SendInput(1,&i,sizeof i);
 }
 }

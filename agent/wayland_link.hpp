@@ -24,6 +24,7 @@ public:
   uint32_t version(const char* interface) const;       // 0: not offered
   std::vector<screen_info> screens() const;    // all that are on
   const monitor* pick() const;                 // the monitor to show; nullptr if there is none
+  const std::vector<std::unique_ptr<monitor>>& monitors() const {return mons_;}
   wl_display* dpy=nullptr;
 private:
   struct global {uint32_t name,version;};

@@ -1,6 +1,7 @@
 #include "remote.hpp"
 #include "desk.hpp"
 #include "input.hpp"
+#include "lock.hpp"
 #include "screens.hpp"
 #include "video.hpp"
 #include "common/remote_proto.hpp"
@@ -61,6 +62,7 @@ void Remote::screens_state(const char* s,const std::string& why) {
 // on: the teacher's mouse and keyboard work here. off always lets go of what they held
 void Remote::control(bool on) {
   ctl_=on;
+  lock_teacher(on);                          // on a locked computer too
   if (!on) input_release();
 }
 void Remote::input(const json& e) {

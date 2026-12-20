@@ -12,9 +12,7 @@ void desk_banner(const std::string& text);
 int banner_main();                         // agent --banner-window: the banner itself (banner_mac.mm)
 #endif
 
-// host control. both return "" when done, else why not; they never throw
+// host control. returns "" when done, else why not; never throws
 // the teacher's message in a window that stays until the student closes it (at most 3 open
 // at once: then "busy"). returns as soon as the window is up
 std::string desk_message(const std::string& title,const std::string& text);
-// locks the screen (the student unlocks it with their own password)
-std::string desk_lock();

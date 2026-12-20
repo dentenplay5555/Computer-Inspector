@@ -6,6 +6,7 @@
 #import <Foundation/Foundation.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 #import <VideoToolbox/VideoToolbox.h>
+#include "lock.hpp"
 #include "video.hpp"
 #include "screens.hpp"
 #include <algorithm>
@@ -295,9 +296,12 @@ private:
       at_=wanted_shape();
       auto r=std::make_shared<reply_t>();
       const CGDirectDisplayID id=at_.id;
+      const int lock=lock_pid();             // the classroom lock's cover: the teacher sees what is underneath
+      NSMutableArray<SCWindow*>* covers=[NSMutableArray new];
       [SCShareableContent getShareableContentExcludingDesktopWindows:NO onScreenWindowsOnly:YES
         completionHandler:^(SCShareableContent* c,NSError* e) {
           for (SCDisplay* d in c.displays) if (d.displayID==id) r->display=d;
+          for (SCWindow* w in c.windows) if (lock&&w.owningApplication.processID==lock) [covers addObject:w];
           if (e) r->error=e.localizedDescription;
           dispatch_semaphore_signal(r->done);
         }];
@@ -311,7 +315,7 @@ private:
       c.minimumFrameInterval=CMTimeMake(1,fps_*2);     // exactly 1/fps drops pictures now and then
       c.queueDepth=6;                        // one is kept here, one may be in the encoder
       c.showsCursor=YES;
-      SCContentFilter* f=[[SCContentFilter alloc] initWithDisplay:r->display excludingWindows:@[]];
+      SCContentFilter* f=[[SCContentFilter alloc] initWithDisplay:r->display excludingWindows:covers];
       catcher_=[ci_catcher new];
       SCStream* s=[[SCStream alloc] initWithFilter:f configuration:c delegate:catcher_];
       NSError* e=nil;

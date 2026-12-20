@@ -1,6 +1,7 @@
 #include "core.hpp"
 #include "netinfo.hpp"
 #include "alerts.hpp"
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <fstream>
@@ -129,7 +130,7 @@ static std::string fmt_layout(const json&j) {
 static bool is_loopback(const std::string&ip) {
   return ip=="::1"||ip.rfind("127.",0)==0||ip.rfind("::ffff:127.",0)==0;
 }
-static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>&rm,int64_t n,const history&h,const std::vector<alert>&al) {
+static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>&rm,int64_t n,const history&h,const std::vector<alert>&al,const std::vector<core::pc_group>&gr) {
   json arr=json::array();
   for (auto&m:snp) {
     arr.push_back({
@@ -142,7 +143,7 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
       {"learn",h.learning(m.id,n)},
       {"name",m.name},{"desc",m.desc},
       {"cpu_model",m.cpu_model},{"cores",m.cores},{"ram_tot_mb",m.ram_tot_mb},
-      {"remote",m.remote},{"input",m.input}
+      {"remote",m.remote},{"input",m.input},{"locked",m.locked}
     });
   }
   json ra=json::array();
@@ -153,7 +154,9 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
     aa.push_back({{"kind",a.kind},{"group",a.group},{"n",a.n},{"total",a.total},
                   {"since",a.since},{"ids",a.ids}});
   }                                                        
-  return {{"type","snapshot"},{"ts",n},{"machines",arr},{"removed",ra},{"alerts",aa}};
+  json ga=json::array();
+  for (auto&g:gr) ga.push_back({{"id",g.id},{"name",g.name},{"ids",g.ids}});
+  return {{"type","snapshot"},{"ts",n},{"machines",arr},{"removed",ra},{"alerts",aa},{"groups",ga}};
 }
 
 core::core()=default;
@@ -455,7 +458,7 @@ void core::loop() {
       if (over&&!worst.empty()) send_stream(worst,true,1,40,320);   // lower the cap of the heaviest computer
     }
     try {
-      std::string pl=b_snp(snp,removed(),n,*hist_,al).dump(-1,' ',false,json::error_handler_t::replace);
+      std::string pl=b_snp(snp,removed(),n,*hist_,al,groups()).dump(-1,' ',false,json::error_handler_t::replace);
       std::lock_guard<std::mutex> lock(mu_);
       snap_=pl;
     } catch (const json::exception&e) {
@@ -477,12 +480,16 @@ void core::stop() {
 }
 
 std::string core::forget(const std::string&id) {
+  bool locked=false;
   {
     std::lock_guard<std::mutex> lock(mu_);
     if (!mah_.count(id)&&!meta_.count(id)&&!specs_.count(id)) return "unknown";
     mah_.erase(id);
     removed_.insert(id);
+    auto l=lock_.find(id);                   // off the dashboard nobody could unlock it
+    if (l!=lock_.end()) {locked=l->second; l->second=false;}
   }
+  if (locked) send_to(id,json{{"type","control"},{"n",0},{"action","lock_off"}}.dump());
   save_meta();
   log(lvl::info,"Removed "+id+" from the list. Its data is ignored until it is added back on the dashboard.");
   return "";
@@ -527,7 +534,53 @@ bool core::is_local(const std::string&ip) const {
   return !net_.net_ip.empty()&&(ip==net_.net_ip||ip=="::ffff:"+net_.net_ip);
 }
 
-// machines.json: {"machines":{"<id>":{"name":"...","desc":"..."}},"removed":["<id>"]}
+std::vector<core::pc_group> core::groups() const {
+  std::lock_guard<std::mutex> lock(mu_);
+  return groups_;
+}
+std::string core::set_group(std::string&id,const std::string&name,const std::vector<std::string>&ids) {
+  if (name.empty()) return "no name";
+  if (name.size()>120) return "too long";                // bytes, as in set_meta
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    pc_group*g=nullptr;
+    for (auto&x:groups_) {
+      if (x.id==id) g=&x;
+      else if (x.name==name) return "name taken";
+    }
+    if (!id.empty()&&!g) return "unknown";
+    // only computers the server knows; one that was in it already stays
+    std::set<std::string> was,in;
+    if (g) was.insert(g->ids.begin(),g->ids.end());
+    for (auto&x:ids)
+      if (mah_.count(x)||meta_.count(x)||specs_.count(x)||removed_.count(x)||was.count(x)) in.insert(x);
+    if (!g) {
+      if (groups_.size()>=50) return "too many";
+      int n=0;
+      for (auto&x:groups_) n=std::max(n,std::atoi(x.id.c_str()+1));
+      id="g"+std::to_string(n+1);
+      groups_.push_back({id,"",{}});
+      g=&groups_.back();
+    }
+    g->name=name;
+    g->ids.assign(in.begin(),in.end());
+  }
+  save_meta();
+  return "";
+}
+std::string core::drop_group(const std::string&id) {
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto it=std::find_if(groups_.begin(),groups_.end(),[&](const pc_group&g){return g.id==id;});
+    if (it==groups_.end()) return "unknown";
+    groups_.erase(it);
+  }
+  save_meta();
+  return "";
+}
+
+// machines.json: {"machines":{"<id>":{"name":"...","desc":"..."}},"removed":["<id>"],
+//                 "groups":[{"id":"g1","name":"...","ids":["<id>"]}]}
 void core::load_meta() {
   std::string p=exe_dir()+"/machines.json";
   std::error_code ec;
@@ -543,14 +596,24 @@ void core::load_meta() {
     }
   if (j.contains("removed")&&j["removed"].is_array())
     for (auto&id:j["removed"]) if (id.is_string()) removed_.insert(id.get<std::string>());
+  if (j.contains("groups")&&j["groups"].is_array()&&groups_.empty())
+    for (auto&g:j["groups"]) {
+      auto text=[&](const char*k){return g.is_object()&&g.contains(k)&&g[k].is_string()?g[k].get<std::string>():std::string();};
+      pc_group x{text("id"),text("name"),{}};
+      if (x.id.size()<2||x.id[0]!='g'||x.name.empty()) continue;
+      if (g.contains("ids")&&g["ids"].is_array())
+        for (auto&i:g["ids"]) if (i.is_string()) x.ids.push_back(i.get<std::string>());
+      groups_.push_back(std::move(x));
+    }
 }
 
 void core::save_meta() {
-  json j={{"machines",json::object()},{"removed",json::array()}};
+  json j={{"machines",json::object()},{"removed",json::array()},{"groups",json::array()}};
   {
     std::lock_guard<std::mutex> lock(mu_);
     for (auto&[id,m]:meta_) j["machines"][id]={{"name",m.name},{"desc",m.desc}};
     for (auto&id:removed_) j["removed"].push_back(id);
+    for (auto&g:groups_) j["groups"].push_back({{"id",g.id},{"name",g.name},{"ids",g.ids}});
   }
   std::lock_guard<std::mutex> io(io_);
   std::string p=exe_dir()+"/machines.json", tmp=p+".tmp";
@@ -606,11 +669,32 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       uint64_t core_count=cores.get<uint64_t>();
       uint64_t ram_mb=ram.get<uint64_t>();
       if (core_count>32767||ram_mb>(uint64_t(1)<<40)) return;
+      const bool locks=j.contains("locked")&&j["locked"].is_boolean();
+      {
       std::lock_guard<std::mutex> lock(mu_);
-      if (removed_.count(c.id)) return;
-      specs_[c.id]={model,static_cast<int16_t>(core_count),ram_mb,j.contains("remote")&&j["remote"]==true,j.contains("input")&&j["input"]==true};
       auto cn=conns_.find(&ws);
-      if (cn!=conns_.end()) cn->second.old=!j.contains("thumb");    // from before the card previews
+      if (cn!=conns_.end()) {cn->second.old=!j.contains("thumb"); cn->second.locks=locks;}   // old: from before the card previews
+      if (!removed_.count(c.id)) specs_[c.id]={model,static_cast<int16_t>(core_count),ram_mb,j.contains("remote")&&j["remote"]==true,j.contains("input")&&j["input"]==true};
+      }
+      if (locks) sync_lock(ws,c.id,j["locked"].get<bool>(),true);
+    }
+    else if (type=="lock_state") {
+      // the lock began or ended without this server asking for it just now
+      if (!j.contains("on")||!j["on"].is_boolean()) return;
+      const bool on=j["on"].get<bool>();
+      std::string why=str("why");
+      if (why.size()>200) why.resize(200);
+      bool lost=false;
+      if (!on) {
+        std::lock_guard<std::mutex> lock(mu_);
+        auto it=lock_.find(c.id);
+        lost=it!=lock_.end()&&it->second;
+        if (it!=lock_.end()) lock_.erase(it);
+      } else sync_lock(ws,c.id,true,false);
+      if (lost) {
+        log(lvl::warn,"The lock of "+c.id+" ended on the computer"+(why.empty()?"":": "+why));
+        if (auth_) auth_->audit(ip,"lock of "+c.id+" ended on the computer"+(why.empty()?"":" ("+why+")"));
+      }
     }
     else if (type=="rekeyed") {
       bool ok=keys_->finish_rotation(c.id,c.nonce,str("sig"),now_ms());
@@ -852,33 +936,89 @@ int core::send_to(const std::string&id,const std::string&msg) {
   return (int)to.size();
 }
 
-int core::control(const std::string&id,const std::string&action,const std::string&text,std::string&why) {
-  uint64_t n=0;
+// after signing in: the agent says whether it is locked (is). what the teacher wants wins; if
+// this server does not know (it was restarted) it takes over what the agent says
+void core::sync_lock(ix::WebSocket&ws,const std::string&id,bool is,bool tell) {
+  bool want=is;
   {
     std::lock_guard<std::mutex> lock(mu_);
-    if (!mah_.count(id)||removed_.count(id)) return 404;
-    if (noctl_.count(id)) return 403;
-    int64_t t=steady_ms();
-    auto it=ctl_last_.find(id);
-    if (it!=ctl_last_.end()&&t-it->second<2000) return 429;   // one command per computer every 2 s
-    ctl_last_[id]=t;
-    n=++ctl_n_;
-    ctl_wait_[n]=id;
+    auto it=lock_.find(id);
+    if (removed_.count(id)) want=false;
+    else if (it!=lock_.end()) want=it->second;
+    else if (is) lock_[id]=true;
+    if (!want&&!is&&it!=lock_.end()) lock_.erase(it);
   }
-  json j={{"type","control"},{"n",n},{"action",action}};
-  if (action=="message") j["text"]=text;
-  int sent=send_to(id,j.dump());
+  if (tell&&want!=is) ws.send(json{{"type","control"},{"n",0},{"action",want?"lock_on":"lock_off"}}.dump());
+}
+
+std::vector<core::ctl_res> core::control(const std::vector<std::string>&ids,const std::string&action,const std::string&text) {
+  const bool msg=action=="message",on=action=="lock";
+  std::vector<std::shared_ptr<ix::WebSocket>> all;
+  if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
+  std::vector<ctl_res> out;
+  std::set<std::string> seen;
+  for (auto&id:ids) if (seen.insert(id).second) out.push_back({id,0,""});
+  struct job {size_t i; uint64_t n; std::vector<std::shared_ptr<ix::WebSocket>> to; bool was;};
+  std::vector<job> jobs;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    std::map<std::string,std::pair<std::vector<std::shared_ptr<ix::WebSocket>>,bool>> at;   // and: knows the lock
+    for (const auto&c:all) {
+      auto it=conns_.find(c.get());
+      if (it==conns_.end()||!it->second.authed) continue;
+      auto&a=at[it->second.id];
+      a.first.push_back(c);
+      a.second=a.second||it->second.locks;
+    }
+    const int64_t t=steady_ms();
+    for (size_t i=0;i<out.size();i++) {
+      const std::string&id=out[i].id;
+      int&st=out[i].st;
+      if (!mah_.count(id)||removed_.count(id)) {st=404; continue;}
+      auto a=at.find(id);
+      auto l=lock_.find(id);
+      const bool was=l!=lock_.end()&&l->second;
+      if (action=="unlock"&&a==at.end()) {if (was) l->second=false; st=was?200:409; continue;}
+      if (a==at.end()) {st=409; continue;}
+      if (noctl_.count(id)) {st=403; continue;}
+      if (!msg&&!a->second.second) {st=on?501:200; continue;}          // too old to be locked
+      if (msg||(on&&!was)) {                 // one per computer every 2 s; unlocking never waits
+        int64_t&last=ctl_last_[id+(msg?" message":" lock")];
+        if (last&&t-last<2000) {st=429; continue;}
+        last=t;
+      }
+      if (!msg) lock_[id]=on;
+      const uint64_t n=++ctl_n_;
+      ctl_wait_[n]=id;
+      jobs.push_back({i,n,a->second.first,was});
+    }
+  }
+  for (auto&j:jobs) {
+    json m={{"type","control"},{"n",j.n},{"action",msg?"message":on?"lock_on":"lock_off"}};
+    if (msg) m["text"]=text;
+    const std::string s=m.dump();
+    for (auto&x:j.to) x->send(s);
+  }
   std::unique_lock<std::mutex> lock(mu_);
-  bool got=sent>0&&ctl_cv_.wait_for(lock,std::chrono::seconds(4),[&]{return ctl_ans_.count(n)>0;});
-  ctl_wait_.erase(n);
-  ctl_ans a=ctl_ans_[n];
-  ctl_ans_.erase(n);                         // also an answer that came just after the wait ended
-  if (sent==0) return 409;
-  if (!got) return 504;
-  why=a.why;
-  if (a.ok) return 200;
-  if (a.why=="no-control") {noctl_.insert(id); return 403;}
-  return 502;
+  ctl_cv_.wait_for(lock,std::chrono::seconds(4),[&]{
+    return std::all_of(jobs.begin(),jobs.end(),[&](const job&j){return ctl_ans_.count(j.n)>0;});
+  });
+  for (auto&j:jobs) {
+    ctl_res&r=out[j.i];
+    auto a=ctl_ans_.find(j.n);
+    if (a==ctl_ans_.end()) r.st=504;
+    else if (a->second.ok) r.st=200;
+    else {
+      r.why=a->second.why;
+      if (r.why=="no-control") {noctl_.insert(r.id); r.st=403;} else r.st=502;
+    }
+    ctl_wait_.erase(j.n);
+    ctl_ans_.erase(j.n);
+    if (msg) continue;
+    if (on&&r.st!=200&&!j.was) lock_.erase(r.id);        // it did not lock
+    else if (!on&&r.st==200) lock_.erase(r.id);          // no answer: told again when it is back
+  }
+  return out;
 }
 
 std::string core::join_key() const {return keys_?keys_->join_key():std::string();}
@@ -1206,34 +1346,88 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     if (started) auth_->audit(ip,"card previews start");
     return reply(200,"OK",{{"ok",true},{"every",every},{"ver",ver},{"none",none},{"refused",no},{"old",old}});
   }
+  if (post&&(u=="/group"||u=="/group/delete")) {
+    std::string id=str("id"), name=str("name"), why;
+    if (u=="/group/delete") {
+      for (auto&g:groups()) if (g.id==id) name=g.name;
+      why=drop_group(id);
+    } else {
+      std::vector<std::string> ids;
+      if (!j.contains("ids")||!j["ids"].is_array()||j["ids"].size()>1000) return reply(400,"Bad Request",{{"error","needs \"ids\""}});
+      for (auto&x:j["ids"]) if (x.is_string()) ids.push_back(x.get<std::string>());
+      std::string note;
+      name=clean_message(name,note);
+      for (char&ch:name) if (ch=='\n') ch=' ';
+      why=set_group(id,name,ids);
+    }
+    if (why=="unknown") return reply(404,"Not Found",{{"error","unknown group"}});
+    if (!why.empty()) return reply(400,"Bad Request",{{"error",why}});
+    auth_->audit(ip,u=="/group"?"group \""+name+"\" saved":"group \""+name+"\" deleted");
+    return reply(200,"OK",{{"ok",true},{"id",id}});
+  }
   if (post&&u=="/control") {
-    std::string id=str("id"), action=str("action"), text;
-    if (id.empty()||(action!="message"&&action!="lock"))
-      return reply(400,"Bad Request",{{"error","needs {\"id\": \"...\", \"action\": \"message\" or \"lock\"}"}});
+    // one computer ("id"), a group ("group") or every computer ("all")
+    const std::string id=str("id"), gid=str("group"), action=str("action");
+    const bool all=j.contains("all")&&j["all"]==true;
+    if ((id.empty()&&gid.empty()&&!all)||(action!="message"&&action!="lock"&&action!="unlock"))
+      return reply(400,"Bad Request",{{"error","needs \"id\", \"group\" or \"all\", and \"action\": \"message\", \"lock\" or \"unlock\""}});
+    std::string text,shown;
     if (action=="message") {
       std::string why;
-      text=clean_message(str("text"),why);
+      text=shown=clean_message(str("text"),why);
       if (!why.empty()) return reply(400,"Bad Request",{{"error",why}});
     }
-    std::string why;
-    int st=control(id,action,text,why);
-    std::string shown=text;
     if (shown.size()>200) {                   // cut on a character boundary, not inside one
       size_t k=200;
       while (k>0&&((unsigned char)shown[k]&0xC0)==0x80) k--;
       shown=shown.substr(0,k)+"...";
     }
-    std::string what=action=="lock"?"lock screen of "+id:"message to "+id+": \""+shown+"\"";
-    const char* res=st==200?"done":st==403?"refused by the agent (--no-control)":st==409?"computer offline"
-      :st==502?"failed on the computer":st==504?"no answer from the agent":nullptr;
-    if (res) auth_->audit(ip,what+" ("+res+(why.empty()||st==403?"":": "+why)+")");
-    if (st==200) {log(lvl::info,(action=="lock"?"Screen locked: ":"Message sent to ")+id); return reply(200,"OK",{{"ok",true}});}
-    if (st==404) return reply(404,"Not Found",{{"error","unknown id"}});
-    if (st==403) return reply(403,"Forbidden",{{"error","no-control"}});
-    if (st==409) return reply(409,"Conflict",{{"error","offline"}});
-    if (st==429) return reply(429,"Too Many Requests",{{"error","too soon"}});
-    if (st==502) return reply(502,"Bad Gateway",{{"error","failed"},{"why",why}});
-    return reply(504,"Gateway Timeout",{{"error","no answer"}});
+    std::vector<std::string> ids;
+    std::string who=id;
+    if (!id.empty()) ids={id};
+    else if (all) {
+      who="all computers";
+      std::lock_guard<std::mutex> lock(mu_);
+      for (auto&[x,m]:mah_) if (!removed_.count(x)) ids.push_back(x);
+    } else {
+      bool found=false;
+      for (auto&g:groups()) if (g.id==gid) {found=true; who="group \""+g.name+"\""; ids=g.ids;}
+      if (!found) return reply(404,"Not Found",{{"error","unknown group"}});
+      std::lock_guard<std::mutex> lock(mu_);
+      ids.erase(std::remove_if(ids.begin(),ids.end(),[&](const std::string&x){return !mah_.count(x)||removed_.count(x)>0;}),ids.end());
+    }
+    const std::vector<ctl_res> res=control(ids,action,text);
+    auto say=[](const ctl_res&r)->std::string {
+      const char*s=r.st==200?"done":r.st==403?"refused by the agent (--no-control)":r.st==409?"computer offline"
+        :r.st==429?"too soon":r.st==501?"the agent is too old":r.st==502?"failed on the computer":r.st==504?"no answer from the agent":"unknown";
+      return s+(r.why.empty()||r.st==403?std::string():": "+r.why);
+    };
+    const std::string what=action=="message"?"message to "+who+": \""+shown+"\"":action+" "+who;
+    if (!id.empty()) {
+      const ctl_res r=res.empty()?ctl_res{id,404,""}:res[0];
+      if (r.st!=404&&r.st!=429) auth_->audit(ip,what+" ("+say(r)+")");
+      if (r.st==200) {
+        log(lvl::info,(action=="message"?"Message sent to ":action=="lock"?"Locked ":"Unlocked ")+id);
+        return reply(200,"OK",{{"ok",true}});
+      }
+      if (r.st==404) return reply(404,"Not Found",{{"error","unknown id"}});
+      if (r.st==403) return reply(403,"Forbidden",{{"error","no-control"}});
+      if (r.st==409) return reply(409,"Conflict",{{"error","offline"}});
+      if (r.st==429) return reply(429,"Too Many Requests",{{"error","too soon"}});
+      if (r.st==501) return reply(501,"Not Implemented",{{"error","old agent"}});
+      if (r.st==502) return reply(502,"Bad Gateway",{{"error","failed"},{"why",r.why}});
+      return reply(504,"Gateway Timeout",{{"error","no answer"}});
+    }
+    json done=json::array(),failed=json::array();
+    std::string bad;
+    for (auto&r:res) {
+      if (r.st==200) {done.push_back(r.id); continue;}
+      failed.push_back({{"id",r.id},{"st",r.st},{"why",r.why}});
+      bad+="; "+r.id+": "+say(r);
+    }
+    auth_->audit(ip,what+" ("+std::to_string(done.size())+" of "+std::to_string(res.size())+" done"+bad+")");
+    log(lvl::info,(action=="message"?"Message to ":action=="lock"?"Lock ":"Unlock ")+who+": "+std::to_string(done.size())+" of "+std::to_string(res.size())+" done");
+    return reply(200,"OK",{{"ok",true},{"done",done},{"failed",failed}});
   }
   if (!post&&u=="/snapshot") {
     // the dashboard polls this once a second (same port and certificate as the page)
@@ -1307,6 +1501,8 @@ std::vector<mah> core::machines() const {
     v.push_back(m);
     auto it=meta_.find(id);
     if (it!=meta_.end()) {v.back().name=it->second.name; v.back().desc=it->second.desc;}
+    auto l=lock_.find(id);
+    v.back().locked=l!=lock_.end()&&l->second;
     auto sp=specs_.find(id);
     if (sp!=specs_.end()) {
       v.back().cpu_model=sp->second.cpu_model;

@@ -38,7 +38,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Stat history and per-machine baseline, to flag abnormal usage
 - [x] Grouped alerts (e.g. a whole row goes offline → likely a switch problem)
 - [x] On-demand screen streaming with adaptive quality (Linux X11 / Wayland with grim, Windows, macOS 14+)
-- [x] Limited host control (send message, lock screen) with authentication
+- [x] Limited host control (send message, lock the computer) with authentication, for one computer, a group or the whole room
 - [x] Full-resolution view with low delay (Windows, Linux)
 - [x] Remote mouse and keyboard (Windows, Linux)
 - [x] Full-resolution view, mouse and keyboard on macOS (13+)
@@ -226,7 +226,7 @@ The dashboard only shows student PCs after logging in with the teacher password.
   the teacher's name.
 - **Audit log:** `audit.log` next to the server gets one line per event, with the time and
   address: logins (and failed ones), log outs, password changes, renames, removals, revokes,
-  seat-map saves, new join keys, card previews and screen viewing (start and stop), messages and screen locks,
+  seat-map saves, new join keys, card previews and screen viewing (start and stop), messages, locks and unlocks, groups,
   and agents that joined, rotated their key or were refused.
 
 ## History and abnormal usage
@@ -272,13 +272,25 @@ On the server computer, every card has an edit button (pencil) that opens:
 - **Remove from dashboard:** for an online or offline computer. It disappears from the
   dashboards and the server window, and the server ignores its data, until you press
   **Add back** (in the notice shown after removing, or under **Show removed computers** at the
-  bottom of the page). Its history and baseline are kept.
+  bottom of the page). Its history and baseline are kept. If it was locked, it is unlocked.
 
-Names, descriptions and removed computers are saved in `machines.json` next to the server
+### Groups
+
+The box above the cards has a row for **all computers** and one for each group you make, with
+**Message**, **Lock** and **Unlock** for everything in it (see "Host control"). **New group**
+asks for a name and the computers; the pencil changes or deletes a group. A computer can be in
+several groups. Offline computers in a group are skipped, and the notice says how many. At most
+50 groups.
+
+The dashboard's own alerts ("Group A: offline together") have nothing to do with these groups: they
+go by the first part of the IDs (`A-01`, `A-02`).
+
+Names, descriptions, groups and removed computers are saved in `machines.json` next to the server
 executable, so they survive a restart.
 
 All of this needs the teacher login (see below). The dashboard uses `GET /me` and
-`POST /meta`, `/forget`, `/restore`, `/revoke` with `{"id": "..."}`.
+`POST /meta`, `/forget`, `/restore`, `/revoke` with `{"id": "..."}`, `POST /group` with
+`{"id": "", "name": "...", "ids": [...]}` (an empty id makes a new one) and `POST /group/delete`.
 
 ## Screen viewing
 
@@ -456,6 +468,7 @@ mouse and keyboard keep working too.
   control ends, the connection breaks or the browser stops answering.
 - **`audit.log`** has when control started and stopped, never what was typed.
 - **Refusing:** `--no-control`, which refuses messages and locking too.
+- **A locked computer** (see "Host control") can be controlled on Windows and macOS.
 - **Not possible:** windows that run as administrator, admin prompts, the lock screen and
   Ctrl+Alt+Del. Windows keeps normal programs out of those. On macOS, the
   lock screen.
@@ -469,53 +482,75 @@ teacher login like everything else; the messages are described in `common/remote
 
 ## Host control
 
-Two actions only, on each online card of a logged-in teacher:
+For a logged-in teacher, on each online card, and for a group or the whole room at once (see
+"Groups"):
 
 - **Message:** a window on the student's computer that stays until they close it, titled
   "ข้อความจากครู / Message from your teacher". Up to 500 characters; line breaks are kept,
-  other control characters are dropped. At most 3 can be open on one computer at once.
-- **Lock screen:** after a confirmation in the dashboard. The student unlocks it with their
-  own password; open work stays as it is.
+  other control characters are dropped. At most 3 can be open on one computer at once. A locked
+  computer shows it once it is unlocked.
+- **Lock:** takes the computer away from the student until you press **Unlock**. Every monitor
+  is covered with "ครูล็อกเครื่องนี้ไว้ / Locked by your teacher", and the mouse and keyboard
+  do nothing. Programs keep running and open work stays as it is. Nobody is signed out, and the
+  student's password does not open it.
 
 There is no shutdown or file access. Mouse and keyboard are part of the full-resolution view
 (see "Mouse and keyboard").
 
-Safety:
+### The lock
+
+- **Restarting does not get around it:** the server remembers which computers are locked, and
+  locks them again when their agent is back. After a restart of the *server*, the agents tell
+  it which ones still are.
+- **Nobody stays locked out:** an agent that has not reached the server for 5 minutes unlocks
+  its computer, and so does stopping the agent. Unlock also works for a computer that is
+  offline: it is then not locked again when it comes back.
+- **What the teacher sees:** on Windows (10 version 2004 and newer) and macOS the picture leaves
+  the cover out, and Control works on the desktop under it while the student sees only the cover.
+  On Linux the cover is all there is to see; unlock first.
+- **An own lock screen** (Win+L, `hyprlock`) can still come on top. After signing in, the
+  student is back at the teacher's cover.
+
+| System | How | Not covered |
+|---|---|---|
+| Windows | a window on top of every monitor; low-level hooks swallow everything but the teacher's input | Ctrl+Alt+Del and Win+L belong to Windows. From Ctrl+Alt+Del a student can sign out or, unless the school turned it off, end the agent in Task Manager |
+| macOS | a window over every display and an event tap. Needs **Accessibility** for the app that runs the agent, like Control | the power button |
+| Linux, Wayland | `ext-session-lock`, the protocol real screen lockers use. Hyprland and Sway have it; GNOME and KDE do not, and the dashboard says so | switching to a text console (Ctrl+Alt+F3), which asks for a password |
+| Linux, X11 | one window over everything that holds the mouse and keyboard | the same |
+
+On Hyprland, set `misc:allow_session_lock_restore = true`. If the small lock process should ever
+be killed on its own, Hyprland otherwise keeps the screen locked and lets nothing take over.
+
+### Safety
 
 - **Who can:** only a logged-in teacher (see "Teacher login"), and only a computer that has
   signed in with its own key (see "Joining and keys"). Everything travels over TLS.
-- **Logged:** each message (its first 200 bytes) and each lock is written to `audit.log` with
-  the teacher's address and the result ("done", "refused", "failed", "no answer").
-- **Rate limit:** one action per computer every 2 seconds.
-- **Refusing:** start the agent with `--no-control` and it refuses both actions; the
-  dashboard says so.
+- **Logged:** each message (its first 200 bytes), lock and unlock is written to `audit.log` with
+  the teacher's address and the result ("done", "refused", "failed", "no answer"). An action on
+  a group is one line that names every computer where it did not work.
+- **Rate limit:** one message and one lock per computer every 2 seconds. Unlocking never waits.
+- **Refusing:** start the agent with `--no-control` and it refuses both; the dashboard says so.
 - **Text is data:** the agent never passes the message through a shell. It goes to the
   dialog program as a single argument (`osascript`, `zenity` / `kdialog`) or straight into
   `MessageBoxW`.
 
-On Linux, "done" for a lock means the desktop was asked to lock. `loginctl lock-session` also
-succeeds when nothing is listening, so on a bare window manager run something that handles it
-(`hypridle` with `hyprlock`, `swayidle` with `swaylock`); GNOME and KDE do it themselves.
-
-The server waits up to 4 seconds for the computer to confirm, so the dashboard shows what
+The server waits up to 4 seconds for the computers to confirm, so the dashboard shows what
 really happened: done, refused, offline, failed on the computer (with the reason), or no
-answer (an agent older than this feature ignores the request).
+answer. An agent older than this lock is not asked to lock; the dashboard says to update it.
 
-What each system uses:
-
-| System | Message | Lock |
-|---|---|---|
-| Windows | `MessageBoxW` (on top) | `LockWorkStation()` |
-| macOS | `osascript` dialog (closes itself after an hour) | the Lock Screen call from the Apple menu; if that is missing, `pmset displaysleepnow` (locks when a password is required right after sleep) |
-| Linux | `zenity`, else `kdialog`, else a `notify-send` notice that stays until clicked | `loginctl lock-session`, else `xdg-screensaver`, `gnome-screensaver-command`, `xscreensaver-command` or `dm-tool` |
+Messages use `MessageBoxW` (on top) on Windows, an `osascript` dialog that closes itself after an
+hour on macOS, and `zenity`, else `kdialog`, else a `notify-send` notice that stays until clicked
+on Linux.
 
 As with screen viewing, the agent must run in the student's desktop session: a service
-(Windows session 0) or an SSH session cannot show windows or lock the screen.
+(Windows session 0) or an SSH session cannot show windows or lock the computer.
 
-The dashboard uses `POST /control` with `{"id": "...", "action": "message", "text": "..."}`
-or `{"id": "...", "action": "lock"}`. Answers: `200` done, `400` bad request (empty or too
+The dashboard uses `POST /control` with `{"id": "...", "action": "message", "text": "..."}`, or
+`"action": "lock"` / `"unlock"`. Answers: `200` done, `400` bad request (empty or too
 long text), `403` refused (`--no-control`), `404` unknown computer, `409` offline, `429`
-too soon, `502` failed on the computer (`why` says how), `504` no answer.
+too soon, `501` the agent is too old to lock, `502` failed on the computer (`why` says how),
+`504` no answer. With `"group": "<group id>"` or `"all": true` instead of `"id"` the answer is
+`200` with `{"done": [ids], "failed": [{"id", "st", "why"}]}`, where `st` is one of the codes above.
 
 ## Seat map
 
@@ -575,7 +610,7 @@ Intended for classrooms where users know the system is running. Screens are
 captured only while a logged-in teacher has the dashboard's cards or a view open. That
 includes the small picture of every online computer. The student's computer shows a notice,
 the audit log has the start and stop, and nothing is recorded (see "Screen viewing"). Messages and
-screen locks (see "Host control") are logged the same way. An agent started with
+locks (see "Host control") are logged the same way. An agent started with
 `--no-view` / `--no-control` refuses them. Remote control shows its own notice, and what is
 typed is never recorded.
  

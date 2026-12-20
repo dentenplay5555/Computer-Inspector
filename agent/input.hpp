@@ -1,4 +1,6 @@
 #pragma once
+// marks these events as the teacher's: the classroom lock lets only them through (windows, macos)
+constexpr unsigned INPUT_TAG=0x43496E73;
 
 // the teacher's mouse and keyboard on this computer, while remote control is on.
 // may be called from any thread. whatever is held down is let go by input_release()

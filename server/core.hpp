@@ -33,6 +33,7 @@ struct mah {
   uint64_t ram_tot_mb=0;
   bool remote=false;       // its agent offers the full-resolution view
   bool input=false;        // and the mouse and keyboard
+  bool locked=false;       // the teacher keeps it locked (classroom lock)
   double cpu=0,ram=0,disk=0,rx=0,tx=0;
   int64_t l_s=0;
 };
@@ -94,11 +95,21 @@ public:
   bool revoke_key(const std::string&id);
   bool joined(const std::string&id) const;
 
-  // host control (README "Host control"): action "message" (with text) or "lock". sends it to
-  // the signed-in agent and waits up to 4 s for its answer. returns 200 done, 403 refused
-  // (--no-control), 404 unknown, 409 offline, 429 too soon, 502 failed on the pc (why says
-  // how), 504 no answer (an older agent ignores it). call without mu_
-  int control(const std::string&id,const std::string&action,const std::string&text,std::string&why);
+  // host control (README "Host control"): action "message" (with text), "lock" or "unlock",
+  // to all of these computers at once. waits up to 4 s for their answers. st: 200 done,
+  // 403 refused (--no-control), 404 unknown, 409 offline, 429 too soon, 501 the agent is from
+  // before the classroom lock, 502 failed on the pc (why says how), 504 no answer.
+  // unlocking an offline computer is 200: it is not locked again when it comes back
+  struct ctl_res {std::string id; int st=0; std::string why;};
+  std::vector<ctl_res> control(const std::vector<std::string>&ids,const std::string&action,const std::string&text);
+
+  // the teacher's groups of computers; one computer may be in several
+  struct pc_group {std::string id,name; std::vector<std::string> ids;};
+  std::vector<pc_group> groups() const;
+  // id "" makes a new one (and sets id). "" when done, else "unknown", "no name", "too long",
+  // "name taken" or "too many"
+  std::string set_group(std::string&id,const std::string&name,const std::vector<std::string>&ids);
+  std::string drop_group(const std::string&id);   // "" or "unknown"
 
   // teacher login (false / "not started" before the first start())
   bool has_password() const;
@@ -117,7 +128,7 @@ private:
   int  may_watch(const std::string&id,bool&started);   // 200, 403, 404 or 429
   void send_stream(const std::string&id,bool on,int fps,int q,int w);  // call without mu_
   // tries: sign-in attempts on this connection; one that has not signed in after 10 s is closed
-  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false;};
+  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false;};   // locks: knows the classroom lock
   std::map<const void*,conn> conns_;  // agent connections, guarded by mu_
   std::unique_ptr<agent_keys> keys_;  // agents.json; has its own lock
   std::unique_ptr<auth> auth_;        // auth.json, sessions, audit.log; has its own lock
@@ -134,7 +145,7 @@ private:
   std::vector<alert> alerts_;        // newest group alerts; guarded by mu_
   std::unique_ptr<history> hist_;  // has its own lock; never call it while holding mu_
 
-  // names, descriptions and removed computers, kept in machines.json next to the executable
+  // names, descriptions, groups and removed computers, kept in machines.json next to the executable
   struct meta {std::string name,desc;};
   struct spec {std::string cpu_model; int16_t cores=0; uint64_t ram_tot_mb=0; bool remote=false,input=false;};
   std::map<std::string,meta> meta_;  // guarded by mu_
@@ -157,11 +168,16 @@ private:
   // commands waiting for an answer (number -> id) and the answers that came
   struct ctl_ans {bool ok=false; std::string why;};
   std::set<std::string> noctl_;              // agents that refused with --no-control
-  std::map<std::string,int64_t> ctl_last_;
+  std::map<std::string,int64_t> ctl_last_;   // "<id> message" / "<id> lock" -> when
   std::map<uint64_t,std::string> ctl_wait_;
   std::map<uint64_t,ctl_ans> ctl_ans_;
   uint64_t ctl_n_=0;
   std::condition_variable ctl_cv_;
+  // classroom lock: true locked, false to be unlocked as soon as it is back; no entry: not
+  // locked. kept in memory; after a server restart the agents tell which ones still are
+  std::map<std::string,bool> lock_;
+  void sync_lock(ix::WebSocket&ws,const std::string&id,bool is,bool tell);   // call without mu_
+  std::vector<pc_group> groups_;             // guarded by mu_, saved in machines.json
   int send_to(const std::string&id,const std::string&msg);   // signed-in connections reached; call without mu_
   // full-resolution view (README): one viewer per computer, a websocket on the dashboard's
   // port. the server passes h.264 frames on and keeps none of them

@@ -12,6 +12,7 @@
 #include "keystore.hpp"
 #include "stream.hpp"
 #include "desk.hpp"
+#include "lock.hpp"
 #include "remote.hpp"
 #include "screens.hpp"
 #include "common/tlspin.hpp"
@@ -36,6 +37,9 @@ void hde(int) {r=0;}
 int main(int argc, char *argv[]) {
 #ifdef __APPLE__
   if (argc==2&&std::string(argv[1])=="--banner-window") return banner_main();
+#endif
+#ifndef _WIN32
+  if (argc==2&&std::string(argv[1])=="--lock-window") return lock_main();
 #endif
   char hn[200+200];
   ix::initNetSystem();
@@ -150,7 +154,27 @@ int main(int argc, char *argv[]) {
   remote.disabled=no_view||no_remote;     // --no-view refuses every kind of viewing
   remote.no_input=no_control;
   remote.start();
-  auto send_head=[&ws,&id,&remote] {
+  // the classroom lock: what the teacher wants, from any thread. without the server it ends by
+  // itself after 5 minutes, so a server that is switched off leaves nobody locked out
+  std::mutex lm;                         // guards the lock's beginning and end
+  std::atomic<bool> locked{false};
+  auto set_lock=[&](bool on) {           // "" when done, else why not
+    std::lock_guard<std::mutex> l(lm);
+    if (!on) {
+      if (locked) std::cout<<"Unlocked\n";
+      locked=false;
+      lock_off();
+      return std::string();
+    }
+    std::string why=lock_on();
+    if (why.empty()&&!locked) std::cout<<"The teacher locked this computer\n";
+    locked=why.empty();
+#ifdef __APPLE__
+    if (locked) remote.reopen();         // an open view must leave the cover out
+#endif
+    return why;
+  };
+  auto send_head=[&ws,&id,&remote,&locked] {
     json a;
     uint64_t tot=0,av=0;
     if(remem(tot,av)) tot=0;
@@ -163,6 +187,7 @@ int main(int argc, char *argv[]) {
     a["thumb"]=true;                       // knows the card previews
     a["remote"]=Remote::supported()&&!remote.disabled;
     a["input"]=a["remote"]==true&&Remote::can_control()&&!remote.no_input;
+    a["locked"]=locked.load();              // knows the classroom lock
     try {
       ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));
     } catch (const json::exception&e) {std::cerr<<"JSON ERROR: "<<e.what()<<'\n';}
@@ -241,10 +266,7 @@ int main(int argc, char *argv[]) {
           std::string action=m.contains("action")&&m["action"].is_string()?m["action"].get<std::string>():std::string();
           std::string why;
           if (no_control) why="no-control";
-          else if (action=="lock") {
-            std::cout<<"The teacher locked the screen\n";
-            why=desk_lock();
-          } else if (action=="message"&&m.contains("text")&&m["text"].is_string()) {
+          else if (action=="lock_on"||action=="lock_off") why=set_lock(action=="lock_on"); else if (action=="message"&&m.contains("text")&&m["text"].is_string()) {
             std::string text=m["text"].get<std::string>();
             if (text.empty()||text.size()>4000) why="bad message";
             else {
@@ -254,7 +276,9 @@ int main(int argc, char *argv[]) {
           } else why="unknown action";
           json a={{"type","control_ack"},{"n",m["n"]},{"ok",why.empty()}};
           if (!why.empty()) a["why"]=why;
-          ws.send(a.dump());
+          ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));
+          // not asked for just now by a teacher who sees the answer, but after signing in
+          if (m["n"]==0&&action=="lock_on"&&!why.empty()) ws.send(json{{"type","lock_state"},{"on",false},{"why",why}}.dump(-1,' ',false,json::error_handler_t::replace));
         }
         break;
       }
@@ -266,10 +290,25 @@ int main(int argc, char *argv[]) {
   });
   ws.start();
   col cor;
+  auto seen=std::chrono::steady_clock::now();   // the server, while locked
   while (r) {
     std::this_thread::sleep_for(std::chrono::seconds(1));
     if (!r) break;
     stats rev=cor.st();
+    const auto now=std::chrono::steady_clock::now();
+    if (authed||!locked) seen=now;
+    else if (now-seen>std::chrono::minutes(5)) {
+      std::cout<<"No server for 5 minutes\n";
+      set_lock(false);
+    }
+    if (locked&&!lock_is_on()) {          // ended by itself: once more, or tell the teacher
+      std::string why;
+      {
+        std::lock_guard<std::mutex> l(lm);
+        if (locked&&!lock_is_on()) {why=lock_on(); if (!why.empty()) locked=false;}
+      }
+      if (!why.empty()&&authed) ws.send(json{{"type","lock_state"},{"on",false},{"why",why}}.dump(-1,' ',false,json::error_handler_t::replace));
+    }
     if (!authed) continue;                // nothing counts before signing in
     auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(); 
     json j; 
@@ -290,6 +329,7 @@ int main(int argc, char *argv[]) {
   streamer.stop();
   remote.stop();
   ws.stop();
+  set_lock(false);
   ix::uninitNetSystem();
   return refused?3:0;
 }

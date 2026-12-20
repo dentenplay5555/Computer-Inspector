@@ -29,6 +29,7 @@ CGEventSourceRef source() {
     CGEventSourceRef n=CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
     // the student's own mouse and keyboard keep working right after one of these events
     if (n) CGEventSourceSetLocalEventsSuppressionInterval(n,0);
+    if (n) CGEventSourceSetUserData(n,(int64_t)INPUT_TAG);
     return n;
   }();
   return s;
