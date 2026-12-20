@@ -46,6 +46,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] File manager: look at, fetch, upload, rename, move and delete files on a computer
 - [x] Send files to one computer, a group or the whole room
 - [x] Launch and quit programs on a computer, for administrators
+- [x] Services: list, start, stop, restart, and how they start, for administrators
 - [x] Remote terminal as an account you choose, for administrators
 - [x] Scheduled shutdown and restart, once or every week, for one computer, a group or the whole room
 - [x] Full-resolution view with low delay (Windows, Linux)
@@ -63,7 +64,7 @@ Status: `[x]` done, `[ ]` planned.
  
 ```
 agent/       measures statistics on each computer
-helper/      service with full rights on a student PC, for the remote terminal and the file manager's full rights (optional)
+helper/      service with full rights on a student PC, for the remote terminal, services and the file manager's full rights (optional)
 setup/       scripts that set a student PC up: website filter, helper
 server/      receives data from agents and serves the dashboard
 server/gui/  native window for the server (Dear ImGui + GLFW)
@@ -230,7 +231,7 @@ accounts**. As long as there is only one account, logging in asks for the passwo
 | Add a computer (pin and join key), remove, add back, revoke a key | no | yes | yes |
 | Turn the website filter on, its DNS servers | no | yes | yes |
 | Which notifications there are, for everyone | no | no | yes |
-| Launch and quit programs, remote terminal | no | no | yes |
+| Launch and quit programs, remote terminal, services | no | no | yes |
 | File manager with the student's rights | no | yes | yes |
 | File manager with full rights | no | no | yes |
 | Accounts | no | no | yes |
@@ -266,7 +267,7 @@ A new role counts at once, also for someone who is logged in.
 - **Audit log:** `audit.log` next to the server gets one line per event, with the time, the username
   and the address: logins (and failed ones), log outs, accounts and passwords, what an account was
   not allowed to do, renames, removals, revokes,
-  seat-map saves, new join keys, programs launched and quit, files sent and who has them, every change and download in the file manager, card previews and screen viewing (start and stop), terminals (start and stop), messages, locks and unlocks, groups, schedules, block lists, blocked programs,
+  seat-map saves, new join keys, programs launched and quit, files sent and who has them, every change and download in the file manager, services started, stopped and set, card previews and screen viewing (start and stop), terminals (start and stop), messages, locks and unlocks, groups, schedules, block lists, blocked programs,
   and agents that joined, rotated their key or were refused.
 
 `python3 tests/accounts_test.py` tries every path with every role.
@@ -634,6 +635,23 @@ too soon, `501` the agent is too old to lock, `502` failed on the computer (`why
 `504` no answer. With `"group": "<group id>"` or `"all": true` instead of `"id"` the answer is
 `200` with `{"done": [ids], "failed": [{"id", "st", "why"}]}`, where `st` is one of the codes above.
 `"notext": [ids]` names computers that were locked but cannot show the message.
+
+### Services
+
+**Services** on a computer's card lists its services. Choose one to start, stop or restart it, or to set how
+it starts: by itself, when needed, or not at all. Administrators only, and the computer needs the
+**helper** (see "Remote terminal").
+
+- **Windows:** all services. One that others still use is not stopped; the window names them.
+- **Linux:** systemd's services. "Starts when needed" is `disable`, "switched off" is `mask`.
+- **macOS:** what is in `/Library/LaunchDaemons`, not Apple's own. "Stop" unloads it until the next start of
+  the Mac or until it is started here. macOS starts many only when needed, so "not running" is normal.
+- **Refused:** stopping or switching off the helper, the website guard, and what Windows or Linux and the
+  connection to the server cannot do without. A slip with any other one can still break a program.
+
+The dashboard uses `POST /services` with `{"id"}` and `POST /service` with `{"id", "service", "what"}`, where
+`what` is `start`, `stop`, `restart`, `auto`, `manual` or `off`. `python3 tests/services_test.py` tests it on macOS
+and Linux with one service of its own.
 
 ### File manager
 
