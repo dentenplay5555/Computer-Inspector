@@ -8,6 +8,8 @@
 #include "agent/json.hpp"
 #include "agent/keystore.hpp"
 #include "agent/pin.hpp"
+#include "agent/receive.hpp"
+#include "common/filer.hpp"
 #include "common/exedir.hpp"
 #include "common/helper_proto.hpp"
 #include "common/keys.hpp"
@@ -111,6 +113,10 @@ static void work() {
   ix::WebSocket ws;
   ix::SocketTLSOptions tl; tl.caFile=pem; tl.disable_hostname_validation=true;   // pinned
   ws.setTLSOptions(tl); ws.setUrl("wss://"+host+":"+port+"/agent"); ws.setPingInterval(10);
+  // files, with all rights: deleting is for good, and files only go where the dashboard says
+  Filer filer([&ws](const std::string&s){ws.send(s);},[&ws](const std::string&s){ws.sendBinary(s);},nullptr);
+  Receiver receiver([&ws](const std::string&f,uint64_t at){ws.send(dump({{"type","file_get"},{"f",f},{"at",at}}));},
+    [&ws](const std::string&f,const std::string&why,const std::string&name){ws.send(dump({{"type","file_done"},{"f",f},{"ok",why.empty()},{"why",why},{"name",name}}));});
   std::string nonce; bool authed=false;      // only the connection's own thread uses them
   ws.setOnMessageCallback([&](const ix::WebSocketMessagePtr&msg){
     if (msg->type==ix::WebSocketMessageType::Close||msg->type==ix::WebSocketMessageType::Error) {
@@ -121,7 +127,8 @@ static void work() {
     if (msg->type!=ix::WebSocketMessageType::Message) return;
     if (msg->binary) {                       // what was typed
       std::string t,d;
-      if (authed&&hp::unpack(msg->str,t,d)) if (auto s=find(t)) s->t->write(d);
+      if (authed&&!msg->str.empty()&&msg->str[0]=='F') receiver.piece(msg->str);
+      else if (authed&&hp::unpack(msg->str,t,d)) if (auto s=find(t)) s->t->write(d);
       return;
     }
     const json m=json::parse(msg->str,nullptr,false);
@@ -148,6 +155,7 @@ static void work() {
       std::error_code ec; std::filesystem::remove(joinfile,ec);
       authed=true;
       std::cout<<"Signed in as the helper of "<<id<<std::endl;
+      ws.send(dump({{"type","can"},{"files",true}}));
     } else if (type=="rekey") {
       const stored_key nk{pin,id,str("key")};
       if (nk.key.empty()||!save_key(keyfile,nk)) return;
@@ -160,6 +168,14 @@ static void work() {
       std::cerr<<"The server refused this helper ("<<str("why")<<")."<<(str("why")=="already_joined"?" Revoke the key of "+id+" in the dashboard, then set the helper and the agent up again.":"")<<std::endl;
       result=3; run=false;
     } else if (!authed) return;
+    else if (type=="fs") {if (m.contains("n")&&m["n"].is_number_unsigned()) filer.push(m);}
+    else if (type=="files") {
+      std::vector<Receiver::offer> v;
+      auto s=[](const json&x,const char*k){return x.contains(k)&&x[k].is_string()?x[k].get<std::string>():std::string();};
+      if (m.contains("list")&&m["list"].is_array()) for (auto&x:m["list"])
+        if (x.is_object()&&x.contains("size")&&x["size"].is_number_unsigned()) v.push_back({s(x,"f"),s(x,"name"),s(x,"sha"),x["size"].get<uint64_t>(),s(x,"dir")});
+      receiver.set(v);
+    }
     else if (type=="accounts") {
       json a=json::array();
       for (auto&x:term_accounts()) a.push_back({{"name",x.name},{"admin",x.admin},{"here",x.here}});

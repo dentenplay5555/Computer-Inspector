@@ -584,6 +584,31 @@
     .plist .btn { flex: none; }
     #blist { display: flex; flex-wrap: wrap; gap: 6px; max-height: 180px; overflow-y: auto; margin-top: 8px; }
     #blist .btn { min-height: 34px; padding: 4px 10px; font-size: 14px; font-weight: 400; }
+    /* file manager */
+    #xdlg { width: min(860px, calc(100vw - 32px)); }
+    .mbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-top: 12px; }
+    .mbar > div { flex: 1 1 180px; min-width: 0; }
+    .mbar label { margin-top: 0; }
+    .mbar select, .mbar input[type=text] { width: 100%; box-sizing: border-box; }
+    #xdlg .tick { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; font-weight: 400; cursor: pointer; }
+    #xdlg .tick input { width: 18px; height: 18px; accent-color: var(--accent); }
+    #xfull { margin: 8px 0 0; color: var(--crit); }
+    #xlist { margin: 12px 0 0; border: 1px solid var(--line); border-radius: 8px; height: min(44vh, 420px); overflow: auto; }
+    #xlist.over { outline: 3px solid var(--accent); outline-offset: 2px; }
+    #xlist ul { list-style: none; margin: 0; padding: 0; }
+    #xlist li { display: grid; grid-template-columns: 44px minmax(0, 1fr) 6em 9.5em; align-items: center; border-bottom: 1px solid var(--line); }
+    #xlist li.on { background: var(--off-bg, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+    #xlist li.hid { opacity: .75; }
+    #xlist li > label { display: grid; place-items: center; min-height: 44px; margin: 0; cursor: pointer; }
+    #xlist li input { width: 18px; height: 18px; accent-color: var(--accent); }
+    #xlist .fn { min-height: 44px; padding: 8px 4px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+    #xlist .fn.dir { font-weight: 600; }
+    #xlist .small { padding-right: 10px; text-align: right; font-variant-numeric: tabular-nums; }
+    #xlist p { margin: 0; padding: 16px; }
+    @media (max-width: 560px) {
+      #xlist li { grid-template-columns: 44px minmax(0, 1fr) 6em; }
+      #xlist .when { display: none; }
+    }
     .hitrow { margin: 6px 0 0; overflow-wrap: anywhere; }
     /* host control: message to one computer, a group or all */
     #cdlg { width: min(520px, calc(100vw - 32px)); }
@@ -851,6 +876,31 @@
       <h3 id="fsenth"></h3>
       <ul class="plist" id="fsent"></ul>
       <p class="small" id="fstat" role="status"></p>
+    </dialog>
+    <dialog class="ask" id="xdlg" aria-labelledby="xq">
+      <div class="rbar">
+        <h2 id="xq"></h2>
+        <button type="button" class="btn" id="xfresh"></button>
+        <button type="button" class="btn" id="xclose"></button>
+      </div>
+      <form class="mbar" id="xgo" novalidate>
+        <div><label for="xplace" id="xplacel"></label><select id="xplace"></select></div>
+        <div style="flex-grow:3"><label for="xpath" id="xpathl"></label><input type="text" id="xpath" autocomplete="off" spellcheck="false" autocapitalize="off"></div>
+        <button type="submit" class="btn" id="xopen"></button>
+        <button type="button" class="btn" id="xup"></button>
+      </form>
+      <div><label class="tick" id="xfullbox"><input type="checkbox" id="xall"><span id="xalll"></span></label>
+        <label class="tick"><input type="checkbox" id="xhid"><span id="xhidl"></span></label></div>
+      <p id="xfull" hidden></p>
+      <div id="xlist" tabindex="-1"></div>
+      <div class="mbar" id="xtools"></div>
+      <form class="mbar" id="xname" novalidate hidden>
+        <div><label for="xnew" id="xnewl"></label><input type="text" id="xnew" maxlength="200" autocomplete="off" spellcheck="false"></div>
+        <button type="submit" class="btn primary" id="xnewok"></button>
+        <button type="button" class="btn" id="xnewno"></button>
+      </form>
+      <input type="file" id="xpick" multiple hidden>
+      <p class="small" id="xstat" role="status"></p>
     </dialog>
     <dialog class="ask" id="pdlg" aria-labelledby="pq">
       <div class="rbar">
@@ -1572,6 +1622,7 @@
         <button type="button" class="btn" data-key="file:${esc(m.id)}">${esc(T.fiBtn)}</button>`}
         <button type="button" class="btn" data-key="lock:${esc(m.id)}"${busy.has("lock:" + m.id) ? " disabled" : ""}>${esc(m.locked ? T.unlockBtn : T.lockBtn)}</button>
         ${off || !schedules() ? "" : `<button type="button" class="btn" data-key="sch:${esc(m.id)}">${esc(T.schBtn)}</button>`}
+        ${off || !staff || !(m.fs || (admin && m.hfs)) ? "" : `<button type="button" class="btn" data-key="fman:${esc(m.id)}">${esc(T.fmBtn)}</button>`}
         ${off || !admin ? "" : `<button type="button" class="btn" data-key="apps:${esc(m.id)}">${esc(T.paBtn)}</button>
         <button type="button" class="btn" data-key="term:${esc(m.id)}">${esc(T.tmBtn)}</button>`}</div>`}
       ${hitHTML(m)}
@@ -3485,7 +3536,7 @@
   const fSize = n => n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(1)} GB`;
   const FI_PIECE = 4194304, FI_MAX = 2147483648;
   const fWhoName = v => { const [k, id] = cut(v); return k === "all" ? t().allPcs : k === "group" ? groupName(id) : labelOf(id); };
-  const fWhy = w => t().fiWhy[w] || w;
+  const fWhy = w => t().fiWhy[w] || mWhy(w);
   function fShow() {
     const T = t(), act = document.activeElement, key = act && act.dataset ? act.dataset.f : "";
     setHTML($("fnew"), fNew.map((f, i) => `<li><span>${esc(f.name)} <span class="small">${fSize(f.size)}</span></span><button type="button" class="btn" data-f="out:${i}" aria-label="${esc(`${T.fiOut}: ${f.name}`)}">${esc(T.fiOut)}</button></li>`).join(""));
@@ -3496,7 +3547,7 @@
       const part = !x.ready && on ? x.size ? x.have / x.size : 0 : x.size && n ? x.got / (x.size * n) : 0;
       const say = q && q.err ? `<span class="bad">${esc(q.err)}</span>` : on && !x.ready ? esc(T.fiUp(Math.floor(part * 100))) : esc([T.fiHave(x.done, n), on && x.run ? T.fiRun(x.run) : "", on && left - x.run > 0 ? T.fiWait(left - x.run) : "", x.off ? T.fiOff : ""].filter(Boolean).join(" · "));
       const bad = x.bad.length ? `<br><span class="bad">${esc(x.bad.slice(0, 8).map(b => `${labelOf(b.id)}: ${fWhy(b.why)}`).join(", ") + (x.bad.length > 8 ? ", ..." : ""))}</span>` : "";
-      const who = x.who === "all computers" ? T.allPcs : x.who.startsWith('group "') ? x.who.slice(7, -1) : labelOf(x.who);
+      const who = x.who === "all computers" ? T.allPcs : x.who.startsWith('group "') ? x.who.slice(7, -1) : x.dir ? `${labelOf(x.who.split(" into ")[0])}: ${x.dir}` : labelOf(x.who);
       return `<li><span>${esc(x.name)} <span class="small">${fSize(x.size)} · ${esc(who)} · ${esc(x.by)}, ${esc(srvTime(x.at, true))}</span>${on ? `<progress max="1" value="${part.toFixed(3)}" aria-label="${esc(x.name)}"></progress>` : "<br>"}${say}${bad}</span>${on && x.mine ? `<button type="button" class="btn" data-f="stop:${esc(x.f)}" aria-label="${esc(`${T.mCancel}: ${x.name}`)}">${esc(T.mCancel)}</button>` : ""}</li>`;
     });
     setHTML($("fsent"), up.concat(rows).join("") || `<li>${esc(T.fiNone)}</li>`);
@@ -3523,8 +3574,8 @@
     fRun = true;
     for (let q; (q = fQ.find(x => !x.done && !x.err));) {
       const [kind, id] = cut(q.who), T = t(), to = kind === "all" ? { all: true } : kind === "group" ? { group: id } : { id };
-      const r = await post("/file", { name: q.file.name, size: q.file.size, ...to });
-      if (!r.ok) { q.err = T.fiErr[r.error] || T.fiErr[r.status] || T.fiErr[""]; fShow(); continue; }
+      const r = await post("/file", { name: q.file.name, size: q.file.size, ...to, ...(q.dir ? { dir: q.dir, full: q.full } : {}) });
+      if (!r.ok) { q.err = r.j && r.j.why ? mWhy(r.j.why) : T.fiErr[r.error] || T.fiErr[r.status] || T.fiErr[""]; fShow(); continue; }
       q.f = r.j.f;
       let at = 0, tries = 0;
       while (at < q.file.size && !q.err) {
@@ -3579,7 +3630,7 @@
   $("fclose").addEventListener("click", () => { $("fdlg").close(); closeFiles(); });
   $("fdlg").addEventListener("close", () => { if (!$("fdlg").open) closeFiles(); });
   // dropped on a card or into the pop-up. anywhere else nothing happens: the browser would open the file
-  const fOver = e => { const d = document.querySelector("dialog[open]"); return d ? (d.id === "fdlg" ? $("fdrop") : null) : e.target.closest && e.target.closest("[data-pc]"); };
+  const fOver = e => { const d = document.querySelector("dialog[open]"); return d ? (d.id === "fdlg" ? $("fdrop") : d.id === "xdlg" && man && man.path ? $("xlist") : null) : e.target.closest && e.target.closest("[data-pc]"); };
   const fMark = el => document.querySelectorAll(".over").forEach(x => { if (x !== el) x.classList.remove("over"); });
   const fHas = e => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
   document.addEventListener("dragover", e => {
@@ -3594,9 +3645,234 @@
     e.preventDefault();
     const el = fOver(e), files = [...e.dataTransfer.files]; fMark(null);
     if (!el || !files.length) return;
-    if (el.dataset.pc) openFiles("file:" + el.dataset.pc, "pc:" + el.dataset.pc, files); else { fAdd(files); $("fsend").focus(); }
+    if (el.id === "xlist") mUpload(files);
+    else if (el.dataset.pc) openFiles("file:" + el.dataset.pc, "pc:" + el.dataset.pc, files); else { fAdd(files); $("fsend").focus(); }
   });
   addEventListener("beforeunload", e => { if (fRun) e.preventDefault(); });
+  Object.assign(TXT.th, {
+    fmBtn: "ไฟล์ในเครื่อง", fmTitle: n => `ไฟล์ใน ${n}`, fmGo: "ไปที่", fmPlace: "เลือกที่อยู่", fmPath: "โฟลเดอร์", fmOpen: "เปิด", fmParent: "ขึ้นหนึ่งชั้น", fmPick: "เลือกที่อยู่ด้านบน", fmEmpty: "โฟลเดอร์ว่าง", fmMore: "มีไฟล์มากกว่านี้ แสดงได้ไม่หมด",
+    fmKind: { home: "โฟลเดอร์ผู้ใช้", Desktop: "เดสก์ท็อป", Documents: "เอกสาร", Downloads: "ดาวน์โหลด", Pictures: "รูปภาพ", drive: "ไดรฟ์", drives: "ไดรฟ์อื่น", users: "ผู้ใช้ทั้งหมด" },
+    fmFull: "สิทธิ์เต็ม", fmFullHint: "สิทธิ์เต็ม: เห็นและแก้ได้ทุกไฟล์ในเครื่อง ลบแล้วกู้คืนไม่ได้ ใช้เมื่อจำเป็นเท่านั้น", fmHid: "แสดงไฟล์ที่ซ่อน", fmSel: n => `เลือก ${n}`, fmLink: "ลิงก์",
+    fmUp: "อัปโหลด", fmDir: "สร้างโฟลเดอร์", fmGet: "ดาวน์โหลด", fmRen: "เปลี่ยนชื่อ", fmCopy: "คัดลอก", fmCut: "ตัด", fmPut: n => n ? `วาง (${n})` : "วาง", fmDel: "ลบ",
+    fmDirName: "ชื่อโฟลเดอร์ใหม่", fmRenTo: n => `ชื่อใหม่ของ ${n}`, fmCount: (n, f) => `${n} รายการ${f ? ` · ว่าง ${f}` : ""}`, fmBusy: "กำลังทำงาน", fmDone: "เสร็จแล้ว", fmBad: n => `ไม่สำเร็จ ${n} รายการ`,
+    fmClip: (n, c) => `${c ? "ตัด" : "คัดลอก"} ${n} รายการแล้ว เปิดโฟลเดอร์ปลายทางแล้วกดวาง`, fmPass: p => `กำลังส่งเข้าเครื่อง ${p}%`, fmCame: "อัปโหลดเสร็จแล้ว", fmGetting: p => `กำลังดาวน์โหลด ${p}%`, fmGot: n => `ดาวน์โหลดแล้ว ${n} ไฟล์`,
+    fmDelTitle: n => `ลบ ${n} รายการ?`, fmTrash: "จะย้ายไปถังขยะของนักเรียน", fmGone: "ลบถาวร กู้คืนไม่ได้", fmDeleted: n => `ลบแล้ว ${n} รายการ`,
+    fmWhy: { "no permission": "ไม่มีสิทธิ์", "not there any more": "ไม่มีอยู่แล้ว", "exists": "มีชื่อนี้อยู่แล้ว", "the disk is full": "ดิสก์เต็ม", "a program is using it": "มีโปรแกรมใช้อยู่", "bad path": "ที่อยู่ไม่ถูกต้อง", "bad name": "ชื่อนี้ใช้ไม่ได้", "not a folder": "ไม่ใช่โฟลเดอร์", "not a file": "ไม่ใช่ไฟล์", "system folder": "เป็นส่วนของระบบ", "not possible with a whole drive": "ทำกับทั้งไดรฟ์ไม่ได้", "the folder has changed, open it again": "โฟลเดอร์เปลี่ยนไป เปิดใหม่อีกครั้ง", "the file has changed": "ไฟล์เปลี่ยนระหว่างดาวน์โหลด ลองใหม่", "a folder cannot go into itself": "ย้ายโฟลเดอร์เข้าไปในตัวเองไม่ได้", "no-control": "เครื่องนี้ไม่ให้ควบคุม", "too old": "agent หรือ helper เป็นรุ่นเก่า อัปเดตก่อน", "offline": "เครื่องไม่ได้เชื่อมต่อ", "still working": "ยังทำไม่เสร็จ กดโหลดใหม่ทีหลัง", "the path is too long": "ที่อยู่ยาวเกินไป" },
+  });
+  Object.assign(TXT.en, {
+    fmBtn: "Files", fmTitle: n => `Files on ${n}`, fmGo: "Go to", fmPlace: "Choose a place", fmPath: "Folder", fmOpen: "Open", fmParent: "Up", fmPick: "Choose a place above", fmEmpty: "This folder is empty", fmMore: "There are more files than can be shown",
+    fmKind: { home: "Home folder", Desktop: "Desktop", Documents: "Documents", Downloads: "Downloads", Pictures: "Pictures", drive: "Drive", drives: "Other drives", users: "All users" },
+    fmFull: "Full rights", fmFullHint: "Full rights: every file on the computer can be seen and changed, and deleting is for good. Use only when needed.", fmHid: "Show hidden files", fmSel: n => `Select ${n}`, fmLink: "link",
+    fmUp: "Upload", fmDir: "New folder", fmGet: "Download", fmRen: "Rename", fmCopy: "Copy", fmCut: "Cut", fmPut: n => n ? `Paste (${n})` : "Paste", fmDel: "Delete",
+    fmDirName: "Name of the new folder", fmRenTo: n => `New name for ${n}`, fmCount: (n, f) => `${n} ${n === 1 ? "item" : "items"}${f ? ` · ${f} free` : ""}`, fmBusy: "Working", fmDone: "Done", fmBad: n => `${n} did not work`,
+    fmClip: (n, c) => `${n} ${n === 1 ? "item" : "items"} ${c ? "cut" : "copied"}. Open the other folder and press Paste`, fmPass: p => `passing it on ${p}%`, fmCame: "Upload done", fmGetting: p => `downloading ${p}%`, fmGot: n => `${n} ${n === 1 ? "file" : "files"} downloaded`,
+    fmDelTitle: n => `Delete ${n} ${n === 1 ? "item" : "items"}?`, fmTrash: "It goes to the student's recycle bin.", fmGone: "This is for good and cannot be undone.", fmDeleted: n => `${n} deleted`,
+    fmWhy: { "no-control": "this computer refuses control", "too old": "the agent or helper is too old, update it", "offline": "the computer is not connected", "still working": "still working on it, refresh later", "exists": "this name is taken", "system folder": "part of the system", "bad name": "this name cannot be used", "bad path": "not a full path" },
+  });
+  // the file manager. man: what it shows, null: closed. clip: copied or cut, on one computer only
+  let man = null, clip = null;
+  const mWhy = w => t().fmWhy[w] || w;
+  const mErr = r => r.j && r.j.why ? mWhy(r.j.why) : t().schFail[r.status] || t().blErr[""];
+  const mJoin = (s, n) => s.path + (s.path.endsWith(s.sep) ? "" : s.sep) + n;
+  const mBase = p => p.split(/[\\/]/).filter(Boolean).pop() || p;
+  const mSeen = s => s.list.filter(x => !x.hid || $("xhid").checked);
+  const mFs = (s, op, more) => post("/fs", { id: s.id, full: s.full, op, ...more });
+  function mTools() {
+    const s = man, T = t(); if (!s) return;
+    const n = s.sel.size, files = s.list.filter(x => s.sel.has(x.name) && !x.dir).length, put = clip && clip.id === s.id && clip.full === s.full ? clip.paths.length : 0;
+    const b = (k, text, ok) => `<button type="button" class="btn" data-m="${k}"${ok && !s.busy ? "" : " disabled"}>${esc(text)}</button>`;
+    const key = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.m : "";
+    $("xtools").innerHTML = b("up", T.fmUp, s.path) + b("dir", T.fmDir, s.path) + b("get", T.fmGet, files && files === n) + b("ren", T.fmRen, n === 1) + b("copy", T.fmCopy, n) + b("cut", T.fmCut, n) + b("put", T.fmPut(put), put && s.path) + b("del", T.fmDel, n)
+      + (s.stop ? `<button type="button" class="btn" data-m="stop">${esc(T.mCancel)}</button>` : "");
+    for (const x of ["xfresh", "xopen", "xplace", "xall"]) $(x).disabled = s.busy;
+    $("xup").disabled = s.busy || !s.up;
+    if (key) { const e = $("xtools").querySelector(`[data-m="${key}"]:not(:disabled)`); if (e) e.focus(); }
+  }
+  function mShow() {
+    const s = man, T = t(); if (!s) return;
+    const seen = mSeen(s);
+    for (const n of s.sel) if (!seen.some(x => x.name === n)) s.sel.delete(n);
+    $("xlist").innerHTML = !s.path ? `<p>${esc(T.fmPick)}</p>` : `<ul>${seen.map(x => {
+      const i = s.list.indexOf(x), on = s.sel.has(x.name);
+      return `<li class="${on ? "on" : ""}${x.hid ? " hid" : ""}"><label><input type="checkbox" data-i="${i}"${on ? " checked" : ""} aria-label="${esc(T.fmSel(x.name))}"></label><button type="button" class="fn${x.dir ? " dir" : ""}" data-i="${i}">${esc(x.name)}${x.dir ? esc(s.sep) : ""}${x.link ? ` <span class="small">${esc(T.fmLink)}</span>` : ""}</button><span class="small">${x.dir ? "" : fSize(Number(x.size) || 0)}</span><span class="small when">${esc(x.time ? srvTime(Number(x.time)) : "")}</span></li>`;
+    }).join("")}</ul>${seen.length ? "" : `<p>${esc(T.fmEmpty)}</p>`}${s.more ? `<p>${esc(T.fmMore)}</p>` : ""}`;
+    mTools();
+  }
+  // path "": the places to start from. focus: a name to go to when it is there
+  async function mLoad(path, focus) {
+    const s = man, T = t(); if (!s) return false;
+    const had = $("xdlg").contains(document.activeElement) ? document.activeElement : null;
+    s.busy = true; mTools(); $("xstat").textContent = T.paWait;
+    const r = await mFs(s, "list", { path });
+    if (man !== s) return false;
+    s.busy = false;
+    if (!r.ok) { $("xstat").textContent = mErr(r); mTools(); if (had && had.isConnected && !had.disabled) had.focus(); return false; }
+    if (!path) {
+      s.places = Array.isArray(r.j.places) ? r.j.places : [];
+      $("xplace").innerHTML = `<option value="">${esc(T.fmPlace)}</option>` + s.places.map(p => `<option value="${esc(p.path)}">${esc(T.fmKind[p.kind] ? `${T.fmKind[p.kind]}${p.kind === "drive" ? ` ${p.path}` : ""}` : p.path)}</option>`).join("");
+    }
+    const same = s.path === r.j.path;
+    Object.assign(s, { path: r.j.path || "", up: r.j.up || "", sep: r.j.sep || "/", list: Array.isArray(r.j.list) ? r.j.list : [], more: r.j.more === true, trash: r.j.trash === true });
+    if (!same) s.sel.clear();
+    $("xpath").value = s.path; $("xplace").value = s.places.some(p => p.path === s.path) ? s.path : "";
+    $("xstat").textContent = !s.path ? "" : T.fmCount(mSeen(s).length, r.j.free ? fSize(r.j.free) : "");
+    mShow(); if (!same) $("xlist").scrollTop = 0;
+    const i = focus ? s.list.findIndex(x => x.name === focus) : -1, b = i >= 0 ? $("xlist").querySelector(`.fn[data-i="${i}"]`) : null;
+    if (b) b.focus(); else if (had && (!had.isConnected || had.disabled || document.activeElement === document.body || document.activeElement === $("xdlg"))) ($("xlist").querySelector(".fn") || $("xlist")).focus();
+    return true;
+  }
+  function mForm(kind, old) {
+    const s = man, T = t();
+    s.form = { kind, old }; $("xname").hidden = false; $("xnewl").textContent = kind === "dir" ? T.fmDirName : T.fmRenTo(old); $("xnewok").textContent = kind === "dir" ? T.fmDir : T.fmRen;
+    $("xnew").value = old; $("xnew").focus();
+    const dot = old.lastIndexOf("."); $("xnew").setSelectionRange(0, dot > 0 ? dot : old.length);
+  }
+  function mFormEnd(back) { $("xname").hidden = true; if (man) { const k = man.form && man.form.kind; man.form = null; if (back) { const b = $("xtools").querySelector(`[data-m="${k === "dir" ? "dir" : "ren"}"]`); if (b) b.focus(); } } }
+  // a change, then the folder again; what did not work is said one by one
+  async function mChange(op, more, said, focus) {
+    const s = man, T = t();
+    s.busy = true; mTools(); $("xstat").textContent = T.fmBusy;
+    const r = await mFs(s, op, more);
+    if (man !== s) return false;
+    s.busy = false;
+    const bad = r.ok && Array.isArray(r.j.bad) ? r.j.bad : [];
+    const text = !r.ok ? mErr(r) : bad.length ? `${T.fmBad(bad.length)}: ${bad.slice(0, 5).map(b => `${b.name} (${mWhy(b.why)})`).join(", ")}${bad.length > 5 ? ", ..." : ""}` : said;
+    await mLoad(s.path, focus);
+    if (man === s) $("xstat").textContent = text;
+    return r.ok;
+  }
+  function mUpload(files) {
+    const s = man, T = t(); if (!s || !s.path) return;
+    const big = files.find(f => f.size > FI_MAX);
+    if (big) { $("xstat").textContent = `${big.name}: ${T.fiErr.size}`; return; }
+    for (const file of files) { const q = { n: ++fN, file, who: "pc:" + s.id, f: "", err: "", done: false, dir: s.path, full: s.full }; fQ.push(q); s.ups.push(q); }
+    fUpload(); mWatch(s);
+  }
+  async function mWatch(s) {
+    if (s.watch) return;
+    s.watch = true;
+    while (man === s && s.ups.length) {
+      const T = t(); let all = [];
+      try { const r = await fetch("/files", { cache: "no-store" }); if (r.ok) all = (await r.json()).files; } catch (e) { /* next time */ }
+      const say = [], left = [];
+      for (const q of s.ups) {
+        const x = all.find(y => y.f === q.f), name = q.file.name;
+        if (q.err) { say.push(`${name}: ${q.err}`); fQ = fQ.filter(y => y !== q); }
+        else if (x && x.over) { const w = x.bad[0]; if (w || x.off) say.push(`${name}: ${w ? fWhy(w.why) : T.fiOff}`); else s.came = name; }
+        else { left.push(q); if (say.length < 5) say.push(`${name}: ${!x ? T.fiQueue : !x.ready ? T.fiUp(Math.floor(100 * (x.size ? x.have / x.size : 0))) : T.fmPass(Math.floor(100 * (x.size ? x.got / x.size : 0)))}`); }
+      }
+      s.ups = left;
+      if (man !== s) break;
+      if (!left.length && !s.busy) { await mLoad(s.path); if (man === s) $("xstat").textContent = say.join(", ") || T.fmCame; break; }
+      $("xstat").textContent = say.join(", ");
+      await new Promise(f => setTimeout(f, 700));
+    }
+    s.watch = false;
+  }
+  async function mGet(names) {
+    const s = man, T = t();
+    s.busy = true; s.stop = { off: false }; const stop = s.stop; mTools();
+    let said = T.fmGot(names.length);
+    for (const n of names) {
+      const path = mJoin(s, n), parts = []; let at = 0, size = -1, time = "", tries = 0, err = "";
+      while (size < 0 || at < size) {
+        let r = null, b = null;
+        if (stop.off || man !== s) { err = T.fiOff; break; }
+        try {
+          r = await fetch("/fs/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: s.id, full: s.full, path, at }) });
+          b = r.ok ? await r.blob() : await r.json();
+        } catch (e) { r = null; }
+        if (r && r.ok) {
+          const z = Number(r.headers.get("X-Size")), m = r.headers.get("X-Time");
+          if (!r.headers.get("X-Size")) { err = T.blErr[""]; break; }     // never half a file that looks whole
+          if (z > FI_MAX) { err = T.fiErr.size; break; }
+          if ((size >= 0 && (z !== size || m !== time)) || (!b.size && at < z)) { err = mWhy("the file has changed"); break; }
+          size = z; time = m; parts.push(b); at += b.size; tries = 0;
+          if (man === s) $("xstat").textContent = `${n}: ${T.fmGetting(size ? Math.floor(100 * at / size) : 100)}`;
+        } else if (r && r.status !== 504 && r.status !== 409) { err = b && b.why ? mWhy(b.why) : T.blErr[""]; break; }
+        else if (++tries > 4) { err = T.schFail[r ? r.status : 504] || T.blErr[""]; break; }
+        else await new Promise(f => setTimeout(f, 1000 * tries));
+      }
+      if (err) { said = `${n}: ${err}`; break; }
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(parts, { type: "application/octet-stream" })); a.download = n; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    }
+    if (man !== s) return;
+    s.busy = false; s.stop = null; mTools(); $("xstat").textContent = said;
+    if (document.activeElement === document.body || document.activeElement === $("xdlg")) ($("xtools").querySelector('[data-m="get"]:not(:disabled)') || $("xlist")).focus();
+  }
+  async function mDo(k) {
+    const s = man, T = t(); if (!s) return;
+    if (k === "stop") { if (s.stop) s.stop.off = true; return; }
+    if (s.busy) return;
+    const names = s.list.filter(x => s.sel.has(x.name)).map(x => x.name), paths = names.map(n => mJoin(s, n));
+    if (k === "up") $("xpick").click();
+    else if (k === "dir") mForm("dir", "");
+    else if (k === "ren") mForm("ren", names[0]);
+    else if (k === "get") mGet(names);
+    else if (k === "copy" || k === "cut") { clip = { id: s.id, full: s.full, paths, op: k === "cut" ? "move" : "copy" }; mTools(); $("xstat").textContent = T.fmClip(paths.length, k === "cut"); }
+    else if (k === "put") { const c = clip; if (c.op === "move") clip = null; mChange(c.op, { paths: c.paths, to: s.path }, T.fmDone, mBase(c.paths[0])); }
+    else if (k === "del") {
+      const list = names.slice(0, 8).join(", ") + (names.length > 8 ? ", ..." : "");
+      if (!await ask({ title: T.fmDelTitle(names.length), body: `${list}\n${s.trash ? T.fmTrash : T.fmGone}`, yes: T.fmDel, no: T.mCancel, back: () => $("xtools").querySelector('[data-m="del"]') }) || man !== s) return;
+      mChange("delete", { paths }, T.fmDeleted(names.length));
+    }
+  }
+  function openMan(id) {
+    const T = t(), m = lastDt && lastDt.machines.find(x => x.id === id);
+    if (!m) return;
+    const full = !m.fs;                        // only the helper is there
+    man = { id, full, path: "", up: "", sep: "/", list: [], places: [], sel: new Set(), ups: [], busy: false, stop: null, form: null };
+    $("xq").textContent = T.fmTitle(nm(m)); $("xfresh").textContent = T.paFresh; $("xclose").textContent = T.paClose; $("xplacel").textContent = T.fmGo; $("xpathl").textContent = T.fmPath;
+    $("xopen").textContent = T.fmOpen; $("xup").textContent = T.fmParent; $("xalll").textContent = T.fmFull; $("xhidl").textContent = T.fmHid; $("xnewno").textContent = T.mCancel;
+    $("xall").checked = full; $("xfullbox").hidden = !(admin && m.hfs && m.fs); $("xfull").textContent = T.fmFullHint; $("xfull").hidden = !full;
+    $("xplace").innerHTML = ""; $("xpath").value = $("xstat").textContent = ""; $("xname").hidden = true;
+    mShow(); $("xdlg").showModal(); $("xclose").focus();
+    mStart();
+  }
+  // opens the first place, the home folder
+  async function mStart() { const s = man; if (await mLoad("") && man === s && s.places[0]) await mLoad(s.places[0].path); }
+  function closeMan() {
+    const s = man; man = null;
+    if (!s) return;
+    if (s.stop) s.stop.off = true;
+    const b = keyBtn("fman:" + s.id); if (b) b.focus();
+  }
+  $("xlist").addEventListener("click", e => {
+    const b = e.target.closest(".fn"), s = man; if (!b || !s || s.busy) return;
+    const x = s.list[Number(b.dataset.i)];
+    if (x.dir) return mLoad(mJoin(s, x.name));
+    const c = $("xlist").querySelector(`input[data-i="${b.dataset.i}"]`); c.checked = !c.checked; c.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  $("xlist").addEventListener("change", e => {
+    const s = man; if (!s || e.target.dataset.i === undefined) return;
+    const n = s.list[Number(e.target.dataset.i)].name;
+    if (e.target.checked) s.sel.add(n); else s.sel.delete(n);
+    e.target.closest("li").classList.toggle("on", e.target.checked); mTools();
+  });
+  $("xtools").addEventListener("click", e => { const b = e.target.closest("button[data-m]"); if (b) mDo(b.dataset.m); });
+  $("xpick").addEventListener("change", () => { mUpload([...$("xpick").files]); $("xpick").value = ""; });
+  $("xgo").addEventListener("submit", e => { e.preventDefault(); if (man && !man.busy && $("xpath").value.trim()) mLoad($("xpath").value.trim()); });
+  $("xup").addEventListener("click", () => { const s = man; if (s && !s.busy && s.up) mLoad(s.up, mBase(s.path)); });
+  $("xplace").addEventListener("change", () => { if (man && $("xplace").value) mLoad($("xplace").value); });
+  $("xhid").addEventListener("change", mShow);
+  $("xall").addEventListener("change", () => {
+    const s = man; if (!s) return;
+    const path = s.path; s.full = $("xall").checked; $("xfull").hidden = !s.full; s.sel.clear();
+    (async () => { if (await mLoad("") && man === s && !(path && await mLoad(path)) && man === s && s.places[0]) mLoad(s.places[0].path); })();
+  });
+  $("xname").addEventListener("submit", e => {
+    e.preventDefault();
+    const s = man, n = $("xnew").value.trim(), f = s && s.form; if (!f || s.busy || !n) return;
+    mFormEnd(false);
+    if (n === f.old) return;
+    mChange(f.kind === "dir" ? "mkdir" : "rename", { path: f.kind === "dir" ? s.path : mJoin(s, f.old), name: n }, t().fmDone, n);
+  });
+  $("xnewno").addEventListener("click", () => mFormEnd(true));
+  $("xfresh").addEventListener("click", () => { if (man && !man.busy) man.path ? mLoad(man.path) : mStart(); });
+  $("xclose").addEventListener("click", () => { $("xdlg").close(); closeMan(); });
+  $("xdlg").addEventListener("cancel", e => { if (man && man.form) { e.preventDefault(); mFormEnd(true); } });
+  $("xdlg").addEventListener("close", () => { if (!$("xdlg").open) closeMan(); });
   // the programs pop-up. pa: the computer it shows, null: closed. still: asked to quit, but open
   let pa = null;
   const paErr = r => `${t().schFail[r.status] || t().blErr[""]}${r.j && r.j.why ? ` (${r.j.why})` : ""}`;
@@ -3785,6 +4061,8 @@
     if (s) return openSched(s.dataset.key, "pc:" + s.dataset.key.slice(4));
     const f = e.target.closest("button[data-key^='file:']");
     if (f) return openFiles(f.dataset.key, "pc:" + f.dataset.key.slice(5));
+    const d = e.target.closest("button[data-key^='fman:']");
+    if (d) return openMan(d.dataset.key.slice(5));
     const p = e.target.closest("button[data-key^='apps:']");
     if (p) return openApps(p.dataset.key.slice(5));
     const x = e.target.closest("button[data-key^='term:']");

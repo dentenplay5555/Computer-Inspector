@@ -203,7 +203,7 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
       {"learn",h.learning(m.id,n)},
       {"name",m.name},{"desc",m.desc},
       {"cpu_model",m.cpu_model},{"cores",m.cores},{"ram_tot_mb",m.ram_tot_mb},
-      {"remote",m.remote},{"input",m.input},{"locked",m.locked},{"block",m.block},{"web",m.web},{"helper",m.helper},
+      {"remote",m.remote},{"input",m.input},{"locked",m.locked},{"block",m.block},{"web",m.web},{"helper",m.helper},{"fs",m.fs},{"hfs",m.hfs},
       {"hit",m.hit_at?json{{"app",m.hit},{"why",m.hit_why},{"at",m.hit_at},{"site",m.hit_site}}:json()}
     });
   }
@@ -367,6 +367,7 @@ bool core::start(std::string&err) {
             if (!it->second.id.empty()) {frames_.erase(it->second.id); thumbs_.erase(it->second.id);}   // no stale frame left behind
             conns_.erase(it);
           }
+          fs_cv_.notify_all();
         }
         log(lvl::info,"agent disconnected: "+state->getRemoteIp());
         break;
@@ -378,6 +379,11 @@ bool core::start(std::string&err) {
         if (msg->binary) {                       // screen frame
           bool helper;
           {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); helper=it!=conns_.end()&&it->second.helper;}
+          if (!msg->str.empty()&&msg->str[0]=='R'&&msg->str.size()>=25) {     // a piece of a file that was asked for
+            uint64_t n=0; for (int i=1;i<9;i++) n=n<<8|(unsigned char)msg->str[(size_t)i];
+            bool ours; {std::lock_guard<std::mutex> lock(mu_); auto it=fs_wait_.find(n); ours=it!=fs_wait_.end()&&it->second.ws==&ws;}
+            if (ours) {fs_came(ws,n,{200,"",msg->str.substr(9),true}); break;}
+          }
           if (helper) helper_out(ws,msg->str);
           else if (rp::is_frame(msg->str)) remote_frame(ws,msg->str);
           else agent_frame(ws,msg->str);
@@ -516,7 +522,12 @@ void core::loop() {
       for (auto&[w,id]:on) offer_rotation(*w,id);
     }
     std::vector<mah> snp=machines();
-    {const auto hs=helpers(); for (auto&m:snp) m.helper=hs.count(m.id)>0;}
+    {
+      const auto hs=helpers();
+      std::set<std::string> fs;
+      {std::lock_guard<std::mutex> lock(mu_); for (auto&[k,c]:conns_) if (c.authed&&c.fs) fs.insert(c.id);}
+      for (auto&m:snp) {m.helper=hs.count(m.id)>0; m.fs=fs.count(m.id)>0; m.hfs=fs.count(hp::key_id(m.id))>0;}
+    }
     int64_t n=now_ms();
     watch_pcs(snp,n);
     std::vector<mrow> rows;
@@ -805,27 +816,34 @@ void core::push_files(const std::vector<std::string>&ids) {
   const std::set<std::string> want(ids.begin(),ids.end());
   std::vector<std::shared_ptr<ix::WebSocket>> all;
   if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
-  struct dest {std::shared_ptr<ix::WebSocket> ws; std::string id; int files;};
+  struct dest {std::shared_ptr<ix::WebSocket> ws; std::string id; int files; bool full;};
+  auto pc_of=[](const conn&c){return c.helper?c.id.substr(0,c.id.size()-hp::key_id("").size()):c.id;};
   std::vector<dest> to;
   {
     std::lock_guard<std::mutex> lock(mu_);
     for (const auto&c:all) {
       auto it=conns_.find(c.get());
-      if (it!=conns_.end()&&it->second.authed&&!it->second.helper&&it->second.files&&want.count(it->second.id)&&!removed_.count(it->second.id)) to.push_back({c,it->second.id,it->second.files});
+      if (it!=conns_.end()&&it->second.authed&&it->second.files) {
+        const std::string pc=pc_of(it->second);
+        if (want.count(pc)&&!removed_.count(pc)) to.push_back({c,pc,it->second.files,it->second.helper});
+      }
     }
   }
   for (auto&d:to) {
     json l=json::array();
-    for (auto&o:out_.offers(d.id)) {
-      if (d.files==2) file_ended(d.id,o.id,"the agent is too old");
-      else l.push_back({{"f",o.id},{"name",o.name},{"size",o.size},{"sha",o.sha}});
+    for (auto&o:out_.offers(d.id,d.full)) {
+      if (d.files==2) file_ended(d.id,d.full,o.id,"the agent is too old");
+      else {
+        l.push_back({{"f",o.id},{"name",o.name},{"size",o.size},{"sha",o.sha}});
+        if (!o.dir.empty()) l.back()["dir"]=o.dir;
+      }
     }
     if (d.files==1) d.ws->send(json{{"type","files"},{"list",l}}.dump(-1,' ',false,json::error_handler_t::replace));
   }
 }
-void core::file_ended(const std::string&id,const std::string&f,const std::string&why) {
+void core::file_ended(const std::string&id,bool full,const std::string&f,const std::string&why) {
   outbox::file r;
-  if (out_.ended(id,f,why,r)) file_result(r);
+  if (out_.ended(id,full,f,why,r)) file_result(r);
 }
 void core::file_result(const outbox::file&f) {
   size_t ok=0; std::string bad;
@@ -833,6 +851,40 @@ void core::file_result(const outbox::file&f) {
   const std::string s="file \""+f.name+"\" to "+f.who+": "+std::to_string(ok)+" of "+std::to_string(f.to.size())+" have it"+(f.off?", cancelled":"")+bad;
   if (auth_) auth_->audit("server",s);
   log(ok==f.to.size()?lvl::info:lvl::warn,s);
+}
+
+// ---------- file manager ----------
+core::fs_ans core::fs_ask(const std::string&id,bool full,json m,int wait_ms) {
+  std::vector<std::shared_ptr<ix::WebSocket>> all;
+  if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
+  const std::string want=full?hp::key_id(id):id;
+  std::shared_ptr<ix::WebSocket> ws; uint64_t n=0; bool old=false;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (!mah_.count(id)||removed_.count(id)) return {404,"unknown id",""};
+    for (const auto&c:all) {
+      auto it=conns_.find(c.get());
+      if (it==conns_.end()||!it->second.authed||it->second.helper!=full||it->second.id!=want) continue;
+      if (it->second.fs) ws=c; else old=true;
+    }
+    if (!ws) return old?fs_ans{501,"too old",""}:fs_ans{409,"offline",""};
+    n=++ctl_n_;
+    fs_wait_[n].ws=ws.get();
+  }
+  m["type"]="fs"; m["n"]=n;
+  ws->send(m.dump(-1,' ',false,json::error_handler_t::replace));
+  std::unique_lock<std::mutex> lock(mu_);
+  fs_cv_.wait_for(lock,std::chrono::milliseconds(wait_ms),[&]{return fs_wait_[n].done||!conns_.count(ws.get());});
+  fs_ans a=fs_wait_[n].done?std::move(fs_wait_[n].a):conns_.count(ws.get())?fs_ans{504,"still working",""}:fs_ans{409,"offline",""};
+  fs_wait_.erase(n);
+  return a;
+}
+void core::fs_came(const ix::WebSocket&ws,uint64_t n,fs_ans a) {
+  std::lock_guard<std::mutex> lock(mu_);
+  auto it=fs_wait_.find(n);
+  if (it==fs_wait_.end()||it->second.ws!=&ws||it->second.done) return;
+  it->second.a=std::move(a); it->second.done=true;
+  fs_cv_.notify_all();
 }
 
 // ---------- blocked websites ----------
@@ -1336,7 +1388,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       {
       std::lock_guard<std::mutex> lock(mu_);
       auto cn=conns_.find(&ws);
-      if (cn!=conns_.end()) {cn->second.old=!j.contains("thumb"); cn->second.locks=locks; cn->second.blocks=j.contains("block")&&j["block"]==true; cn->second.files=j.contains("files")&&j["files"]==true?1:2;}   // old: from before the card previews
+      if (cn!=conns_.end()) {cn->second.old=!j.contains("thumb"); cn->second.locks=locks; cn->second.blocks=j.contains("block")&&j["block"]==true; cn->second.files=j.contains("files")&&j["files"]==true?1:2; cn->second.fs=j.contains("fs")&&j["fs"]==true;}   // old: from before the card previews
       if (!removed_.count(c.id)) specs_[c.id]={model,static_cast<int16_t>(core_count),ram_mb,j.contains("remote")&&j["remote"]==true,j.contains("input")&&j["input"]==true,j.contains("block")&&j["block"]==true};
       }
       push_blocks(c.id);
@@ -1450,13 +1502,16 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
     else if (type=="file_get") {
       if (!j.contains("at")||!j["at"].is_number_unsigned()) return;
       {std::lock_guard<std::mutex> lock(mu_); if (removed_.count(c.id)) return;}
-      const std::string p=out_.piece(c.id,str("f"),j["at"].get<uint64_t>(),now_ms());
+      const std::string p=out_.piece(c.id,false,str("f"),j["at"].get<uint64_t>(),now_ms());
       if (!p.empty()) ws.sendBinary(p);
     }
     else if (type=="file_done") {
       std::string why=j.contains("ok")&&j["ok"]==true?"":str("why").empty()?"failed":str("why");
       if (why.size()>200) why.resize(200);
-      file_ended(c.id,str("f"),why);
+      file_ended(c.id,false,str("f"),why);
+    }
+    else if (type=="fs_ack") {
+      if (j.contains("n")&&j["n"].is_number_unsigned()) fs_came(ws,j["n"].get<uint64_t>(),{j.contains("ok")&&j["ok"]==true?200:502,str("why").substr(0,200),txt});
     }
     else if (type=="control_ack") {
       // the answer to a host-control command; only for a number we sent to this same computer
@@ -1983,9 +2038,27 @@ void core::term_end(const std::string&t,int code,const std::string&why) {
   }
   if (code) v.view->close((uint16_t)code,why.substr(0,100));
 }
-void core::helper_msg(ix::WebSocket&ws,const std::string&,const std::string&,const std::string&type,const std::string&txt) {
+void core::helper_msg(ix::WebSocket&ws,const std::string&,const std::string&id,const std::string&type,const std::string&txt) {
   const json j=json::parse(txt,nullptr,false);
-  if (!j.is_object()||!j.contains("t")||!j["t"].is_string()||txt.size()>256*1024) return;
+  if (!j.is_object()) return;
+  auto str=[&](const char*k){return j.contains(k)&&j[k].is_string()?j[k].get<std::string>():std::string();};
+  const std::string pc=id.substr(0,id.size()-hp::key_id("").size());
+  if (type=="can") {
+    {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()&&j.contains("files")&&j["files"]==true) {it->second.files=1; it->second.fs=true;}}
+    return push_files({pc});
+  }
+  if (type=="fs_ack") {
+    if (j.contains("n")&&j["n"].is_number_unsigned()) fs_came(ws,j["n"].get<uint64_t>(),{j.contains("ok")&&j["ok"]==true?200:502,str("why").substr(0,200),txt});
+    return;
+  }
+  if (type=="file_get") {
+    if (!j.contains("at")||!j["at"].is_number_unsigned()) return;
+    const std::string p=out_.piece(pc,true,str("f"),j["at"].get<uint64_t>(),now_ms());
+    if (!p.empty()) ws.sendBinary(p);
+    return;
+  }
+  if (type=="file_done") return file_ended(pc,true,str("f"),j.contains("ok")&&j["ok"]==true?"":str("why").empty()?"failed":str("why").substr(0,200));
+  if (!j.contains("t")||!j["t"].is_string()||txt.size()>256*1024) return;
   const std::string t=j["t"].get<std::string>();
   std::shared_ptr<ix::WebSocket> view;
   {
@@ -2052,7 +2125,7 @@ static int role_for(bool post,const std::string&path) {
     {"/file",TEACHER},{"/file/data",TEACHER},{"/file/cancel",TEACHER},
     {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
     {"/blocklist",TEACHER},{"/blocklist/delete",TEACHER},{"/meta",TEACHER},{"/layout.json",TEACHER},
-    {"/forget",STAFF},{"/restore",STAFF},{"/revoke",STAFF},{"/webfilter",STAFF}};
+    {"/forget",STAFF},{"/restore",STAFF},{"/revoke",STAFF},{"/fs",STAFF},{"/fs/read",STAFF},{"/webfilter",STAFF}};
   const auto&m=post?POST:GET;
   auto it=m.find(path);
   return it==m.end()?ADMIN:it->second;
@@ -2386,8 +2459,16 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
       std::lock_guard<std::mutex> lock(mu_);
       if (!mah_.count(id)||removed_.count(id)) return reply(404,"Not Found",{{"error","unknown id"}});
     }
+    const std::string dir=str("dir"); const bool full=j.contains("full")&&j["full"]==true;
+    if (!dir.empty()||full) {                  // from the file manager
+      if (who.role<(full?ADMIN:STAFF)) {auth_->audit(by,"not allowed for this account: file manager"); return reply(403,"Forbidden",{{"error","role"}});}
+      if (dir.empty()||id.empty()||dir.size()>4000) return reply(400,"Bad Request",{{"error","needs \"id\" and \"dir\""}});
+      const fs_ans a=fs_ask(id,full,{{"op","check"},{"path",dir}},5000);
+      if (a.st!=200) return reply(a.st,"Error",{{"error","failed"},{"why",a.why}});
+      to+=" into "+dir.substr(0,500)+(full?" with full rights":"");
+    }
     const uint64_t size=j["size"].get<uint64_t>();
-    const std::string why=out_.make(who.name,str("name"),size,to,ids,now,f);
+    const std::string why=out_.make(who.name,str("name"),size,to,ids,now,f,dir,full);
     if (!why.empty()) return reply(why=="disk"?507:400,"Error",{{"error",why}});
     auth_->audit(by,"file \""+fp::safe_name(str("name"))+"\" ("+size_say(size)+") to "+to);
     if (!size) push_files(ids);
@@ -2415,6 +2496,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
   if (!post&&u=="/files") {
     json l=json::array();
     for (auto&f:out_.list()) {
+      if (!f.dir.empty()&&who.role<(f.full?ADMIN:STAFF)) continue;
       int done=0,run=0; uint64_t got=0; json bad=json::array();
       for (auto&[id,t]:f.to) {
         if (t.st==1) {done++; got+=f.size;}
@@ -2422,9 +2504,57 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
         else {got+=t.at; run+=t.last&&now-t.last<10000;}
       }
       l.push_back({{"f",f.id},{"name",f.name},{"size",f.size},{"have",f.have},{"by",f.by},{"who",f.who},{"at",f.made},{"all",f.to.size()},{"done",done},
-        {"run",run},{"got",got},{"bad",bad},{"ready",f.ready},{"over",f.over},{"off",f.off},{"mine",f.by==who.name||who.role>=STAFF}});
+        {"dir",f.dir},{"full",f.full},{"run",run},{"got",got},{"bad",bad},{"ready",f.ready},{"over",f.over},{"off",f.off},{"mine",f.by==who.name||who.role>=STAFF}});
     }
     return reply(200,"OK",{{"files",l}});
+  }
+  if (post&&(u=="/fs"||u=="/fs/read")) {
+    // the file manager: looks at and changes files on one computer, with the student's rights or
+    // ("full", administrators only) with all rights through the helper
+    const std::string id=str("id"),op=u=="/fs"?str("op"):"read",path=str("path");
+    const bool full=j.contains("full")&&j["full"]==true;
+    if (full&&who.role<ADMIN) {auth_->audit(by,"not allowed for this account: file manager with full rights"); return reply(403,"Forbidden",{{"error","role"}});}
+    static const std::set<std::string> OPS={"list","read","mkdir","rename","delete","copy","move"};
+    if (id.empty()||!OPS.count(op)||path.size()>4000||(u=="/fs"&&op=="read")) return reply(400,"Bad Request",{{"error","needs \"id\" and a known \"op\""}});
+    json m={{"op",op},{"path",path}};
+    for (const char*k:{"name","to"}) if (!str(k).empty()) m[k]=str(k);
+    std::string what;
+    if (j.contains("paths")) {
+      if (!j["paths"].is_array()||j["paths"].empty()||j["paths"].size()>1000) return reply(400,"Bad Request",{{"error","bad paths"}});
+      size_t k=0;
+      for (auto&x:j["paths"]) {
+        if (!x.is_string()) return reply(400,"Bad Request",{{"error","bad paths"}});
+        if (k++<20) what+=(what.empty()?"\"":", \"")+x.get<std::string>().substr(0,300)+"\"";
+      }
+      if (k>20) what+=" and "+std::to_string(k-20)+" more";
+      m["paths"]=j["paths"];
+    }
+    const uint64_t at=j.contains("at")&&j["at"].is_number_unsigned()?j["at"].get<uint64_t>():0;
+    if (op=="read") m["at"]=at;
+    const fs_ans a=fs_ask(id,full,m,op=="list"||op=="read"?15000:30000);
+    json got=a.raw?json::object():json::parse(a.data,nullptr,false);
+    if (!got.is_object()) got=json::object();
+    // looking around is logged once, when the window opens; every change and download is
+    const std::string on=" on "+id+(full?" with full rights":"");
+    const size_t bad=got.contains("bad")&&got["bad"].is_array()?got["bad"].size():0;
+    const std::string end=a.st==200?(bad?" ("+std::to_string(bad)+" did not work)":""):" ("+(a.why.empty()?"failed":a.why)+")";
+    std::string say;
+    if (op=="list") {if (path.empty()) say="opened"+on;}
+    else if (op=="read") {if (!at) say="download of \""+path+"\""+on;}
+    else if (op=="mkdir") say="new folder \""+str("name")+"\" in \""+path+"\""+on;
+    else if (op=="rename") say="\""+path+"\" renamed to \""+str("name")+"\""+on;
+    else say=(op=="delete"?"deleted ":op=="copy"?"copied ":"moved ")+what+(op=="delete"?"":" to \""+str("to")+"\"")+on;
+    if (!say.empty()&&a.st!=404) auth_->audit(by,"files: "+say+end);
+    if (a.st!=200) return reply(a.st,"Error",{{"error","failed"},{"why",a.why}});
+    if (op=="read") {
+      if (!a.raw||a.data.size()<16) return reply(502,"Error",{{"error","failed"},{"why","bad answer"}});
+      auto num=[&](size_t i){uint64_t v=0; for (size_t k=0;k<8;k++) v=v<<8|(unsigned char)a.data[i+k]; return v;};
+      head["Content-Type"]="application/octet-stream";
+      head["X-Size"]=std::to_string(num(0)); head["X-Time"]=std::to_string(num(8));
+      return std::make_shared<ix::HttpResponse>(200,"OK",ix::HttpErrorCode::Ok,head,a.data.substr(16));
+    }
+    got.erase("type"); got.erase("n");
+    return reply(200,"OK",got);
   }
   if (post&&(u=="/apps"||u=="/app")) {
     // the programs installed on one computer, to start from; and starting or quitting one

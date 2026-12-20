@@ -12,9 +12,10 @@
 // downloads folder. nothing is ever opened or overwritten
 class Receiver {
 public:
-  struct offer {std::string id,name,sha; uint64_t size=0;};
+  struct offer {std::string id,name,sha; uint64_t size=0; std::string dir;};   // dir: from the file manager; else the downloads folder
   // get: asks for the piece at that place. done: how it ended, why "" when the file is there
-  Receiver(std::function<void(const std::string&id,uint64_t at)> get,std::function<void(const std::string&id,const std::string&why,const std::string&name)> done);
+  Receiver(std::function<void(const std::string&id,uint64_t at)> get,std::function<void(const std::string&id,const std::string&why,const std::string&name)> done,
+           std::function<void(const std::string&title,const std::string&text)> notice=nullptr);   // none: the helper, which has no downloads folder
   ~Receiver();
   void set(const std::vector<offer>&all);    // everything that waits for this computer; goes on where it stopped
   void piece(const std::string&bin);
@@ -27,6 +28,7 @@ private:
   void fail(const std::string&why);
   std::function<void(const std::string&,uint64_t)> get_;
   std::function<void(const std::string&,const std::string&,const std::string&)> done_;
+  std::function<void(const std::string&,const std::string&)> notice_;
   std::mutex mu_;
   std::vector<offer> wait_;
   offer cur_;                                // id "": none
