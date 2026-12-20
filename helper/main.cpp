@@ -5,6 +5,7 @@
 // the first time it needs the join key, in a file beside it that it deletes: helper.join
 //   --foreground    on windows: not as a service, for trying things out
 #include "term.hpp"
+#include "service.hpp"
 #include "agent/json.hpp"
 #include "agent/keystore.hpp"
 #include "agent/pin.hpp"
@@ -16,6 +17,7 @@
 #include "common/tlspin.hpp"
 #include <ixwebsocket/IXNetSystem.h>
 #include <ixwebsocket/IXWebSocket.h>
+#include <algorithm>
 #include <atomic>
 #include <condition_variable>
 #include <csignal>
@@ -91,6 +93,26 @@ static void open(ix::WebSocket&ws,const std::string&t,const std::string&name,int
   }).detach();
 }
 
+// the services of this pc, through the same queue as the files
+static json services(const std::string&op,const json&m) {
+  auto str=[&](const char*k){return m.contains(k)&&m[k].is_string()?m[k].get<std::string>():std::string();};
+  std::string why;
+  if (op=="services") {
+    json l=json::array();
+    for (auto&x:service_list(why)) {
+      l.push_back({{"id",x.id},{"name",x.name},{"state",x.state},{"start",x.start}});
+      if (x.keep) l.back()["keep"]=true;
+    }
+    return why.empty()?json{{"ok",true},{"list",l}}:json{{"ok",false},{"why",why}};
+  }
+  static const std::vector<std::string> can={"start","stop","restart","auto","manual","off"};
+  const std::string what=str("what");
+  if (op!="service"||std::find(can.begin(),can.end(),what)==can.end()) why="unknown action";
+  else why=service_do(str("service"),what);
+  std::cout<<"Service "<<str("service")<<": "<<what<<(why.empty()?"":" did not work: "+why)<<std::endl;
+  return why.empty()?json{{"ok",true}}:json{{"ok",false},{"why",why}};
+}
+
 static std::string read_join() {
   std::ifstream f(joinfile);
   std::string s; std::getline(f,s);
@@ -114,7 +136,7 @@ static void work() {
   ix::SocketTLSOptions tl; tl.caFile=pem; tl.disable_hostname_validation=true;   // pinned
   ws.setTLSOptions(tl); ws.setUrl("wss://"+host+":"+port+"/agent"); ws.setPingInterval(10);
   // files, with all rights: deleting is for good, and files only go where the dashboard says
-  Filer filer([&ws](const std::string&s){ws.send(s);},[&ws](const std::string&s){ws.sendBinary(s);},nullptr);
+  Filer filer([&ws](const std::string&s){ws.send(s);},[&ws](const std::string&s){ws.sendBinary(s);},nullptr,services);
   Receiver receiver([&ws](const std::string&f,uint64_t at){ws.send(dump({{"type","file_get"},{"f",f},{"at",at}}));},
     [&ws](const std::string&f,const std::string&why,const std::string&name){ws.send(dump({{"type","file_done"},{"f",f},{"ok",why.empty()},{"why",why},{"name",name}}));});
   std::string nonce; bool authed=false;      // only the connection's own thread uses them
@@ -155,7 +177,7 @@ static void work() {
       std::error_code ec; std::filesystem::remove(joinfile,ec);
       authed=true;
       std::cout<<"Signed in as the helper of "<<id<<std::endl;
-      ws.send(dump({{"type","can"},{"files",true}}));
+      ws.send(dump({{"type","can"},{"files",true},{"services",true}}));
     } else if (type=="rekey") {
       const stored_key nk{pin,id,str("key")};
       if (nk.key.empty()||!save_key(keyfile,nk)) return;

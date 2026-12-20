@@ -44,6 +44,7 @@ struct mah {
   bool hit_site=false;     // it was a website
   bool web=false;          // it looks up names through the website filter
   bool helper=false;       // its helper is connected (remote terminal)
+  bool svc=false;          // its helper can manage services
   bool fs=false,hfs=false; // the file manager works there, through the agent and through the helper
   double cpu=0,ram=0,disk=0,rx=0,tx=0;
   int64_t l_s=0;
@@ -188,7 +189,7 @@ private:
   int  may_watch(const std::string&id,bool&started);   // 200, 403, 404 or 429
   void send_stream(const std::string&id,bool on,int fps,int q,int w);  // call without mu_
   // tries: sign-in attempts on this connection; one that has not signed in after 10 s is closed
-  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager
+  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false,svc=false;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager. svc: a helper that knows the services
   std::map<const void*,conn> conns_;  // agent connections, guarded by mu_
   std::unique_ptr<agent_keys> keys_;  // agents.json; has its own lock
   std::unique_ptr<auth> auth_;        // auth.json, sessions, audit.log; has its own lock

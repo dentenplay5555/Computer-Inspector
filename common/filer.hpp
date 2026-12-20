@@ -14,7 +14,9 @@ public:
   static constexpr size_t PIECE=1024*1024,MOST=3000;
   using text=std::function<void(const std::string&)>;
   // trash: moves one thing to the recycle bin, "" or why not. none: deleting is for good
-  Filer(text say,text bin,std::function<std::string(const std::string&)> trash);
+  // more: answers what is no file action, in the same order (the helper: services)
+  using other=std::function<nlohmann::json(const std::string&op,const nlohmann::json&m)>;
+  Filer(text say,text bin,std::function<std::string(const std::string&)> trash,other more=nullptr);
   ~Filer();
   void push(const nlohmann::json&m);         // done one after the other, on its own thread
 private:
@@ -22,6 +24,7 @@ private:
   nlohmann::json one(const nlohmann::json&m,std::string&raw);
   text say_,bin_;
   std::function<std::string(const std::string&)> trash_;
+  other more_;
   std::mutex mu_; std::condition_variable cv_;
   std::deque<nlohmann::json> q_; bool end_=false;
   std::thread th_;

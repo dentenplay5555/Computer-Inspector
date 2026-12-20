@@ -106,7 +106,7 @@ std::string real_folder(const std::string&dir) {
   return e||!fs::is_directory(r,e)?"":S(r);
 }
 
-Filer::Filer(text s,text b,std::function<std::string(const std::string&)> t):say_(std::move(s)),bin_(std::move(b)),trash_(std::move(t)) {th_=std::thread([this]{run();});}
+Filer::Filer(text s,text b,std::function<std::string(const std::string&)> t,other m):say_(std::move(s)),bin_(std::move(b)),trash_(std::move(t)),more_(std::move(m)) {th_=std::thread([this]{run();});}
 Filer::~Filer() {
   {std::lock_guard<std::mutex> l(mu_); end_=true;}
   cv_.notify_all();
@@ -284,5 +284,5 @@ json Filer::one(const json&m,std::string&raw) {
     }
     return {{"ok",true},{"done",done},{"bad",bad}};
   }
-  return no("unknown action");
+  return more_?more_(op,m):no("unknown action");
 }

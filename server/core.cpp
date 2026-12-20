@@ -203,7 +203,7 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
       {"learn",h.learning(m.id,n)},
       {"name",m.name},{"desc",m.desc},
       {"cpu_model",m.cpu_model},{"cores",m.cores},{"ram_tot_mb",m.ram_tot_mb},
-      {"remote",m.remote},{"input",m.input},{"locked",m.locked},{"block",m.block},{"web",m.web},{"helper",m.helper},{"fs",m.fs},{"hfs",m.hfs},
+      {"remote",m.remote},{"input",m.input},{"locked",m.locked},{"block",m.block},{"web",m.web},{"helper",m.helper},{"fs",m.fs},{"hfs",m.hfs},{"svc",m.svc},
       {"hit",m.hit_at?json{{"app",m.hit},{"why",m.hit_why},{"at",m.hit_at},{"site",m.hit_site}}:json()}
     });
   }
@@ -524,9 +524,9 @@ void core::loop() {
     std::vector<mah> snp=machines();
     {
       const auto hs=helpers();
-      std::set<std::string> fs;
-      {std::lock_guard<std::mutex> lock(mu_); for (auto&[k,c]:conns_) if (c.authed&&c.fs) fs.insert(c.id);}
-      for (auto&m:snp) {m.helper=hs.count(m.id)>0; m.fs=fs.count(m.id)>0; m.hfs=fs.count(hp::key_id(m.id))>0;}
+      std::set<std::string> fs,sv;
+      {std::lock_guard<std::mutex> lock(mu_); for (auto&[k,c]:conns_) if (c.authed) {if (c.fs) fs.insert(c.id); if (c.svc) sv.insert(c.id);}}
+      for (auto&m:snp) {m.helper=hs.count(m.id)>0; m.fs=fs.count(m.id)>0; m.hfs=fs.count(hp::key_id(m.id))>0; m.svc=sv.count(hp::key_id(m.id))>0;}
     }
     int64_t n=now_ms();
     watch_pcs(snp,n);
@@ -2044,7 +2044,7 @@ void core::helper_msg(ix::WebSocket&ws,const std::string&,const std::string&id,c
   auto str=[&](const char*k){return j.contains(k)&&j[k].is_string()?j[k].get<std::string>():std::string();};
   const std::string pc=id.substr(0,id.size()-hp::key_id("").size());
   if (type=="can") {
-    {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()&&j.contains("files")&&j["files"]==true) {it->second.files=1; it->second.fs=true;}}
+    {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()&&j.contains("files")&&j["files"]==true) {it->second.files=1; it->second.fs=true; it->second.svc=j.contains("services")&&j["services"]==true;}}
     return push_files({pc});
   }
   if (type=="fs_ack") {
@@ -2555,6 +2555,21 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     }
     got.erase("type"); got.erase("n");
     return reply(200,"OK",got);
+  }
+  if (post&&(u=="/services"||u=="/service")) {
+    // the services of one computer, through its helper. administrators only (role_for)
+    const std::string id=str("id"),name=str("service"),what=str("what");
+    const bool list=u=="/services";
+    static const std::set<std::string> CAN={"start","stop","restart","auto","manual","off"};
+    if (id.empty()||(!list&&(name.empty()||name.size()>256||!CAN.count(what)))) return reply(400,"Bad Request",{{"error","needs \"id\", \"service\" and \"what\""}});
+    fs_ans a=fs_ask(id,true,list?json{{"op","services"}}:json{{"op","service"},{"service",name},{"what",what}},list?20000:60000);
+    if (a.why=="unknown action") a={501,"too old",""};
+    std::string note,nm=clean_message(name,note); for (char&c:nm) if (c=='\n') c=' ';
+    static const std::map<std::string,const char*> SAY={{"start","started"},{"stop","stopped"},{"restart","restarted"},{"auto","set to start by itself"},{"manual","set to start when needed"},{"off","switched off"}};
+    if (a.st!=404) auth_->audit(by,(list?"list of services on "+id:"service \""+nm+"\" on "+id+" "+SAY.at(what))+(a.st==200?"":" (did not work: "+(a.why.empty()?"failed":a.why)+")"));
+    if (a.st!=200) return reply(a.st,"Error",{{"error","failed"},{"why",a.why}});
+    json got=json::parse(a.data,nullptr,false);
+    return reply(200,"OK",{{"ok",true},{"list",got.is_object()&&got.contains("list")&&got["list"].is_array()?got["list"]:json::array()}});
   }
   if (post&&(u=="/apps"||u=="/app")) {
     // the programs installed on one computer, to start from; and starting or quitting one

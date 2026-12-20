@@ -92,6 +92,16 @@ a teacher refused, the log.
 - [ ] Windows: the lockout after wrong passwords, and deleting an account that is logged in
 - [ ] The dashboard used for a whole day: the logout after 30 minutes without use does not get in the way
 
+## Services
+
+Done (2026-12-20): `tests/services_test.py` on macOS and Arch with a user's own services. Windows 10 VM, helper
+started by hand as an administrator: the list, and every action with a dummy service. The dashboard in a
+browser: both languages, light, dark, phone width.
+
+- [ ] With the installed helper (SYSTEM, root): stop and start a harmless real one, such as the print spooler
+- [ ] Windows: a service others depend on (the window should name them), and one that takes long to stop
+- [ ] macOS: the daemons in /Library/LaunchDaemons with the helper as root
+
 ## File manager
 
 Done (2026-12-20): `tests/manager_test.py` on macOS and Arch, with agent and helper (the helper not as root).
