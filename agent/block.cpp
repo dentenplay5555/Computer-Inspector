@@ -58,19 +58,25 @@ void Blocker::scan(const std::vector<std::string>&rules) {
     std::vector<std::string> names={apps::norm(p.name)};
     for (auto&a:p.also) names.push_back(apps::norm(a));
     bool hit=false;
-    for (auto&r:rules) for (auto&n:names) hit=hit||(!n.empty()&&apps::match(r,n));
+    std::string shown=p.name;
+    for (auto&r:rules) for (size_t i=0;!hit&&i<names.size();i++) {
+      hit=!names[i].empty()&&apps::match(r,names[i]);
+#ifdef __linux__
+      if (hit&&i) shown=p.also[i-1];         // a script, not the bash or python it runs in
+#endif
+    }
     const bool ours=own.count(p.pid)||up[p.pid]==own_pid()||(!p.path.empty()&&p.path.rfind(dir,0)==0&&names[0]=="agent");
     if (!hit||ours||(p.system&&apps::system_name(names[0]))) {known.insert(key); continue;}
     const bool again=asked_.count(key)>0;
     asked.insert(key);
     const std::string why=proc_end(p,again);
     int64_t t=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    int64_t&last=last_[names[0]+(why.empty()?"":"!")];
+    int64_t&last=last_[apps::norm(shown)+(why.empty()?"":"!")];
     if (last&&t-last<60000) continue;
     last=t;
-    std::cout<<"Blocked: "<<p.name<<(why.empty()?"":" could not be closed: "+why)<<std::endl;
-    if (why.empty()) desk_notify("Computer Inspector","ครูไม่อนุญาตให้ใช้ "+p.name+" ในตอนนี้\n"+p.name+" is blocked by your teacher right now.");
-    told_(p.name,why);
+    std::cout<<"Blocked: "<<shown<<(why.empty()?"":" could not be closed: "+why)<<std::endl;
+    if (why.empty()) desk_notify("Computer Inspector","ครูไม่อนุญาตให้ใช้ "+shown+" ในตอนนี้\n"+shown+" is blocked by your teacher right now.");
+    told_(shown,why);
   }
   known_=std::move(known);                   // only what still runs: a pid can be used again
   asked_=std::move(asked);
