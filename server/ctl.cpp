@@ -6,6 +6,10 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
 #include <ixwebsocket/IXWebSocketServer.h>
 #include "agent/json.hpp"
 #include "common/keys.hpp"
