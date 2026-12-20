@@ -609,6 +609,11 @@
       #xlist li { grid-template-columns: 44px minmax(0, 1fr) 6em; }
       #xlist .when { display: none; }
     }
+    /* updates */
+    #updlg { width: min(680px, calc(100vw - 32px)); }
+    #uppcs { max-height: min(40vh, 380px); overflow: auto; }
+    #updlg .bad { color: var(--crit); }
+    #uppcs .who .small { display: block; }
     /* services */
     #svdlg { width: min(760px, calc(100vw - 32px)); }
     #svlist { margin: 12px 0 0; border: 1px solid var(--line); border-radius: 8px; height: min(46vh, 440px); overflow: auto; }
@@ -749,7 +754,7 @@
       <form id="aform" novalidate>
         <h2 id="aq"></h2>
         <p id="awho"></p>
-        <button type="button" class="btn" id="ausers" hidden></button>
+        <div class="acts" id="aadmin" hidden><button type="button" class="btn" id="ausers"></button><button type="button" class="btn" id="aupd"></button></div>
         <label class="sw" for="swin"><span id="swinl"></span><input type="checkbox" role="switch" id="swin" aria-describedby="swinh"></label>
         <p class="small" id="swinh"></p>
         <h3 id="aq2"></h3>
@@ -777,6 +782,30 @@
       <div class="acts">
         <button type="button" class="btn" id="unew"></button>
         <button type="button" class="btn primary" id="uclose"></button>
+      </div>
+    </dialog>
+    <dialog class="ask" id="updlg" aria-labelledby="upq">
+      <h2 id="upq"></h2>
+      <p class="small" id="uph"></p>
+      <h3 id="uph1"></h3>
+      <div id="upbuilds"></div>
+      <form id="upform" novalidate>
+        <input type="file" id="uppick" multiple hidden>
+        <p id="upnew" class="small" hidden></p>
+        <div id="uppwbox" hidden>
+          <label for="uppw" id="uppwl"></label>
+          <input type="password" id="uppw" maxlength="256" autocomplete="current-password" aria-describedby="uppwh">
+          <p class="small" id="uppwh"></p>
+        </div>
+        <p class="err" id="uperr" role="alert"></p>
+        <p class="small" id="upstat" role="status"></p>
+        <div class="acts"><button type="button" class="btn" id="upchoose"></button><button type="submit" class="btn primary" id="upsend" hidden></button></div>
+      </form>
+      <h3 id="uph2"></h3>
+      <div id="uppcs"></div>
+      <div class="acts">
+        <button type="button" class="btn" id="upall"></button>
+        <button type="button" class="btn primary" id="upclose"></button>
       </div>
     </dialog>
     <dialog class="ask" id="uedlg" aria-labelledby="ueq">
@@ -3713,6 +3742,22 @@
     wkBtn: "Wake", wkCount: n => `${n} can be woken`, wkDone: x => `Wake-up signal sent to ${x.n || `${x.g} (${x.c} ${x.c === 1 ? "computer" : "computers"})`}. Starting takes a moment. If nothing happens within 3 minutes, check Wake on LAN in that computer's settings`,
     wkFail: x => `${x.st === 409 ? "Nothing to wake" : "The wake-up signal could not be sent"}: ${x.n}`,
   });
+  Object.assign(TXT.th, {
+    upBtn: "อัปเดต", upHint: "อัปโหลด agent และ helper รุ่นใหม่ที่นี่ แล้วส่งไปติดตั้งที่เครื่องนักเรียน ถ้ารุ่นใหม่เปิดไม่ได้หรือเข้าสู่ระบบไม่ได้ เครื่องจะกลับไปใช้รุ่นเดิมเอง",
+    upOnSrv: "โปรแกรมบนเซิร์ฟเวอร์", upEmpty: "ยังไม่มีโปรแกรม", upPcs: "คอมพิวเตอร์", upNoPc: "ยังไม่มีเครื่อง", upKind: { agent: "Agent", helper: "Helper" }, upRm: "ลบออก", upChoose: "เลือกโปรแกรม", upSend: "อัปโหลด", upPwHint: "โปรแกรมนี้จะทำงานบนทุกเครื่องที่อัปเดต จึงต้องใส่รหัสผ่านอีกครั้ง",
+    upGo: "อัปเดต", upAll: "อัปเดตทุกเครื่อง", upAllQ: n => `อัปเดต ${n} เครื่องหรือไม่`, upAllP: "แต่ละเครื่องจะหลุดการเชื่อมต่อไม่กี่วินาที การดูหน้าจอและเทอร์มินัลที่เปิดอยู่จะถูกปิด",
+    upOld: "รุ่นเก่าเกินไป ต้องเปลี่ยนที่เครื่องเอง", upOff: "ออฟไลน์", upNone: s => `ไม่มีโปรแกรมสำหรับ ${s} บนเซิร์ฟเวอร์`, upOk: "เป็นรุ่นเดียวกับบนเซิร์ฟเวอร์", upReady: "มีรุ่นอื่นให้อัปเดต", upLoad: n => `กำลังดาวน์โหลด ${n}%`, upSt: { wait: "รอคิว", start: "กำลังเปิดใหม่" }, upFail: w => `อัปเดตไม่สำเร็จ: ${w}`,
+    upUp: (f, n) => `กำลังอัปโหลด ${f} ${n}%`, upGot: s => `อัปโหลดแล้ว: ${s}`, upErr: { "not a program": "ไม่ใช่ agent หรือ helper ของ Computer Inspector หรือเป็นรุ่นเก่าเกินไป", size: "ไฟล์ว่างหรือใหญ่เกิน 256 MB", disk: "ดิสก์ของเซิร์ฟเวอร์เต็ม", "": "อัปโหลดไม่สำเร็จ" },
+    upWhys: { offline: "ออฟไลน์", locked: "หน้าจอถูกล็อกอยู่ ให้ปลดล็อกก่อน", "no-control": "agent เปิดด้วย --no-control", "no right to change its program": "agent ไม่มีสิทธิ์เปลี่ยนโปรแกรมของตัวเอง", "the disk is full": "ดิสก์เต็ม", "the new program does not start on this computer": "โปรแกรมใหม่เปิดบนเครื่องนี้ไม่ได้ ยังใช้รุ่นเดิม", "the new program ended by itself": "โปรแกรมใหม่ปิดตัวเอง กลับไปใช้รุ่นเดิมแล้ว", "the new program ended again and again": "โปรแกรมใหม่ปิดตัวเองซ้ำ ๆ กลับไปใช้รุ่นเดิมแล้ว", "the new program could not sign in to the server": "โปรแกรมใหม่เข้าสู่ระบบไม่ได้ กลับไปใช้รุ่นเดิมแล้ว", "the connection broke off": "การเชื่อมต่อขาด", "no answer": "เครื่องไม่ตอบ", "it did not come back": "เครื่องไม่กลับมาเชื่อมต่อ", "it still runs the old program": "ยังใช้โปรแกรมเดิมอยู่", "it arrived damaged": "ไฟล์เสียหายระหว่างส่ง" },
+  });
+  Object.assign(TXT.en, {
+    upBtn: "Updates", upHint: "Upload a new agent or helper here, then send it to the students' computers. If the new one does not start or cannot sign in, the computer goes back to the old one by itself.",
+    upOnSrv: "Programs on the server", upEmpty: "None yet", upPcs: "Computers", upNoPc: "No computers yet", upKind: { agent: "Agent", helper: "Helper" }, upRm: "Remove", upChoose: "Choose programs", upSend: "Upload", upPwHint: "This program will run on every computer that is updated, so your password is needed again.",
+    upGo: "Update", upAll: "Update all", upAllQ: n => `Update ${n} ${n === 1 ? "computer" : "computers"}?`, upAllP: "Each one is disconnected for a few seconds. Open screens and terminals are closed.",
+    upOld: "too old, replace it on the computer itself", upOff: "offline", upNone: s => `no program for ${s} on the server`, upOk: "same as on the server", upReady: "can be updated", upLoad: n => `downloading ${n}%`, upSt: { wait: "waiting its turn", start: "starting again" }, upFail: w => `Update failed: ${w}`,
+    upUp: (f, n) => `Uploading ${f} ${n}%`, upGot: s => `Uploaded: ${s}`, upErr: { "not a program": "not an agent or helper of Computer Inspector, or too old", size: "empty or larger than 256 MB", disk: "the server's disk is full", "": "the upload did not work" },
+    upWhys: { locked: "the screen is locked, unlock it first", "no-control": "the agent was started with --no-control", "no right to change its program": "the agent has no right to change its own program", "the new program does not start on this computer": "the new program does not start there, the old one stays", "the new program ended by itself": "the new program ended by itself, the old one is back", "the new program ended again and again": "the new program kept ending, the old one is back", "the new program could not sign in to the server": "the new program could not sign in, the old one is back" },
+  });
   // the file manager. man: what it shows, null: closed. clip: copied or cut, on one computer only
   let man = null, clip = null;
   const mWhy = w => t().fmWhy[w] || w;
@@ -4359,7 +4404,7 @@
     const T = t();
     $("aq").textContent = T.setTitle; $("aq2").textContent = T.chgTitle;
     $("awho").textContent = T.uWho(me, T.role[myRole] || myRole); $("auser").value = me;
-    $("ausers").hidden = !admin; $("ausers").textContent = T.uBtn;
+    $("aadmin").hidden = !admin; $("ausers").textContent = T.uBtn; $("aupd").textContent = T.upBtn;
     $("swinl").textContent = T.setWin; $("swinh").textContent = isMac ? T.setWinMac : T.setWinHint;
     $("swin").checked = winKey;
     $("apw0l").textContent = T.pwOld; $("apw1l").textContent = T.pwNew; $("apw2l").textContent = T.pw2;
@@ -4435,6 +4480,112 @@
     usersLoad();
   }
   $("ausers").addEventListener("click", openUsers);
+  // ---- updates, for administrators
+  let upD = null, upNew = [], upTimer = 0, upBusy = false;
+  const upSys = b => `${{ windows: "Windows", macos: "macOS", linux: "Linux" }[b.os] || b.os} ${b.arch}`;
+  const upWhy = w => t().upWhys[w] || w;
+  // what to say about one program of a computer, and whether it can be updated now
+  function upState(pc, kind) {
+    const T = t(), c = pc[kind], j = pc[kind + "_job"], on = j && ["wait", "load", "start"].includes(j.st);
+    if (on) return { say: j.st === "load" ? T.upLoad(Math.floor(j.part * 100)) : T.upSt[j.st], on };
+    if (!c) return kind === "helper" ? null : { say: pc.on ? T.upOld : T.upOff };
+    if (!c.sha) return { say: T.upOld };
+    const b = upD.builds.find(x => x.kind === kind && x.os === c.os && x.arch === c.arch);
+    const bad = j && j.st === "failed" ? T.upFail(upWhy(j.why)) : "";
+    if (!b) return { say: T.upNone(upSys(c)), bad };
+    if (b.sha === c.sha) return { say: T.upOk };
+    return { say: T.upReady, bad, can: true };
+  }
+  function upShow() {
+    const T = t(), act = document.activeElement, key = act && act.dataset ? act.dataset.up : "";
+    setHTML($("upbuilds"), upD.builds.map(b => `<div class="grow"><div class="who"><b>${esc(`${T.upKind[b.kind]} · ${upSys(b)}`)}</b><span class="small">${esc(`${fSize(b.size)} · ${srvTime(b.at, true)}`)}</span></div>
+      <div class="acts"><button type="button" class="btn" data-up="rm:${esc(`${b.kind}:${b.os}:${b.arch}`)}" aria-label="${esc(`${T.upRm}: ${T.upKind[b.kind]} ${upSys(b)}`)}">${esc(T.upRm)}</button></div></div>`).join("") || `<p class="small">${esc(T.upEmpty)}</p>`);
+    let can = 0;
+    setHTML($("uppcs"), upD.pcs.map(pc => {
+      const st = ["agent", "helper"].map(k => [k, upState(pc, k)]).filter(x => x[1]), go = st.some(x => x[1].can);
+      if (go) can++;
+      return `<div class="grow"><div class="who"><b>${esc(labelOf(pc.id))}</b>${st.map(([k, x]) => `<span class="small">${esc(`${T.upKind[k]}: ${x.say}`)}${x.bad ? ` <span class="bad">${esc(x.bad)}</span>` : ""}</span>`).join("")}</div>
+        <div class="acts">${go ? `<button type="button" class="btn" data-up="pc:${esc(pc.id)}" aria-label="${esc(`${T.upGo}: ${labelOf(pc.id)}`)}">${esc(T.upGo)}</button>` : ""}</div></div>`;
+    }).join("") || `<p class="small">${esc(T.upNoPc)}</p>`);
+    $("upall").disabled = !can;
+    if (key && document.activeElement !== act) { const b = $("updlg").querySelector(`[data-up="${CSS.escape(key)}"]`); (b || $("upclose")).focus(); }
+  }
+  async function upLoad() {
+    clearTimeout(upTimer);
+    if (!$("updlg").open) return;
+    try {
+      const r = await fetch("/updates", { cache: "no-store" });
+      if (r.ok) { upD = await r.json(); upShow(); } else $("uperr").textContent = r.status === 401 ? t().expired : t().errNet;
+    } catch (e) { /* the page itself says that the connection is gone */ }
+    clearTimeout(upTimer); if ($("updlg").open) upTimer = setTimeout(upLoad, 1000);
+  }
+  function upPicked() {
+    const T = t(), on = upNew.length > 0;
+    $("upnew").hidden = $("uppwbox").hidden = $("upsend").hidden = !on;
+    $("upnew").textContent = upNew.map(f => `${f.name} (${fSize(f.size)})`).join(", ");
+    $("upchoose").textContent = T.upChoose;
+  }
+  function openUpdates() {
+    const T = t();
+    if ($("adlg").open) $("adlg").close();
+    upNew = []; upD = { builds: [], pcs: [] };
+    $("upq").textContent = T.upBtn; $("uph").textContent = T.upHint; $("uph1").textContent = T.upOnSrv; $("uph2").textContent = T.upPcs;
+    $("uppwl").textContent = T.uMine; $("uppwh").textContent = T.upPwHint; $("upsend").textContent = T.upSend; $("upall").textContent = T.upAll; $("upclose").textContent = T.close;
+    $("uppw").value = ""; $("uperr").textContent = $("upstat").textContent = "";
+    $("upbuilds")._html = $("uppcs")._html = null;
+    upPicked(); $("updlg").showModal(); $("upchoose").focus(); upLoad();
+  }
+  async function upSend() {
+    const T = t(), mine = $("uppw").value;
+    if (upBusy) return;
+    if (!mine) { $("uperr").textContent = T.uErr.wrong; $("uppw").focus(); return; }
+    upBusy = true; $("upsend").disabled = $("upchoose").disabled = true; $("uperr").textContent = "";
+    const said = [];
+    while (upNew.length) {
+      const f = upNew[0];
+      $("upstat").textContent = T.upUp(f.name, 0);
+      const r = await post("/updates/new", { size: f.size, mine });
+      let err = r.ok ? "" : r.status === 429 && r.j ? T.errLocked(r.j.retry_s) : r.status === 401 ? T.expired : r.error === "wrong" ? T.uErr.wrong : T.upErr[r.error] || T.upErr[""];
+      for (let at = 0, tries = 0; !err && at < f.size;) {
+        let a = null, j = null;
+        try { const body = await f.slice(at, at + FI_PIECE).arrayBuffer(); a = await fetch("/updates/data", { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-File": r.j.f, "X-At": String(at) }, body }); j = await a.json(); } catch (e) { a = null; }
+        if (a && a.ok) { at = j.have; tries = 0; $("upstat").textContent = T.upUp(f.name, Math.floor(at / f.size * 100)); if (j.kind) said.push(`${T.upKind[j.kind]} · ${upSys(j)}`); }
+        else if (a && a.status === 409 && j) at = j.have;
+        else if (a || ++tries > 5) err = T.upErr[j && j.error] || T.upErr[""];
+        else await new Promise(x => setTimeout(x, 1000 * tries));
+      }
+      if (err) { $("uperr").textContent = `${f.name}: ${err}`; if (r.error === "wrong") break; }
+      upNew.shift();
+    }
+    upBusy = false; $("upsend").disabled = $("upchoose").disabled = false;
+    $("upstat").textContent = said.length ? T.upGot(said.join(", ")) : "";
+    if (!upNew.length) $("uppw").value = "";
+    upPicked(); $(upNew.length ? "uppw" : "upchoose").focus(); upLoad();
+  }
+  async function upGo(to) {
+    $("uperr").textContent = "";
+    const r = await post("/update", to);
+    if (!r.ok) $("uperr").textContent = r.status === 401 ? t().expired : t().errNet;
+    upLoad();
+  }
+  $("aupd").addEventListener("click", openUpdates);
+  $("upchoose").addEventListener("click", () => $("uppick").click());
+  $("uppick").addEventListener("change", () => { upNew = [...$("uppick").files]; $("uppick").value = ""; $("uperr").textContent = $("upstat").textContent = ""; upPicked(); if (upNew.length) $("uppw").focus(); });
+  $("upform").addEventListener("submit", e => { e.preventDefault(); upSend(); });
+  $("updlg").addEventListener("click", async e => {
+    const b = e.target.closest("button[data-up]"); if (!b) return;
+    const [k, v] = cut(b.dataset.up);
+    b.disabled = true;
+    if (k === "pc") return upGo({ id: v });
+    const [kind, os, arch] = v.split(":");
+    await post("/updates/delete", { kind, os, arch }); upLoad();
+  });
+  $("upall").addEventListener("click", async () => {
+    const T = t(), n = upD.pcs.filter(p => ["agent", "helper"].some(k => (upState(p, k) || {}).can)).length;
+    if (await ask({ title: T.upAllQ(n), body: T.upAllP, yes: T.upGo, no: T.rmNo, back: () => $("upall") })) upGo({ all: true });
+  });
+  $("upclose").addEventListener("click", () => { $("updlg").close(); $("acct").focus(); });
+  $("updlg").addEventListener("close", () => { if (!$("updlg").open) { clearTimeout(upTimer); $("uppw").value = ""; } });
   $("unew").addEventListener("click", () => openUser(""));
   $("uclose").addEventListener("click", () => { $("udlg").close(); $("acct").focus(); });
   $("ulist").addEventListener("click", e => { const b = e.target.closest("[data-key]"); if (b) openUser(b.dataset.key.slice(5)); });

@@ -11,6 +11,8 @@
 #include "agent/pin.hpp"
 #include "agent/receive.hpp"
 #include "common/filer.hpp"
+#include "common/updater.hpp"
+#include "common/build_mark.hpp"
 #include "common/exedir.hpp"
 #include "common/helper_proto.hpp"
 #include "common/keys.hpp"
@@ -39,6 +41,7 @@ using json=nlohmann::json;
 static std::atomic<bool> run{true};
 static std::string host="127.0.0.1",port="8080",pin,id,keyfile,joinfile;
 static int result=0;
+static std::atomic<bool> fresh{false};       // start again, as the new program (README "Updates")
 
 // the open terminals
 struct shell {
@@ -113,18 +116,39 @@ static json services(const std::string&op,const json&m) {
   return why.empty()?json{{"ok",true}}:json{{"ok",false},{"why",why}};
 }
 
+static std::string now_sha;                  // of the program that is running
 static std::string read_join() {
   std::ifstream f(joinfile);
   std::string s; std::getline(f,s);
   while (!s.empty()&&(s.back()=='\r'||s.back()==' ')) s.pop_back();
   return s;
 }
+// the agent, when an administrator has put it beside the helper: the student cannot change it there
+static std::filesystem::path agent_file() {
+#ifdef _WIN32
+  return Updater::self().parent_path()/"agent.exe";
+#else
+  return Updater::self().parent_path()/"agent";
+#endif
+}
 static void work() {
   std::string pem,info;
+  ix::WebSocket ws;
+  Updater updater([&ws](uint64_t at){ws.send(dump({{"type","update_get"},{"at",at}}));},
+    [&ws](const std::string&why){
+      // "self": false when it was the agent's program: this one goes on
+      const bool me=Updater::sha_of(Updater::self())!=now_sha;
+      ws.send(dump({{"type","update_done"},{"ok",why.empty()},{"why",why}}));
+      if (why.empty()&&me) {std::this_thread::sleep_for(std::chrono::milliseconds(500)); fresh=true; run=false;}
+    });
+  if (!updater.start()) {fresh=true; return;}
+  now_sha=updater.sha();
+  {std::error_code e; auto old=agent_file(); old+=".old"; std::filesystem::remove(old,e);}   // from its last update, not in use any more
   while (run) {
     const pin_result pr=fetch_pinned_cert(host,std::atoi(port.c_str()),pin,pem,info);
     if (pr==pin_result::ok) break;
     std::cerr<<(pr==pin_result::mismatch?"NOT connecting: ":"Waiting for the server: ")<<info<<std::endl;
+    for (int k=0;k<5;k++) if (updater.tick(false)) {fresh=true; return;}
     for (int k=0;k<50&&run;k++) std::this_thread::sleep_for(std::chrono::milliseconds(100));
   }
   if (!run) return;
@@ -132,24 +156,24 @@ static void work() {
   bool have=load_key(keyfile,sk)&&same_pin(sk.pin,pin);
   if (have) id=sk.id;
   const std::string sid=hp::key_id(id);      // never the same as an agent's
-  ix::WebSocket ws;
   ix::SocketTLSOptions tl; tl.caFile=pem; tl.disable_hostname_validation=true;   // pinned
   ws.setTLSOptions(tl); ws.setUrl("wss://"+host+":"+port+"/agent"); ws.setPingInterval(10);
   // files, with all rights: deleting is for good, and files only go where the dashboard says
   Filer filer([&ws](const std::string&s){ws.send(s);},[&ws](const std::string&s){ws.sendBinary(s);},nullptr,services);
   Receiver receiver([&ws](const std::string&f,uint64_t at){ws.send(dump({{"type","file_get"},{"f",f},{"at",at}}));},
     [&ws](const std::string&f,const std::string&why,const std::string&name){ws.send(dump({{"type","file_done"},{"f",f},{"ok",why.empty()},{"why",why},{"name",name}}));});
-  std::string nonce; bool authed=false;      // only the connection's own thread uses them
+  std::string nonce; std::atomic<bool> authed{false};
   ws.setOnMessageCallback([&](const ix::WebSocketMessagePtr&msg){
     if (msg->type==ix::WebSocketMessageType::Close||msg->type==ix::WebSocketMessageType::Error) {
       if (authed) std::cout<<"Disconnected"<<std::endl;
-      authed=false; stop_all();              // nobody is left who could see or end them
+      authed=false; updater.lost(); stop_all(); // nobody is left who could see or end them
       return;
     }
     if (msg->type!=ix::WebSocketMessageType::Message) return;
     if (msg->binary) {                       // what was typed
       std::string t,d;
-      if (authed&&!msg->str.empty()&&msg->str[0]=='F') receiver.piece(msg->str);
+      if (authed&&!msg->str.empty()&&msg->str[0]=='U') updater.piece(msg->str);
+      else if (authed&&!msg->str.empty()&&msg->str[0]=='F') receiver.piece(msg->str);
       else if (authed&&hp::unpack(msg->str,t,d)) if (auto s=find(t)) s->t->write(d);
       return;
     }
@@ -177,7 +201,10 @@ static void work() {
       std::error_code ec; std::filesystem::remove(joinfile,ec);
       authed=true;
       std::cout<<"Signed in as the helper of "<<id<<std::endl;
-      ws.send(dump({{"type","can"},{"files",true},{"services",true}}));
+      json can={{"type","can"},{"files",true},{"services",true},{"build",{{"sha",updater.sha()},{"os",CI_OS},{"arch",CI_ARCH},{"why",updater.cannot()}}}};
+      if (const std::string a=Updater::sha_of(agent_file());!a.empty()) can["agent"]=a;
+      if (!updater.failed().empty()) {can["update_failed"]=updater.failed(); updater.told();}
+      ws.send(dump(can));
     } else if (type=="rekey") {
       const stored_key nk{pin,id,str("key")};
       if (nk.key.empty()||!save_key(keyfile,nk)) return;
@@ -190,6 +217,10 @@ static void work() {
       std::cerr<<"The server refused this helper ("<<str("why")<<")."<<(str("why")=="already_joined"?" Revoke the key of "+id+" in the dashboard, then set the helper and the agent up again.":"")<<std::endl;
       result=3; run=false;
     } else if (!authed) return;
+    else if (type=="update") {
+      const bool a=m.contains("agent")&&m["agent"]==true;
+      if (m.contains("size")&&m["size"].is_number_unsigned()) updater.begin(str("sha"),m["size"].get<uint64_t>(),a?agent_file():std::filesystem::path());
+    }
     else if (type=="fs") {if (m.contains("n")&&m["n"].is_number_unsigned()) filer.push(m);}
     else if (type=="files") {
       std::vector<Receiver::offer> v;
@@ -211,7 +242,10 @@ static void work() {
     }
   });
   ws.start();
-  while (run) std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  for (int i=1;run;i++) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    if (i%5==0&&updater.tick(authed)) {fresh=true; break;}
+  }
   stop_all();
   for (int i=0;i<50&&alive;i++) std::this_thread::sleep_for(std::chrono::milliseconds(100));
   ws.stop();
@@ -237,12 +271,14 @@ static void WINAPI service(DWORD,wchar_t**) {
   if (!sh) return;
   say(SERVICE_RUNNING);
   work();
+  if (fresh) ExitProcess(1);                 // without "stopped" it counts as a crash: windows starts it again after 5 seconds
   say(SERVICE_STOPPED);
 }
 #endif
 static void on_signal(int) {run=false;}
 
 int main(int argc,char**argv) {
+  if (argc==2&&std::string(argv[1])=="--build-info") {std::cout<<CI_MARK("helper")<<std::endl; return 0;}
   bool front=false;
   keyfile=exe_dir()+"/helper.key"; joinfile=exe_dir()+"/helper.join";
   for (int i=1;i<argc;i++) {
@@ -272,5 +308,6 @@ int main(int argc,char**argv) {
   std::signal(SIGINT,on_signal); std::signal(SIGTERM,on_signal);
   work();
   ix::uninitNetSystem();
+  if (fresh) Updater::again(argv);
   return result;
 }

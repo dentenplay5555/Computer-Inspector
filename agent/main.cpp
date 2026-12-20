@@ -19,6 +19,8 @@
 #include "trash.hpp"
 #include "netid.hpp"
 #include "common/filer.hpp"
+#include "common/updater.hpp"
+#include "common/build_mark.hpp"
 #include "events.hpp"
 #include "remote.hpp"
 #include "screens.hpp"
@@ -42,6 +44,7 @@ std::atomic<bool> r{1};
 std::atomic<bool> refused{false};   // the server said no for good: exit with an error
 void hde(int) {r=0;}
 int main(int argc, char *argv[]) {
+  if (argc==2&&std::string(argv[1])=="--build-info") {std::cout<<CI_MARK("agent")<<std::endl; return 0;}
 #ifdef __APPLE__
   if (argc==2&&std::string(argv[1])=="--banner-window") return banner_main();
 #endif
@@ -103,6 +106,14 @@ int main(int argc, char *argv[]) {
       if (!pin_from_cert_file(argv[++i],pin,err)) {std::cerr<<"Error: "<<err<<'\n'; return 2;}
     }
   }
+  // updates from the server (README "Updates")
+  std::atomic<bool> authed{false},fresh{false};   // fresh: start again, as the new program
+  Updater updater([&ws](uint64_t at){ws.send(json{{"type","update_get"},{"at",at}}.dump());},
+    [&ws,&fresh](const std::string&why){
+      ws.send(json{{"type","update_done"},{"ok",why.empty()},{"why",why}}.dump());
+      if (why.empty()) {std::this_thread::sleep_for(std::chrono::milliseconds(500)); fresh=true; r=0;}
+    });
+  if (!updater.start()) {Updater::again(argv); return 1;}
   // the server is only trusted with its certificate pin (shown in the server window and log)
   if (pin.empty()) {
     std::cerr<<"Error: --pin is missing. Copy it from the server window or the server log\n"
@@ -141,6 +152,7 @@ int main(int argc, char *argv[]) {
     pin_result pr=fetch_pinned_cert(host,std::atoi(port.c_str()),pin,pem,info);
     if (pr==pin_result::ok) break;
     std::cerr<<(pr==pin_result::mismatch?"Error: NOT connecting: ":"Waiting for the server: ")<<info<<'\n';
+    for (int k=0;k<3;k++) if (updater.tick(false)) {ix::uninitNetSystem(); Updater::again(argv); return 1;}
     for (int k=0;k<30&&r;k++) std::this_thread::sleep_for(std::chrono::milliseconds(100));
   }
   if (!r) {ix::uninitNetSystem(); return 0;}
@@ -198,7 +210,7 @@ int main(int argc, char *argv[]) {
   Receiver receiver([&ws](const std::string&f,uint64_t at){ws.send(json{{"type","file_get"},{"f",f},{"at",at}}.dump());},file_done,desk_notify);
   // the file manager, with the student's rights
   Filer filer([&ws](const std::string&s){ws.send(s);},[&ws](const std::string&s){ws.sendBinary(s);},to_trash);
-  auto send_head=[&ws,&id,&host,&remote,&locked,&lock_words,&lm,&no_control] {
+  auto send_head=[&updater,&ws,&id,&host,&remote,&locked,&lock_words,&lm,&no_control] {
     json a;
     uint64_t tot=0,av=0;
     if(remem(tot,av)) tot=0;
@@ -220,6 +232,8 @@ int main(int argc, char *argv[]) {
     if (const std::string mac=net_mac(host);!mac.empty()) a["mac"]=mac;   // for Wake on LAN
     a["fs"]=true;                           // has the file manager, or says why not
     a["files"]=true;                        // takes files, or says why not
+    a["build"]={{"sha",updater.sha()},{"os",CI_OS},{"arch",CI_ARCH},{"why",no_control?"no-control":updater.cannot()}};
+    if (!updater.failed().empty()) {a["update_failed"]=updater.failed(); updater.told();}
     try {
       ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));
     } catch (const json::exception&e) {std::cerr<<"JSON ERROR: "<<e.what()<<'\n';}
@@ -229,7 +243,6 @@ int main(int argc, char *argv[]) {
   auto tell_crash=[&ws,&crash] {if (crash.at) ws.send(json{{"type","event"},{"kind","crash"},{"what",crash.what},{"at",crash.at}}.dump());};
   // signing in (see README "Joining and keys"): the server says hello with a random nonce,
   // the agent answers with a signature, and metrics only count after "ok" / "welcome"
-  std::atomic<bool> authed{false};
   std::mutex km;                         // guards sk, have_key, nonce
   std::string nonce;
   Events events([&ws,&authed](const std::string&kind,const std::string&what){
@@ -245,10 +258,11 @@ int main(int argc, char *argv[]) {
         authed=false;
         streamer.off();                  // connection lost: stop streaming at once
         remote.off();
+        updater.lost();
         std::cout<<"Disconnected\n"; 
         break;
       case ix::WebSocketMessageType::Message: {
-        if (msg->binary) {if (authed&&!no_control) receiver.piece(msg->str); break;}   // only files
+        if (msg->binary) {if (authed&&!no_control) {if (!msg->str.empty()&&msg->str[0]=='U') updater.piece(msg->str); else receiver.piece(msg->str);} break;}   // only files
         json m=json::parse(msg->str,nullptr,false);
         if (m.is_discarded()||!m.is_object()) break;
         // check the type before reading: m.value("type","") throws if type is not a string
@@ -305,6 +319,11 @@ int main(int argc, char *argv[]) {
           std::vector<std::string> v;
           for (auto&x:m["apps"]) if (x.is_string()) v.push_back(x.get<std::string>());
           blocker.set(v);
+        } else if (type=="update") {
+          if (!authed||no_control||!m.contains("sha")||!m["sha"].is_string()||!m.contains("size")||!m["size"].is_number_unsigned()) break;
+          updater.begin(m["sha"].get<std::string>(),m["size"].get<uint64_t>());
+        } else if (type=="restart") {
+          if (authed&&!no_control) {fresh=true; r=0;}   // the helper has replaced this program
         } else if (type=="fs") {
           if (!authed||!m.contains("n")||!m["n"].is_number_unsigned()) break;
           if (no_control) ws.send(json{{"type","fs_ack"},{"n",m["n"]},{"ok",false},{"why","no-control"}}.dump());
@@ -388,6 +407,7 @@ int main(int argc, char *argv[]) {
     std::this_thread::sleep_for(std::chrono::seconds(1));
     if (!r) break;
     receiver.tick();
+    if (updater.tick(authed)) {fresh=true; break;}
     stats rev=cor.st();
     const auto now=std::chrono::steady_clock::now();
     if (authed||(!locked&&!blocker.on())) seen=now;
@@ -420,7 +440,7 @@ int main(int argc, char *argv[]) {
     }
   }
   std::cerr<<"Stopping agent...\n";
-  if (const std::string how=authed?pc_ending():"";!how.empty()) {
+  if (const std::string how=authed&&!fresh?pc_ending():"";!how.empty()) {
     ws.send(json{{"type","event"},{"kind",how},{"what",""}}.dump());
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
   }
@@ -432,5 +452,6 @@ int main(int argc, char *argv[]) {
   ws.stop();
   set_lock(false);
   ix::uninitNetSystem();
+  if (fresh) {Updater::again(argv);}
   return refused?3:0;
 }
