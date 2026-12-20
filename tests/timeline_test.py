@@ -3,7 +3,7 @@
 with pretend computers. Needs ports 8080 and 8081 free. --keep leaves the server running.
 Only the Python standard library is used.
 """
-import http.client, json, os, shutil, subprocess, sys, tempfile, threading, time, urllib.parse
+import http.client, json, os, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ciproto import BUILD, TLS, Agent, KeyStore, pin_from_args, join_key_from_args
 
@@ -13,6 +13,9 @@ def check(what, ok, more=""):
     bad += not ok
     print(("ok    " if ok else "WRONG ") + what + (f"  [{more}]" if more != "" and not ok else ""), flush=True)
 
+for port in (8080, 8081):
+    with socket.socket() as k:
+        if k.connect_ex(("127.0.0.1", port)) == 0: sys.exit(f"port {port} is in use: a server is running already")
 tmp = tempfile.mkdtemp(prefix="ci-tl-")
 exe = os.path.join(tmp, "server"); shutil.copy(os.path.join(BUILD, "server"), exe)
 shutil.copytree(os.path.join(BUILD, "..", "dashboard"), os.path.join(tmp, "dashboard"))

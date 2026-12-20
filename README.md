@@ -245,7 +245,7 @@ open but not in front. The same kind from many computers at once is one pop-up.
 
 | Kind | At first | Told by | Windows | Linux | macOS |
 |---|---|---|---|---|---|
-| shuts down, restarts | on | the agent, as it happens | yes | yes, with systemd | no |
+| shuts down, restarts | on | the agent, as it happens | yes | yes, with systemd | yes |
 | crashed or lost power | on | the agent, when the PC is back | yes, blue screens too | yes, if `wtmp` is kept | yes |
 | storage is nearly full (95%) | on | the server | yes | yes | yes |
 | asks for an administrator (UAC) | on | the agent | yes | no | no |

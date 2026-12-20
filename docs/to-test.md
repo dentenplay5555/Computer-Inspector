@@ -68,6 +68,8 @@ stopped and the last shutdown was a proper one.
 - [ ] Windows in Thai: a restart is told as a restart, not as a shutdown
 - [ ] Windows: a program that hangs
 - [ ] Linux: a real shutdown and restart, and turned off hard
+- [ ] macOS: a real shutdown, restart and logout, also from the schedule, and one that was cancelled (done
+      with made-up notices in place of those of `loginwindow`)
 - [ ] macOS: turned off hard
 - [ ] Desktop notifications in Chrome, Edge, Firefox and Safari
 - [ ] A whole room shutting down at once

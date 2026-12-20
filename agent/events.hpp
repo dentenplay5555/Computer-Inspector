@@ -9,7 +9,8 @@
 // how the pc went off the last time, when that was not a proper shutdown. at: ms, 0: it was
 struct bad_end {int64_t at=0; std::string what;};      // "" or "blue screen 0x9f"
 bad_end last_bad_end();
-// called when the agent is told to stop: "off" or "restart" when the whole pc is going down
+// called when the agent is told to stop: "off", "restart" or "signout", empty when only
+// the agent ends
 std::string pc_ending();
 
 class Events {

@@ -4,6 +4,9 @@
 #include <cstdio>
 #include <cstring>
 #ifdef __APPLE__
+#include <atomic>
+#include <dispatch/dispatch.h>
+#include <notify.h>
 #include <sys/sysctl.h>
 #include <sys/time.h>
 #else
@@ -42,14 +45,38 @@ bad_end last_bad_end() {
 #endif
 }
 
+#ifdef __APPLE__
+// SIGTERM comes for a logout, a shutdown and a plain kill alike. loginwindow says which it is, to
+// anyone who listens, and also when it was cancelled
+static std::atomic<int> going{0};            // 1 logout, 2 restart, 3 shutdown
+static int heard[5]={-1,-1,-1,-1,-1};
+static void listen_loginwindow() {
+  static const struct {const char*name; int is;} T[5]={{"logoutInitiated",1},{"restartinitiated",2},{"shutdownInitiated",3},
+                                                      {"sulogoutinitiated",1},{"logoutcancelled",0}};
+  static dispatch_queue_t q=dispatch_queue_create("ci.events",DISPATCH_QUEUE_SERIAL);
+  for (int i=0;i<5;i++) {
+    const int is=T[i].is;                    // a restart may be told as a logout too
+    notify_register_dispatch((std::string("com.apple.system.loginwindow.")+T[i].name).c_str(),&heard[i],q,
+      ^(int){if (!is||is>going) going=is;});
+  }
+}
+#endif
+
 std::string pc_ending() {
 #ifdef __APPLE__
-  return "";                                 // a logout looks the same from here
+  if (const int g=going) return g==3?"off":g==2?"restart":"signout";
+  // the shutdown command does not go through loginwindow, but is written down before it stops anything
+  return out_of("/usr/bin/last reboot shutdown 2>/dev/null").rfind("shutdown",0)==0?"off":"";
 #else
   if (out_of("systemctl is-system-running 2>/dev/null").rfind("stopping",0)!=0) return "";
   return out_of("systemctl list-jobs --no-legend --plain 2>/dev/null").find("reboot.target")!=std::string::npos?"restart":"off";
 #endif
 }
 
+#ifdef __APPLE__
+void Events::start() {listen_loginwindow();}
+void Events::stop() {for (int&t:heard) if (t!=-1) {notify_cancel(t); t=-1;}}
+#else
 void Events::start() {}
 void Events::stop() {}
+#endif
