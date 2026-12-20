@@ -54,6 +54,24 @@ Steam, CapCut. All closed and none came back within 40 seconds.
 - [ ] Linux: a Flatpak (done on Arch: a program and a script closed, the rest left alone)
 - [ ] macOS: a real app from /Applications
 
+## Timeline and notifications
+
+Done (2026-12-20): `tests/timeline_test.py` on macOS; the dashboard in a browser with pretend
+computers (both languages, dark, phone width). Windows 10 VM as a student without administrator
+rights: a crashed program, a UAC prompt that nobody answered, and shutting down and signing out with
+only Windows' message sent to the agent. Linux: the agent on Arch reports nothing when it is just
+stopped and the last shutdown was a proper one.
+
+- [ ] Windows: a real shutdown, restart and sign-out
+- [ ] Windows: the PC turned off hard: told once when it is back. A real blue screen
+- [ ] Windows: a UAC prompt answered with the administrator password: the program's name is shown
+- [ ] Windows in Thai: a restart is told as a restart, not as a shutdown
+- [ ] Windows: a program that hangs
+- [ ] Linux: a real shutdown and restart, and turned off hard
+- [ ] macOS: turned off hard
+- [ ] Desktop notifications in Chrome, Edge, Firefox and Safari
+- [ ] A whole room shutting down at once
+
 ## Classroom lock
 
 Done: Windows 10 VM, nested Hyprland, X11 through Xwayland, a Mac with two displays.

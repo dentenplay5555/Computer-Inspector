@@ -9,6 +9,7 @@
 #include <string>
 #include <thread>
 #include <unordered_set>
+#include <utility>
 #include <map>
 #include <set>
 #include <vector>
@@ -158,6 +159,13 @@ public:
   web_state web() const;
   std::string set_web(bool on,const std::string&dns);   // "" when saved, else "bad dns"; see web().err too
 
+  // what happened to the computers, for the dashboard's bell (README "Timeline and
+  // notifications"). kinds: see NOTE_KINDS in core.cpp. memory only; audit.log has all of it
+  struct notice {uint64_t id=0; int64_t at=0; std::string kind,pc,what;};
+  std::vector<notice> notices() const;       // oldest first
+  std::map<std::string,bool> notify() const; // which kinds are on
+  bool set_notify(const std::string&kind,bool on);   // false: no such kind
+
   // teacher login (false / "not started" before the first start())
   bool has_password() const;
   // "" when set; else why ("too short", ...). who: for the audit log
@@ -238,6 +246,16 @@ private:
   // tells the agents what is blocked there: all of them, or only id. call without mu_
   void push_blocks(const std::string&id="");
   std::mutex push_mu_;
+  std::deque<notice> notes_;                 // guarded by mu_, the newest 50
+  uint64_t note_n_=0;
+  std::map<std::string,bool> notify_;        // guarded by mu_, only what was changed; saved in machines.json
+  std::map<std::string,int64_t> crash_;      // computer id -> the last crash told; guarded by mu_, saved too
+  struct pc_state {int seen=0; int64_t ending=0,since=0; int n=0; bool low=false;};   // seen: 1 online, 2 not
+  std::map<std::string,pc_state> pcs_;       // guarded by mu_
+  void note(const std::string&kind,const std::string&pc,const std::string&what);   // call these three without mu_
+  void happened(const std::string&kind,const std::string&pc,const std::string&ip,const std::string&what);
+  void pc_event(const std::string&id,const std::string&ip,const std::string&kind,std::string what,int64_t at);
+  void watch_pcs(const std::vector<mah>&now,int64_t n);
   // website filter. never take web_mu_ while holding mu_: stopping the filter waits for its
   // threads, and they take mu_
   mutable std::mutex web_mu_;

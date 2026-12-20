@@ -1,4 +1,5 @@
 #include "core.hpp"
+#include "timeline.hpp"
 #include "netinfo.hpp"
 #include "alerts.hpp"
 #include <algorithm>
@@ -490,6 +491,7 @@ void core::loop() {
     }
     std::vector<mah> snp=machines();
     int64_t n=now_ms();
+    watch_pcs(snp,n);
     std::vector<mrow> rows;
     rows.reserve(snp.size());
     for (const auto&m:snp) {
@@ -543,7 +545,14 @@ void core::loop() {
       if (over&&!worst.empty()) send_stream(worst,true,1,40,320);   // lower the cap of the heaviest computer
     }
     try {
-      std::string pl=b_snp(snp,removed(),n,*hist_,al,groups(),schedules(),blocklists(),web()).dump(-1,' ',false,json::error_handler_t::replace);
+      json sn=b_snp(snp,removed(),n,*hist_,al,groups(),schedules(),blocklists(),web());
+      json na=json::array();
+      for (auto&x:notices()) na.push_back({{"id",x.id},{"at",x.at},{"kind",x.kind},{"pc",x.pc},{"what",x.what}});
+      sn["notices"]=na; sn["notify"]=notify();
+      std::error_code ec;
+      const auto sz=std::filesystem::file_size(exe_dir()+"/audit.log",ec);
+      sn["log"]=ec?0:(uint64_t)sz;           // grows: there is something new for the timeline
+      std::string pl=sn.dump(-1,' ',false,json::error_handler_t::replace);
       std::lock_guard<std::mutex> lock(mu_);
       snap_=pl;
     } catch (const json::exception&e) {
@@ -835,6 +844,85 @@ std::set<std::string> core::web_list(const std::string&ip) const {
   for (auto&b:blocks_) if (sites_on(b,ids,own)) v.insert(b.sites.begin(),b.sites.end());
   return v;
 }
+// ---------- notifications ----------
+// off and restart: going down; crash: was not shut down properly; app: a program crashed;
+// uac: windows asked for an administrator. the last three are off until turned on
+static const std::pair<const char*,bool> NOTE_KINDS[]={{"off",true},{"restart",true},{"crash",true},{"storage",true},{"uac",true},{"login",true},
+                                                       {"app",false},{"offline",false},{"block",false}};
+std::vector<core::notice> core::notices() const {std::lock_guard<std::mutex> lock(mu_); return {notes_.begin(),notes_.end()};}
+std::map<std::string,bool> core::notify() const {
+  std::lock_guard<std::mutex> lock(mu_);
+  std::map<std::string,bool> m;
+  for (auto&[k,on]:NOTE_KINDS) {auto i=notify_.find(k); m[k]=i==notify_.end()?on:i->second;}
+  return m;
+}
+bool core::set_notify(const std::string&kind,bool on) {
+  if (!notify().count(kind)) return false;
+  {std::lock_guard<std::mutex> lock(mu_); notify_[kind]=on;}
+  save_meta();
+  return true;
+}
+void core::note(const std::string&kind,const std::string&pc,const std::string&what) {
+  const std::map<std::string,bool> on=notify();
+  auto i=on.find(kind);
+  if (i==on.end()||!i->second) return;
+  std::lock_guard<std::mutex> lock(mu_);
+  const int64_t n=now_ms();
+  note_n_=std::max(note_n_+1,(uint64_t)n);   // goes on rising after a server restart
+  notes_.push_back({note_n_,n,kind,pc,what});
+  if (notes_.size()>50) notes_.pop_front();
+}
+void core::happened(const std::string&kind,const std::string&pc,const std::string&ip,const std::string&what) {
+  if (auth_) auth_->audit(ip,"event "+kind+" "+pc+": "+what);
+  log(kind=="crash"||kind=="storage"||kind=="uac"?lvl::warn:lvl::info,pc+": "+kind+(what.empty()?"":", "+what));
+  if (kind!="uac"||what!="refused") note(kind,pc,what);
+}
+// what an agent told
+void core::pc_event(const std::string&id,const std::string&ip,const std::string&kind,std::string what,int64_t at) {
+  static const std::set<std::string> known={"off","restart","signout","app","uac","crash"};
+  if (!known.count(kind)) return;
+  std::string note;
+  what=clean_message(what,note);
+  if (what.size()>200) what.resize(200);
+  for (char&c:what) if (c=='\n') c=' ';
+  const int64_t n=now_ms();
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (removed_.count(id)) return;
+    pc_state&p=pcs_[id];
+    if (n-p.since>60000) {p.since=n; p.n=0;}
+    if (++p.n>20) return;                    // a pc cannot fill the log
+    if (kind=="off"||kind=="restart"||kind=="signout") p.ending=n;
+    if (kind=="crash") {
+      // told at every sign-in. the time may move a little when that pc's clock is set
+      int64_t&c=crash_[id];
+      const bool same=std::llabs(c-at)<600000;
+      c=at;
+      if (same||n-at>24*3600000LL) return;
+    }
+  }
+  if (kind=="crash") save_meta();
+  happened(kind,id,ip,kind=="off"?"shutting down":kind=="restart"?"restarting":kind=="signout"?"signed out"
+    :kind=="crash"&&what.empty()?"was not shut down properly":what);
+}
+// once a second: who came, who went without a word, whose disk is full
+void core::watch_pcs(const std::vector<mah>&now,int64_t n) {
+  struct ev {std::string kind,id,ip,what;};
+  std::vector<ev> v;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    for (auto&m:now) {
+      pc_state&p=pcs_[m.id];
+      const int is=n-m.l_s<20000?1:2;
+      if (p.seen==1&&is==2&&n-p.ending>120000) v.push_back({"offline",m.id,m.ip,"connection lost"});
+      if (p.seen==2&&is==1) v.push_back({"on",m.id,m.ip,"connected again"});
+      p.seen=is;
+      if (is==1&&!p.low&&m.disk>=95) {p.low=true; v.push_back({"storage",m.id,m.ip,std::to_string((int)m.disk)+"% full"});}
+      else if (is==1&&m.disk<92) p.low=false;
+    }
+  }
+  for (auto&e:v) happened(e.kind,e.id,e.ip,e.what);
+}
 // its own thread: telling a student waits for the computer's answer
 void core::web_loop() {
   std::map<std::string,int64_t> said;        // not one message after the other
@@ -852,6 +940,7 @@ void core::web_loop() {
       const std::string who=h.id.empty()?h.ip:h.id;
       if (auth_) auth_->audit(h.ip,"website blocked on "+who+": "+h.site);
       log(lvl::info,"Website blocked on "+who+": "+h.site);
+      note("block",who,h.site);
       if (h.id.empty()||now_ms()-said[h.id]<30000) continue;
       std::string&t=tell[h.id]; t+=(t.empty()?"":", ")+h.site;
     }
@@ -1024,7 +1113,8 @@ void core::sched_loop() {
 //                               "date":"","days":[1,2],"next":0,"last":0,"missed":false,"res":[]}],
 //                 "blocklists":[{"id":"b1","name":"...","kind":"all","target":"","apps":["roblox*"],
 //                                "sites":["youtube.com"],"on":true}],
-//                 "web":{"on":true,"dns":""},"addr":{"<id>":"192.168.1.20"}}
+//                 "web":{"on":true,"dns":""},"addr":{"<id>":"192.168.1.20"},
+//                 "notify":{"app":true},"crash":{"<id>":1766229243000}}
 void core::load_meta() {
   std::string p=exe_dir()+"/machines.json";
   std::error_code ec;
@@ -1082,6 +1172,10 @@ void core::load_meta() {
     web_on_=w.contains("on")&&w["on"]==true;
     if (w.contains("dns")&&w["dns"].is_string()&&is_ip(w["dns"].get<std::string>())) web_dns_=w["dns"].get<std::string>();
   }
+  if (j.contains("notify")&&j["notify"].is_object())
+    for (auto&[k,on]:j["notify"].items()) if (on.is_boolean()) notify_[k]=on.get<bool>();
+  if (j.contains("crash")&&j["crash"].is_object())
+    for (auto&[id,at]:j["crash"].items()) if (at.is_number_integer()) crash_[id]=at.get<int64_t>();
   if (j.contains("addr")&&j["addr"].is_object())
     for (auto&[id,a]:j["addr"].items()) if (a.is_string()&&is_ip(a.get<std::string>())) addr_[id]=a.get<std::string>();
 }
@@ -1095,6 +1189,7 @@ void core::save_meta() {
     for (auto&id:removed_) j["removed"].push_back(id);
     j["web"]={{"on",web_on_},{"dns",web_dns_}};
     j["addr"]=addr_;
+    j["notify"]=notify_; j["crash"]=crash_;
     for (auto&g:groups_) j["groups"].push_back({{"id",g.id},{"name",g.name},{"ids",g.ids}});
     for (auto&s:sched_) {
       json res=json::array();
@@ -1267,8 +1362,10 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
         h.app=app; h.why=why; h.at=n; h.site=false;
       }
       if (auth_) auth_->audit(ip,"blocked on "+c.id+": "+app+(why.empty()?"":" (could not be closed: "+why+")"));
+      this->note("block",c.id,app);
       log(why.empty()?lvl::info:lvl::warn,"Blocked on "+c.id+": "+app+(why.empty()?"":" could not be closed: "+why));
     }
+    else if (type=="event") pc_event(c.id,ip,str("kind"),str("what"),j.contains("at")&&j["at"].is_number_integer()?j["at"].get<int64_t>():0);
     else if (type=="control_ack") {
       // the answer to a host-control command; only for a number we sent to this same computer
       if (!j.contains("n")||!j["n"].is_number_unsigned()||!j.contains("ok")||!j["ok"].is_boolean()) return;
@@ -1773,10 +1870,11 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     std::string t=auth_->login(ip,str("password"),why,retry);
     if (t.empty()) {
       if (why=="locked") {
-        if (retry>0&&str("password").size()) auth_->audit(ip,"login refused: locked out for "+std::to_string(retry)+" s");
+        if (retry>0&&str("password").size()) {auth_->audit(ip,"login refused: locked out for "+std::to_string(retry)+" s"); note("login","",ip);}
         return reply(429,"Too Many Requests",{{"error","locked"},{"retry_s",retry}});
       }
       auth_->audit(ip,"login failed (wrong password)");
+      note("login","",ip);
       log(lvl::warn,"Dashboard login failed from "+ip);
       return reply(401,"Unauthorized",{{"error","wrong"}});
     }
@@ -1924,6 +2022,12 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     auth_->audit(ip,"block list \""+b.name+"\" "+(b.on?"on":"off")+" for "+who+": "+list);
     return reply(200,"OK",{{"ok",true},{"id",b.id},{"apps",b.apps},{"sites",b.sites}});
   }
+  if (post&&u=="/notify") {
+    const std::string kind=str("kind"); const bool on=j.contains("on")&&j["on"]==true;
+    if (!set_notify(kind,on)) return reply(400,"Bad Request",{{"error","unknown kind"}});
+    auth_->audit(ip,"notification \""+kind+"\" "+(on?"on":"off"));
+    return reply(200,"OK",{{"ok",true},{"notify",notify()}});
+  }
   if (post&&u=="/webfilter") {
     const bool on=j.contains("on")&&j["on"]==true;
     const std::string dns=str("dns"),why=set_web(on,dns);
@@ -2020,6 +2124,28 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     if (body.empty()) body=json{{"type","snapshot"},{"ts",now},{"machines",json::array()},{"removed",json::array()}}.dump();
     head["Content-Type"]="application/json";
     return std::make_shared<ix::HttpResponse>(200,"OK",ix::HttpErrorCode::Ok,head,body);
+  }
+  if (!post&&(u=="/timeline"||u.rfind("/timeline?",0)==0)) {
+    tl_query q;
+    auto param=[&](const std::string&k){
+      std::string v;
+      for (size_t p=u.find('?');p!=std::string::npos;) {
+        const size_t e=u.find('&',p+1);
+        const std::string kv=u.substr(p+1,e==std::string::npos?e:e-p-1);
+        if (kv.rfind(k+"=",0)==0&&url_dec(kv.substr(k.size()+1),v)) return v;
+        p=e;
+      }
+      return std::string();
+    };
+    q.cat=param("cat"); q.pc=param("pc"); q.text=param("q"); q.day=param("day");
+    const std::string from=param("before");
+    if (from.size()>15||from.find_first_not_of("0123456789")!=std::string::npos||(!q.day.empty()&&!shaped(q.day,"dddd-dd-dd"))||q.text.size()>200)
+      return reply(400,"Bad Request",{{"error","bad query"}});
+    if (!from.empty()) q.before=std::stoull(from);
+    uint64_t next=0;
+    json a=json::array();
+    for (auto&e:read_timeline(exe_dir()+"/audit.log",q,next)) a.push_back({{"t",e.time},{"by",e.by},{"cat",e.cat},{"ev",e.ev},{"pc",e.pc},{"what",e.what}});
+    return reply(200,"OK",{{"entries",a},{"next",next}});
   }
   const std::string hp="/history?id=";
   if (!post&&u.compare(0,hp.size(),hp)==0) {

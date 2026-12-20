@@ -14,6 +14,7 @@
 #include "desk.hpp"
 #include "lock.hpp"
 #include "block.hpp"
+#include "events.hpp"
 #include "remote.hpp"
 #include "screens.hpp"
 #include "common/tlspin.hpp"
@@ -49,6 +50,9 @@ int main(int argc, char *argv[]) {
   int stau=ghn(hn,sizeof(hn));
   if (stau!=0) std::strcpy(hn, "unknown");
   std::signal(SIGINT, hde);
+#ifndef _WIN32
+  for (int s:{SIGTERM,SIGHUP}) std::signal(s,hde);   // a shutdown, or the desktop's end
+#endif
   std::string id=hn,port="8080",host="127.0.0.1",surl,pin,joinkey,keyfile=exe_dir()+"/agent.key";
   bool id_given=false;
   bool no_view=false;                    // --no-view: refuse screen viewing
@@ -205,11 +209,17 @@ int main(int argc, char *argv[]) {
       ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));
     } catch (const json::exception&e) {std::cerr<<"JSON ERROR: "<<e.what()<<'\n';}
   };
+  // shutdown, crashes and administrator prompts, for the teacher's notifications
+  const bad_end crash=last_bad_end();
+  auto tell_crash=[&ws,&crash] {if (crash.at) ws.send(json{{"type","event"},{"kind","crash"},{"what",crash.what},{"at",crash.at}}.dump());};
   // signing in (see README "Joining and keys"): the server says hello with a random nonce,
   // the agent answers with a signature, and metrics only count after "ok" / "welcome"
   std::atomic<bool> authed{false};
   std::mutex km;                         // guards sk, have_key, nonce
   std::string nonce;
+  Events events([&ws,&authed](const std::string&kind,const std::string&what){
+    if (authed) ws.send(json{{"type","event"},{"kind",kind},{"what",what}}.dump(-1,' ',false,json::error_handler_t::replace));
+  });
   if (!have_key) sk={pin,id,""};
   ws.setOnMessageCallback([&](const ix::WebSocketMessagePtr& msg){
     switch (msg->type) {
@@ -240,10 +250,12 @@ int main(int argc, char *argv[]) {
           else std::cout<<"Joined. This pc's own key is saved in "<<keyfile<<" (--join-key is no longer needed)\n";
           authed=true;
           send_head();
+          tell_crash();
         } else if (type=="ok") {
           authed=true;
           std::cout<<"Signed in as "<<id<<'\n';
           send_head();
+          tell_crash();
         } else if (type=="rekey") {
           // save first, then confirm: until the server sees the confirmation it keeps the old key
           stored_key nk{pin,id,m.value("key","")};
@@ -323,6 +335,7 @@ int main(int argc, char *argv[]) {
     }
   });
   ws.start();
+  events.start();
   col cor;
   auto seen=std::chrono::steady_clock::now();   // the server, while locked or blocking
   while (r) {
@@ -360,6 +373,11 @@ int main(int argc, char *argv[]) {
     }
   }
   std::cerr<<"Stopping agent...\n";
+  if (const std::string how=authed?pc_ending():"";!how.empty()) {
+    ws.send(json{{"type","event"},{"kind",how},{"what",""}}.dump());
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  }
+  events.stop();
   streamer.off();
   streamer.stop();
   remote.stop();
