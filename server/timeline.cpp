@@ -7,7 +7,7 @@ static std::string low(std::string s) {for (char&c:s) if (c>='A'&&c<='Z') c=(cha
 static std::string cat_of(const std::string&w) {
   static const struct {const char*start,*cat;} T[]={
     {"login","login"},{"logout","login"},{"password","login"},{"teacher password","login"},{"account ","login"},{"not allowed","login"},
-    {"agent ","agent"},{"key of ","agent"},{"revoked ","agent"},{"new join key","agent"},
+    {"agent ","agent"},{"helper of ","agent"},{"terminal ","term"},{"key of ","agent"},{"revoked ","agent"},{"new join key","agent"},
     {"watch ","view"},{"card previews","view"},{"full-resolution","view"},{"remote control","view"},{"list of open","view"},
     {"message to ","control"},{"lock ","control"},{"unlock ","control"},{"schedule","control"},
     {"blocked on ","block"},{"website ","block"},{"block list","block"}};
@@ -62,7 +62,7 @@ std::vector<tl_entry> read_timeline(const std::string&file,const tl_query&q,uint
       if (!from&&at) {rest=b.substr(0,stop); break;}
       tl_entry e;
       if (tl_parse(b.substr(from,stop-from),e)&&q.plain) {
-        if (e.cat=="login"||e.cat=="agent"||e.cat=="setup") e.cat.clear();
+        if (e.cat=="login"||e.cat=="agent"||e.cat=="setup"||e.cat=="term") e.cat.clear();
         const size_t a=e.by.find(" (");        // "name (address)"
         e.by=a!=std::string::npos?e.by.substr(0,a):e.by=="server"?e.by:"";
       }

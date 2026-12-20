@@ -59,7 +59,10 @@ def sign(key, msg):
 
 # ---------- websocket ----------
 class WS:
-    def __init__(self, host, port, path, pin, timeout=3):
+    binary = False                      # True: recv() gives binary frames too, as bytes
+    code = None                         # why the server closed it
+
+    def __init__(self, host, port, path, pin, timeout=3, headers=""):
         raw = socket.create_connection((host, port), timeout=timeout)
         s = TLS.wrap_socket(raw, server_hostname=host)
         if not pin_matches(pin, s.getpeercert(binary_form=True)):
@@ -67,7 +70,7 @@ class WS:
             raise Refused("The server's certificate does not match the pin (wrong pin, or not our server).")
         key = base64.b64encode(os.urandom(16)).decode()
         s.sendall((f"GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\n"
-                   f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+                   f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n{headers}\r\n").encode())
         resp = b""
         while b"\r\n\r\n" not in resp:
             chunk = s.recv(1024)
@@ -91,6 +94,9 @@ class WS:
 
     def send(self, text):
         self._send(0x1, text.encode())
+
+    def send_bin(self, data):
+        self._send(0x2, data)
 
     def _frame(self):
         """One complete frame from the buffer, or None."""
@@ -117,7 +123,10 @@ class WS:
                 op, payload = f
                 if op == 0x9:
                     self._send(0xA, payload)           # pong
+                elif op == 0x2 and self.binary:
+                    return payload
                 elif op == 0x8:
+                    self.code = struct.unpack(">H", payload[:2])[0] if len(payload) >= 2 else 0
                     raise ConnectionError("server closed the connection")
                 elif op == 0x1:
                     return payload.decode()

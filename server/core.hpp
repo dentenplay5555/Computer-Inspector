@@ -22,6 +22,7 @@
 #include "webfilter.hpp"
 #include "common/stream_proto.hpp"
 #include "common/remote_proto.hpp"
+#include "common/helper_proto.hpp"
 #include <ixwebsocket/IXHttp.h>
 
 namespace ix { class WebSocketServer; class HttpServer; class WebSocket; }
@@ -40,6 +41,7 @@ struct mah {
   std::string hit,hit_why; int64_t hit_at=0;   // the last blocked program there, why it could not be closed, when
   bool hit_site=false;     // it was a website
   bool web=false;          // it looks up names through the website filter
+  bool helper=false;       // its helper is connected (remote terminal)
   double cpu=0,ram=0,disk=0,rx=0,tx=0;
   int64_t l_s=0;
 };
@@ -183,7 +185,7 @@ private:
   int  may_watch(const std::string&id,bool&started);   // 200, 403, 404 or 429
   void send_stream(const std::string&id,bool on,int fps,int q,int w);  // call without mu_
   // tries: sign-in attempts on this connection; one that has not signed in after 10 s is closed
-  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false;};   // locks: knows the classroom lock
+  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's
   std::map<const void*,conn> conns_;  // agent connections, guarded by mu_
   std::unique_ptr<agent_keys> keys_;  // agents.json; has its own lock
   std::unique_ptr<auth> auth_;        // auth.json, sessions, audit.log; has its own lock
@@ -286,6 +288,16 @@ private:
   void view_msg(ix::WebSocket&ws,const std::string&txt);
   void view_end(const std::string&id,const ix::WebSocket*view,int code,const std::string&why);  // view: only if it is this one (nullptr: any)
   void remote_frame(ix::WebSocket&ws,const std::string&bin);
+  // remote terminal (README): a websocket on the dashboard's port, passed on to the helper of
+  // that computer. administrators only. what is typed and printed is never kept
+  struct rterm {std::shared_ptr<ix::WebSocket> view,helper; std::string pc,by,token,account; int64_t since=0; bool asked=false;};   // asked: an account was chosen
+  std::map<std::string,rterm> terms_;        // by the terminal's id; guarded by mu_
+  std::map<std::string,std::shared_ptr<ix::WebSocket>> helpers();   // computer id -> its helper. call without mu_
+  void term_open(const std::shared_ptr<ix::WebSocket>&ws,const std::string&ip,const std::string&uri,const std::string&cookie,const std::string&origin,const std::string&host);
+  void term_msg(const ix::WebSocket&ws,const std::string&data,bool binary);
+  void term_end(const std::string&t,int code,const std::string&why);
+  void helper_msg(ix::WebSocket&ws,const std::string&ip,const std::string&id,const std::string&type,const std::string&txt);
+  void helper_out(const ix::WebSocket&ws,const std::string&bin);
   bool meta_loaded_=false;
   std::mutex io_;                    // serializes writes of machines.json
   void load_meta();

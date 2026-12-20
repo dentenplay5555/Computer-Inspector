@@ -238,6 +238,25 @@ if(WIN32)
   endif()
 endif()
 
+# helper: a service with full rights on a student pc, for the remote terminal
+if(WIN32)
+  set(HELPER_PLATFORM helper/term_win.cpp)
+else()
+  set(HELPER_PLATFORM helper/term_posix.cpp)
+endif()
+add_executable(helper helper/main.cpp ${HELPER_PLATFORM} agent/pin.cpp agent/keystore.cpp common/tlspin.cpp common/keys.cpp common/exedir.cpp)
+target_link_libraries(helper PRIVATE ixwebsocket ${MBEDTLS_LIBS})
+target_include_directories(helper PRIVATE ${CMAKE_SOURCE_DIR})
+target_compile_options(helper PRIVATE ${WARN_FLAGS})
+if(WIN32)
+  target_link_libraries(helper PRIVATE ws2_32 advapi32 netapi32 secur32 userenv wtsapi32)
+elseif(NOT APPLE)
+  target_link_libraries(helper PRIVATE util)
+endif()
+if(MINGW)
+  target_link_options(helper PRIVATE -static)
+endif()
+
 add_executable(server
   server/main.cpp
   server/core.cpp
