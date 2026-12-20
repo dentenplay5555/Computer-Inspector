@@ -4,6 +4,7 @@
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
+#include "lock.hpp"
 #include "screen.hpp"
 #include "screens.hpp"
 #include <algorithm>
@@ -21,11 +22,14 @@ int64_t now_ms() {
 struct reply_t {
   dispatch_semaphore_t done=dispatch_semaphore_create(0);
   NSArray<SCDisplay*>* displays=nil;
+  NSArray<SCWindow*>* windows=nil;
   CGImageRef image=nullptr;
   NSString* error=nil;
   ~reply_t() {if (image) CGImageRelease(image);}
 };
 constexpr int64_t WAIT_NS=3*(int64_t)NSEC_PER_SEC;
+
+NSArray<SCWindow*>* covers=@[];               // of the classroom lock: the teacher sees what is underneath
 
 // all displays; empty if there is none or no permission
 NSArray<SCDisplay*>* find_displays(NSString*__strong* why) API_AVAILABLE(macos(14.0)) {
@@ -33,11 +37,16 @@ NSArray<SCDisplay*>* find_displays(NSString*__strong* why) API_AVAILABLE(macos(1
   [SCShareableContent getShareableContentExcludingDesktopWindows:YES onScreenWindowsOnly:YES
     completionHandler:^(SCShareableContent* c,NSError* e) {
       r->displays=c.displays;
+      r->windows=c.windows;
       if (e) r->error=e.localizedDescription;
       dispatch_semaphore_signal(r->done);
     }];
   if (dispatch_semaphore_wait(r->done,dispatch_time(DISPATCH_TIME_NOW,WAIT_NS))) {*why=@"timed out"; return nil;}
   if (!r->displays.count) *why=r->error?r->error:@"no display";
+  NSMutableArray<SCWindow*>* own=[NSMutableArray new];
+  const int lock=lock_pid();
+  for (SCWindow* w in r->windows) if (lock&&w.owningApplication.processID==lock) [own addObject:w];
+  covers=own;
   return r->displays;
 }
 // one display drawn into its place; points, not retina pixels: at most 640 are sent anyway
@@ -48,7 +57,7 @@ bool draw(SCDisplay* d,CGContextRef ctx,CGRect all) API_AVAILABLE(macos(14.0)) {
   cfg.height=(size_t)at.size.height;
   cfg.showsCursor=YES;
   auto r=std::make_shared<reply_t>();
-  [SCScreenshotManager captureImageWithFilter:[[SCContentFilter alloc] initWithDisplay:d excludingWindows:@[]] configuration:cfg
+  [SCScreenshotManager captureImageWithFilter:[[SCContentFilter alloc] initWithDisplay:d excludingWindows:covers] configuration:cfg
     completionHandler:^(CGImageRef img,NSError* e) {
       if (img) r->image=CGImageRetain(img);
       if (e) r->error=e.localizedDescription;
@@ -74,9 +83,12 @@ bool grab(std::vector<uint8_t>& rgb,int& w,int& h) {
       static NSArray<SCDisplay*>* displays=nil;
       static std::vector<CGRect> made_for;
       static int64_t next_try=0;
+      static int lock=0;
       static bool told=false;
       const auto now=places();
       if (now.size()!=made_for.size()||!std::equal(now.begin(),now.end(),made_for.begin(),CGRectEqualToRect)) displays=nil;
+      // the cover's windows have to be looked up again, also after it was made anew
+      if (lock!=lock_pid()) {lock=lock_pid(); displays=nil;}
       if (!displays.count) {
         if (now_ms()<next_try) return false;
         NSString* why=nil;

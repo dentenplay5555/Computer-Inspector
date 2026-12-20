@@ -517,7 +517,25 @@
     #rmsg { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; text-align: center; color: #fff; background: rgb(0 0 0 / .6); }
     #rmsg[hidden] { display: none; }
     #rstat { margin: 0; min-height: 1.4em; font-variant-numeric: tabular-nums; }
-    /* host control: message to one computer */
+    /* the whole room and the teacher's groups, one row each */
+    #groups { padding: 4px 16px 10px; margin-bottom: 16px; }
+    .grow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .grow .who { flex: 1 1 200px; min-width: 0; }
+    .grow .who b { display: block; overflow-wrap: anywhere; }
+    .grow .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+    .grow .btn:disabled { opacity: .5; cursor: default; }
+    .grow .btn.edit { margin: 0 -8px 0 0; width: 44px; min-height: 44px; }
+    #groups > .linkbtn { margin-top: 4px; }
+    .ltag { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; color: var(--text); white-space: nowrap; }
+    .ltag svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    #gdlg { width: min(520px, calc(100vw - 32px)); }
+    .pick { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 14px; font-size: 14px; font-weight: 600; }
+    #gpcs { max-height: min(320px, 40vh); overflow-y: auto; border: 1px solid var(--off-line); border-radius: 8px; padding: 4px 12px; }
+    #gpcs label { display: flex; align-items: center; gap: 10px; min-height: 40px; margin: 0; font-weight: 400; cursor: pointer; }
+    #gpcs input { width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
+    #gpcs .small { margin: 0 0 0 auto; }
+    #gdel { margin-right: auto; }
+    /* host control: message to one computer, a group or all */
     #cdlg { width: min(520px, calc(100vw - 32px)); }
     #ctext { width: 100%; box-sizing: border-box; }
     @media (max-width: 600px) {
@@ -579,6 +597,7 @@
     </div>
     <p class="note" id="lnote" hidden></p>
     <div id="alerts" role="status" hidden></div>
+    <section class="panel" id="groups" hidden></section>
     <div class="mapbar" id="mapbar" hidden>
       <span id="mapmsg" role="status" aria-live="polite"></span>
       <button type="button" class="btn ico" id="edopen"></button>
@@ -682,6 +701,21 @@
         <div class="acts">
           <button type="button" class="btn" id="ccancel"></button>
           <button type="submit" class="btn primary" id="csend"></button>
+        </div>
+      </form>
+    </dialog>
+    <dialog class="ask" id="gdlg" aria-labelledby="gq">
+      <form id="groupform" novalidate>
+        <h2 id="gq"></h2>
+        <label for="gname" id="gnamel"></label>
+        <input type="text" id="gname" maxlength="40" autocomplete="off">
+        <div class="pick"><span id="gpcsl"></span><button type="button" class="linkbtn" id="gall"></button></div>
+        <div id="gpcs" role="group" aria-labelledby="gpcsl"></div>
+        <p class="err" id="gerr2" role="alert"></p>
+        <div class="acts">
+          <button type="button" class="btn danger" id="gdel"></button>
+          <button type="button" class="btn" id="gcancel"></button>
+          <button type="submit" class="btn primary" id="gsave"></button>
         </div>
       </form>
     </dialog>
@@ -854,12 +888,18 @@
     msgBtn: "ส่งข้อความ", msgTitle: n => `ส่งข้อความถึง ${n}`, msgLabel: "ข้อความ",
     msgHint: "แสดงเป็นหน้าต่างบนเครื่องนักเรียนจนกว่าจะกดปิด (ไม่เกิน 500 ตัวอักษร) และระบบบันทึกไว้ในประวัติ",
     msgSend: "ส่ง", msgEmpty: "พิมพ์ข้อความก่อนส่ง", msgDone: x => `ส่งข้อความถึง ${x.n} แล้ว`,
-    lockBtn: "ล็อกหน้าจอ", lockTitle: n => `ล็อกหน้าจอของ ${n}?`,
-    lockBody: "นักเรียนต้องใช้รหัสผ่านของตัวเองเพื่อปลดล็อก งานที่เปิดไว้ยังอยู่ครบ และระบบบันทึกไว้ในประวัติ",
-    lockYes: "ล็อกหน้าจอ", lockDone: x => `ล็อกหน้าจอของ ${x.n} แล้ว`,
+    msgLocked: "เครื่องที่ล็อกอยู่จะเห็นข้อความหลังปลดล็อก",
+    lockBtn: "ล็อก", unlockBtn: "ปลดล็อก", lockTag: "ล็อกอยู่", unlockLater: x => `${x.n} จะปลดล็อกเมื่อกลับมาออนไลน์`,
+    lockDone: x => `ล็อก ${x.n} แล้ว จอถูกบัง เมาส์และคีย์บอร์ดใช้ไม่ได้จนกว่าจะปลดล็อก`, unlockDone: x => `ปลดล็อก ${x.n} แล้ว`,
+    allPcs: "ทุกเครื่อง", gNew: "สร้างกลุ่ม", gNewTitle: "สร้างกลุ่ม", gEditTitle: n => `แก้ไขกลุ่ม ${n}`, gName: "ชื่อกลุ่ม", gPcs: "เครื่องในกลุ่ม",
+    gAll: "เลือกทั้งหมด", gNone: "ไม่เลือกเลย", gDel: "ลบกลุ่ม", gDelTitle: n => `ลบกลุ่ม ${n}?`, gDelBody: "ลบเฉพาะกลุ่ม เครื่องในกลุ่มยังอยู่บนแดชบอร์ดเหมือนเดิม",
+    gErr: { "no name": "ตั้งชื่อกลุ่มก่อน", "too long": "ชื่อยาวเกินไป", "name taken": "มีกลุ่มชื่อนี้แล้ว", "too many": "มีกลุ่มครบจำนวนแล้ว (50)", "": "บันทึกไม่สำเร็จ" },
+    gCount: (n, on, lk) => `${n} เครื่อง · ออนไลน์ ${on}${lk ? ` · ล็อกอยู่ ${lk}` : ""}`, gEmpty: "ยังไม่มีเครื่องในกลุ่มนี้",
+    gLockTitle: (n, k) => `ล็อก ${n} (${k} เครื่อง)?`, gLockBody: "จอจะถูกบัง เมาส์และคีย์บอร์ดใช้ไม่ได้จนกว่าจะปลดล็อก งานที่เปิดไว้ยังอยู่ครบ", gLockYes: "ล็อกทั้งหมด",
+    gRes: x => `${{ message: "ส่งข้อความถึง", lock: "ล็อก", unlock: "ปลดล็อก" }[x.act]} ${x.n} แล้ว: ${x.done} จาก ${x.total} เครื่อง${x.off ? ` · ออฟไลน์ ${x.off}` : ""}${x.bad.length ? ` · ไม่สำเร็จ: ${x.bad.join(", ")}` : ""}`,
     ctlFail: x => `${x.n}: ${({
       403: "เครื่องนี้ปฏิเสธการควบคุม (--no-control)", 404: "ไม่พบเครื่องนี้", 409: "เครื่องนี้ออฟไลน์อยู่",
-      429: "ส่งถี่เกินไป รอ 2 วินาทีแล้วลองใหม่", 502: "ทำบนเครื่องนักเรียนไม่สำเร็จ", 504: "เครื่องไม่ตอบ (agent อาจเป็นรุ่นเก่า)",
+      429: "ส่งถี่เกินไป รอ 2 วินาทีแล้วลองใหม่", 502: "ทำบนเครื่องนักเรียนไม่สำเร็จ", 501: "agent บนเครื่องนี้เป็นรุ่นเก่า ล็อกไม่ได้ ให้อัปเดตแล้วเปิดใหม่", 504: "เครื่องไม่ตอบ",
       401: "หมดเวลาการเข้าสู่ระบบ" })[x.st] || "ไม่สำเร็จ"}${x.why ? ` (${x.why})` : ""}`,
   });
   Object.assign(TXT.en, {
@@ -879,12 +919,18 @@
     msgBtn: "Message", msgTitle: n => `Message to ${n}`, msgLabel: "Message",
     msgHint: "Shown in a window on the student's computer until they close it (500 characters at most), and logged.",
     msgSend: "Send", msgEmpty: "Type a message first", msgDone: x => `Message sent to ${x.n}`,
-    lockBtn: "Lock screen", lockTitle: n => `Lock the screen of ${n}?`,
-    lockBody: "The student unlocks it with their own password; open work stays as it is. This is logged.",
-    lockYes: "Lock screen", lockDone: x => `${x.n}'s screen is locked`,
+    msgLocked: "Locked computers show it once they are unlocked.",
+    lockBtn: "Lock", unlockBtn: "Unlock", lockTag: "Locked", unlockLater: x => `${x.n} will be unlocked when it is back online`,
+    lockDone: x => `${x.n} is locked: its screen is covered, and its mouse and keyboard do nothing until you unlock it`, unlockDone: x => `${x.n} is unlocked`,
+    allPcs: "All computers", gNew: "New group", gNewTitle: "New group", gEditTitle: n => `Edit group ${n}`, gName: "Group name", gPcs: "Computers in this group",
+    gAll: "Select all", gNone: "Select none", gDel: "Delete group", gDelTitle: n => `Delete the group ${n}?`, gDelBody: "Only the group goes away. Its computers stay on the dashboard as they are.",
+    gErr: { "no name": "Give the group a name", "too long": "That name is too long", "name taken": "There is already a group with this name", "too many": "There are already 50 groups", "": "Could not save" },
+    gCount: (n, on, lk) => `${n} computer${n === 1 ? "" : "s"} · ${on} online${lk ? ` · ${lk} locked` : ""}`, gEmpty: "No computers in this group yet",
+    gLockTitle: (n, k) => `Lock ${n} (${k} computer${k === 1 ? "" : "s"})?`, gLockBody: "Their screens are covered, and their mouse and keyboard do nothing until you unlock them. Open work stays as it is.", gLockYes: "Lock them",
+    gRes: x => `${{ message: "Message sent to", lock: "Locked", unlock: "Unlocked" }[x.act]} ${x.n}: ${x.done} of ${x.total} computers${x.off ? ` · ${x.off} offline` : ""}${x.bad.length ? ` · not done: ${x.bad.join(", ")}` : ""}`,
     ctlFail: x => `${x.n}: ${({
       403: "this computer refuses control (--no-control)", 404: "unknown computer", 409: "the computer is offline",
-      429: "too soon, wait 2 seconds and try again", 502: "it did not work on the computer", 504: "no answer (the agent may be too old)",
+      429: "too soon, wait 2 seconds and try again", 502: "it did not work on the computer", 501: "the agent there is an older version that cannot lock. Update and restart it", 504: "no answer",
       401: "your session ended" })[x.st] || "it did not work"}${x.why ? ` (${x.why})` : ""}`,
   });
   const STATES = ["ok", "warn", "crit", "offline"];
@@ -953,6 +999,7 @@
   // simple stroke icons drawn for this page (24x24 grid)
   const ICON = {
     alert: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5L2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></svg>`,
+    lock: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>`,
     expand: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>`,
     screen: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/></svg>`,
     globe: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>`,
@@ -1047,6 +1094,29 @@
     if (h < 24) return m % 60 ? `${h} ${U.h} ${m % 60} ${U.m}` : `${h} ${U.h}`;
     return h % 24 ? `${d} ${U.d(d)} ${h % 24} ${U.h}` : `${d} ${U.d(d)}`;
   }
+  const busy = new Set();       // data-keys of lock buttons waiting for their answer
+  const lockTag = () => `<span class="ltag">${ICON.lock}${esc(t().lockTag)}</span>`;
+  // the whole room, then the teacher's groups: what can be done to all of them at once
+  const groupList = () => lastDt && Array.isArray(lastDt.groups) ? lastDt.groups : [];
+  function membersOf(gid) {     // "*": every computer
+    const ms = lastDt ? lastDt.machines : [];
+    if (gid === "*") return ms;
+    const g = groupList().find(x => x.id === gid), in_ = new Set(g ? g.ids : []);
+    return ms.filter(m => in_.has(m.id));
+  }
+  const groupName = gid => gid === "*" ? t().allPcs : (groupList().find(x => x.id === gid) || { name: gid }).name;
+  function groupsHTML() {
+    const T = t();
+    if (!can || !lastDt || !Array.isArray(lastDt.groups) || !lastDt.machines.length) return "";
+    const row = gid => {
+      const ms = membersOf(gid), on = ms.filter(m => m.status !== "offline").length, lk = ms.filter(m => m.locked).length, k = esc(gid), wait = busy.has("g:" + gid);
+      const b = (key, text, ok) => `<button type="button" class="btn" data-key="${key}:${k}"${ok && !wait ? "" : " disabled"}>${esc(text)}</button>`;
+      return `<div class="grow"><div class="who"><b>${esc(groupName(gid))}</b><span class="small">${esc(ms.length ? T.gCount(ms.length, on, lk) : T.gEmpty)}</span></div>
+        <div class="acts">${b("gmsg", T.msgBtn, on)}${b("glock", T.lockBtn, on && ms.some(m => !m.locked && m.status !== "offline"))}${b("gunlock", T.unlockBtn, lk)}${gid === "*" ? "" :
+          `<button type="button" class="btn edit" data-key="gedit:${k}" aria-label="${esc(T.gEditTitle(groupName(gid)))}" title="${esc(T.gEditTitle(groupName(gid)))}">${ICON.pencil}</button>`}</div></div>`;
+    };
+    return ["*", ...groupList().map(g => g.id)].map(row).join("") + `<button type="button" class="linkbtn" data-key="gnew">+ ${esc(T.gNew)}</button>`;
+  }
   function card(m, inAlert) {
     const T = t(), st = STATES.includes(m.status) ? m.status : "offline", g = alertTag(inAlert && inAlert.get(m.id));
     const off = st === "offline";
@@ -1062,12 +1132,12 @@
     return `<article class="card ${st}${g.cls}"${g.title}>
       ${g.tag}
       <div class="head"><div class="name">${esc(nm(m))}</div>${edit}</div>
-      <div class="sub"><span class="state ${st}"><span class="dot"></span>${esc(T[st])}</span><span class="meta">${meta}</span></div>
+      <div class="sub"><span class="state ${st}"><span class="dot"></span>${esc(T[st])}</span>${m.locked ? lockTag() : ""}<span class="meta">${meta}</span></div>
       <div class="spec">${spec}</div>
       ${off ? "" : `<button type="button" class="prev" data-key="watch:${esc(m.id)}" aria-label="${esc(T.prevOpen(nm(m)))}" title="${esc(T.prevOpen(nm(m)))}"><span class="cue" aria-hidden="true">${ICON.expand}${esc(T.prevCue)}</span></button>`}
-      ${off || !can ? "" : `<div class="watchrow">
-        <button type="button" class="btn" data-key="msg:${esc(m.id)}">${esc(T.msgBtn)}</button>
-        <button type="button" class="btn danger" data-key="lock:${esc(m.id)}">${esc(T.lockBtn)}</button></div>`}
+      ${!can || (off && !m.locked) ? "" : `<div class="watchrow">
+        ${off ? "" : `<button type="button" class="btn" data-key="msg:${esc(m.id)}">${esc(T.msgBtn)}</button>`}
+        <button type="button" class="btn" data-key="lock:${esc(m.id)}"${busy.has("lock:" + m.id) ? " disabled" : ""}>${esc(m.locked ? T.unlockBtn : T.lockBtn)}</button></div>`}
       ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ""}
       ${off ? `<div class="offrow small">${esc(T.noData(fmtDur(m.age)))}</div>` : ""}
       <div class="metrics">
@@ -1153,7 +1223,7 @@
         : (Array.isArray(m.abn) && m.abn.length) ? `<span class="flag">${esc(T.abn)}</span>`
         : `<span>CPU ${Number(m.cpu).toFixed(0)}%</span>`;
       return `<div class="seat ${st}${g.cls}" style="grid-column:${s.c + 1};grid-row:${s.r + 1}"${g.title}>
-        <b>${esc(m && m.name ? m.name : s.id)}</b><span>${esc(info)}</span>${extra}${g.tag}</div>`;
+        <b>${esc(m && m.name ? m.name : s.id)}</b><span>${esc(info)}</span>${extra}${m && m.locked ? lockTag() : ""}${g.tag}</div>`;
     }).join("");
     const out = ms.filter(m => !inLayout.has(m.id));
     const outside = out.length
@@ -1767,6 +1837,9 @@
     const alh = !ed && lastDt && Array.isArray(lastDt.alerts) ? lastDt.alerts.map(alertHtml).join("") : "";
     $("alerts").hidden = !alh;
     setHTML($("alerts"), alh);
+    const gh = ed ? "" : groupsHTML();
+    $("groups").hidden = !gh;
+    setHTML($("groups"), gh);
     const ms = lastDt ? lastDt.machines : [];
     const n = { ok: 0, warn: 0, crit: 0, offline: 0 };
     for (const m of ms) if (m.status in n) n[m.status]++;
@@ -2217,21 +2290,40 @@
 
   // host control: POST /control waits for the computer's answer (up to 4 s), so the notice
   // says what really happened there
-  const ctlBtnOf = (kind, id) => [...document.querySelectorAll("button[data-key]")].find(b => b.dataset.key === kind + ":" + id);
-  let cId = null;               // computer the message pop-up is for
+  let cTo = null;               // the button the message pop-up came from: "msg:<id>" or "gmsg:<group>"
   function labelOf(id) { const m = lastDt && lastDt.machines.find(x => x.id === id); return m ? nm(m) : id; }
+  const cut = key => [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
+  const keyBtn = key => [...document.querySelectorAll("button[data-key]")].find(b => b.dataset.key === key);
   function ctlNotice(r, id, doneKey) {
     const n = labelOf(id);
     notice = r.ok ? { key: doneKey, id: { n } } : { key: "ctlFail", id: { n, st: r.status, why: r.why }, bad: true };
     render();
     $("noticex").focus();
   }
-  function openMsg(id) {
-    const T = t();
-    cId = id;
-    $("cq").textContent = T.msgTitle(labelOf(id));
+  // to a group ("*": all). the server answers for each computer; offline ones are only counted
+  async function groupCtl(gid, action, text) {
+    busy.add("g:" + gid); render();
+    const r = await post("/control", { ...(gid === "*" ? { all: true } : { group: gid }), action, ...(text ? { text } : {}) });
+    busy.delete("g:" + gid);
+    const n = groupName(gid), j = r.j || {};
+    if (!r.ok) notice = { key: "ctlFail", id: { n, st: r.status, why: r.why }, bad: true };
+    else {
+      const done = new Set(j.done || []), off = (j.failed || []).filter(x => x.st === 409), rest = (j.failed || []).filter(x => x.st !== 409);
+      if (action !== "message" && lastDt) for (const m of lastDt.machines) if (done.has(m.id)) m.locked = action === "lock";
+      notice = { key: "gRes", id: { act: action, n, done: done.size, total: done.size + off.length + rest.length, off: off.length,
+        bad: rest.map(x => t().ctlFail({ n: labelOf(x.id), st: x.st, why: x.why })) }, bad: rest.length > 0 };
+    }
+    render();
+    $("noticex").focus();
+    return r;
+  }
+  function openMsg(key) {
+    const T = t(), [kind, id] = cut(key), one = kind === "msg";
+    const ms = one ? lastDt.machines.filter(m => m.id === id) : membersOf(id);
+    cTo = key;
+    $("cq").textContent = T.msgTitle(one ? labelOf(id) : groupName(id));
     $("ctextl").textContent = T.msgLabel;
-    $("chint").textContent = T.msgHint;
+    $("chint").textContent = T.msgHint + (ms.some(m => m.locked) ? " " + T.msgLocked : "");
     $("ccancel").textContent = T.mCancel;
     $("csend").textContent = T.msgSend;
     $("cerr").textContent = "";
@@ -2241,19 +2333,21 @@
     $("ctext").focus();
   }
   function closeMsg(refocus) {
-    const id = cId;
-    cId = null;
+    const key = cTo;
+    cTo = null;
     if ($("cdlg").open) $("cdlg").close();
-    if (refocus && id) { const b = ctlBtnOf("msg", id); if (b) b.focus(); }
+    if (refocus && key) { const b = keyBtn(key); if (b) b.focus(); }
   }
   async function sendMsg() {
-    const id = cId, text = $("ctext").value.trim();
-    if (!id) return;
+    const key = cTo, text = $("ctext").value.trim();
+    if (!key) return;
     if (!text) { $("cerr").textContent = t().msgEmpty; $("ctext").focus(); return; }
+    const [kind, id] = cut(key);
+    if (kind === "gmsg") { closeMsg(false); groupCtl(id, "message", text); return; }
     $("csend").disabled = true;
     const r = await post("/control", { id, action: "message", text });
     $("csend").disabled = false;
-    if (cId !== id) return;                       // closed meanwhile
+    if (cTo !== key) return;                      // closed meanwhile
     if (!r.ok && (r.status === 400 || r.status === 429)) {   // fixable here: keep the text
       $("cerr").textContent = r.status === 400 ? (r.error || t().msgEmpty) : t().ctlFail({ n: labelOf(id), st: 429 });
       return;
@@ -2261,13 +2355,85 @@
     closeMsg(false);
     ctlNotice(r, id, "msgDone");
   }
-  async function lockScreen(id) {
-    const T = t();
-    const ok = await ask({ title: T.lockTitle(labelOf(id)), body: T.lockBody, yes: T.lockYes, no: T.mCancel, back: () => ctlBtnOf("lock", id) });
-    if (!ok) return;
-    const r = await post("/control", { id, action: "lock" });
-    ctlNotice(r, id, "lockDone");
+  async function lockOne(id) {
+    const m = lastDt && lastDt.machines.find(x => x.id === id), key = "lock:" + id;
+    if (!m || busy.has(key)) return;
+    const on = !m.locked;
+    busy.add(key); render();
+    const r = await post("/control", { id, action: on ? "lock" : "unlock" });
+    busy.delete(key);
+    const now = lastDt && lastDt.machines.find(x => x.id === id);
+    if (r.ok && now) now.locked = on;
+    ctlNotice(r, id, on ? "lockDone" : m.status === "offline" ? "unlockLater" : "unlockDone");
   }
+  async function lockGroup(gid) {
+    const T = t(), k = membersOf(gid).filter(m => m.status !== "offline").length;
+    if (await ask({ title: T.gLockTitle(groupName(gid), k), body: T.gLockBody, yes: T.gLockYes, no: T.mCancel, back: () => keyBtn("glock:" + gid) })) groupCtl(gid, "lock");
+  }
+  // the group pop-up: its name and which computers are in it
+  let gEdit = null;             // group being changed; "" for a new one; null: closed
+  const gBoxes = () => [...$("gpcs").querySelectorAll("input")];
+  function gAllText() { $("gall").textContent = gBoxes().every(x => x.checked) ? t().gNone : t().gAll; }
+  function openGroup(gid) {
+    const T = t(), g = groupList().find(x => x.id === gid), in_ = new Set(g ? g.ids : []);
+    gEdit = g ? gid : "";
+    $("gq").textContent = g ? T.gEditTitle(g.name) : T.gNewTitle;
+    $("gnamel").textContent = T.gName; $("gpcsl").textContent = T.gPcs;
+    $("gdel").textContent = T.gDel; $("gdel").hidden = !g;
+    $("gcancel").textContent = T.mCancel; $("gsave").textContent = T.mSave;
+    $("gname").value = g ? g.name : "";
+    $("gerr2").textContent = "";
+    $("gpcs").innerHTML = lastDt.machines.map(m => `<label><input type="checkbox" value="${esc(m.id)}"${in_.has(m.id) ? " checked" : ""}><span>${esc(nm(m))}</span>${
+      m.status === "offline" ? `<span class="small">${esc(T.offline)}</span>` : m.name ? `<span class="small">${esc(m.id)}</span>` : ""}</label>`).join("");
+    gAllText();
+    $("gdlg").showModal();
+    $("gname").focus();
+  }
+  function closeGroup(refocus) {
+    const key = gEdit ? "gedit:" + gEdit : "gnew";
+    gEdit = null;
+    if ($("gdlg").open) $("gdlg").close();
+    if (refocus) { const b = keyBtn(key); if (b) b.focus(); }
+  }
+  async function saveGroup() {
+    const T = t(), name = $("gname").value.trim(), g = groupList().find(x => x.id === gEdit);
+    // removed computers are not in the list, but stay in the group for when they are added back
+    const shown = new Set(gBoxes().map(x => x.value)), ids = [...gBoxes().filter(x => x.checked).map(x => x.value), ...(g ? g.ids.filter(x => !shown.has(x)) : [])];
+    if (!name) { $("gerr2").textContent = T.gErr["no name"]; $("gname").focus(); return; }
+    $("gsave").disabled = true;
+    const r = await post("/group", { id: gEdit, name, ids });
+    $("gsave").disabled = false;
+    if (!r.ok) { $("gerr2").textContent = T.gErr[r.error] || T.gErr[""]; return; }
+    if (g) { g.name = name; g.ids = ids; } else if (lastDt) lastDt.groups = [...groupList(), { id: r.j.id, name, ids }];
+    render();
+    closeGroup(true);
+  }
+  async function dropGroup() {
+    const T = t(), gid = gEdit, n = groupName(gid);
+    closeGroup(false);
+    if (!await ask({ title: T.gDelTitle(n), body: T.gDelBody, yes: T.gDel, no: T.mCancel, back: () => keyBtn("gedit:" + gid) })) return;
+    const r = await post("/group/delete", { id: gid });
+    if (r.ok && lastDt) lastDt.groups = groupList().filter(x => x.id !== gid);
+    else if (!r.ok) notice = { key: "ctlFail", id: { n, st: r.status, why: "" }, bad: true };
+    render();
+    const b = keyBtn("gnew"); if (b) b.focus();
+  }
+  $("groupform").addEventListener("submit", e => { e.preventDefault(); saveGroup(); });
+  $("gcancel").addEventListener("click", () => closeGroup(true));
+  $("gdel").addEventListener("click", dropGroup);
+  $("gdlg").addEventListener("cancel", e => { e.preventDefault(); closeGroup(true); });
+  $("gpcs").addEventListener("change", gAllText);
+  $("gall").addEventListener("click", () => { const all = gBoxes().every(x => x.checked); for (const x of gBoxes()) x.checked = !all; gAllText(); });
+  $("groups").addEventListener("click", e => {
+    const b = e.target.closest("button[data-key]");
+    if (!b) return;
+    if (b.dataset.key === "gnew") return openGroup("");
+    const [kind, gid] = cut(b.dataset.key);
+    if (kind === "gmsg") openMsg(b.dataset.key);
+    else if (kind === "glock") lockGroup(gid);
+    else if (kind === "gunlock") groupCtl(gid, "unlock");
+    else if (kind === "gedit") openGroup(gid);
+  });
   $("cform").addEventListener("submit", e => { e.preventDefault(); sendMsg(); });
   $("ccancel").addEventListener("click", () => closeMsg(true));
   $("cdlg").addEventListener("cancel", e => { e.preventDefault(); closeMsg(true); });
@@ -2281,9 +2447,9 @@
       return m && m.remote ? openHd(id) : openView(id);
     }
     const c = e.target.closest("button[data-key^='msg:']");
-    if (c) return openMsg(c.dataset.key.slice(4));
+    if (c) return openMsg(c.dataset.key);
     const l = e.target.closest("button[data-key^='lock:']");
-    if (l) lockScreen(l.dataset.key.slice(5));
+    if (l) lockOne(l.dataset.key.slice(5));
   });
   $("alerts").addEventListener("click", e => {
     if (!e.target.closest("button[data-key='alert-map']")) return;

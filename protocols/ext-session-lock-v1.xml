@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="ext_session_lock_v1">
+  <interface name="ext_session_lock_manager_v1" version="1">
+    <request name="destroy" type="destructor"/>
+    <request name="lock">
+      <arg name="id" type="new_id" interface="ext_session_lock_v1"/>
+    </request>
+  </interface>
+  <interface name="ext_session_lock_v1" version="1">
+    <request name="destroy" type="destructor"/>
+    <event name="locked"/>
+    <event name="finished"/>
+    <request name="get_lock_surface">
+      <arg name="id" type="new_id" interface="ext_session_lock_surface_v1"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="output" type="object" interface="wl_output"/>
+    </request>
+    <request name="unlock_and_destroy" type="destructor"/>
+  </interface>
+  <interface name="ext_session_lock_surface_v1" version="1">
+    <request name="destroy" type="destructor"/>
+    <request name="ack_configure">
+      <arg name="serial" type="uint"/>
+    </request>
+    <event name="configure">
+      <arg name="serial" type="uint"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+    </event>
+  </interface>
+</protocol>

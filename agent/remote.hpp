@@ -20,6 +20,7 @@ public:
   void start();
   void stop();                               // call before ws.stop()
   void handle(const std::string& type,const nlohmann::json& j);   // only after signing in
+  void reopen() {if (on_) switch_=true;}     // begin capturing anew
   void off();                                // also when the connection is lost
   std::atomic<bool> disabled{false};         // --no-remote / --no-view
   std::atomic<bool> no_input{false};         // --no-control

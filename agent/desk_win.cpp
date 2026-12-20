@@ -1,4 +1,4 @@
-// desktop notices, messages and locking on windows. message boxes run on their own thread,
+// desktop notices and messages on windows. message boxes run on their own thread,
 // so the agent never waits for the student to close them
 #include "desk.hpp"
 #ifndef WIN32_LEAN_AND_MEAN
@@ -129,9 +129,4 @@ std::string desk_message(const std::string& title,const std::string& text) {
   } catch (...) {
     return "error";
   }
-}
-
-std::string desk_lock() {
-  if (LockWorkStation()) return "";
-  return "LockWorkStation failed (error "+std::to_string(GetLastError())+")";
 }

@@ -1,9 +1,8 @@
-// desktop notices, messages and locking on linux and macos. programs are started directly
+// desktop notices and messages on linux and macos. programs are started directly
 // (posix_spawn, no shell), and text only ever travels as an argument, so nothing in it is
 // run or interpreted
 #include "desk.hpp"
 #include <atomic>
-#include <chrono>
 #include <condition_variable>
 #include <cstdio>
 #include <fcntl.h>
@@ -14,9 +13,6 @@
 #include <thread>
 #include <unistd.h>
 #include <vector>
-#ifdef __APPLE__
-#include <dlfcn.h>
-#endif
 
 extern char** environ;
 
@@ -43,18 +39,6 @@ bool spawn_bg(const std::vector<std::string>& args,std::function<void()> done=nu
   if (pid<0) return false;
   std::thread([pid,done]{int st=0; waitpid(pid,&st,0); if (done) done();}).detach();   // no zombie
   return true;
-}
-// waits up to ms for it to end: its exit code, -1 if it could not be started, -2 if still running
-int spawn_wait(const std::vector<std::string>& args,int ms) {
-  pid_t pid=spawn(args);
-  if (pid<0) return -1;
-  for (int t=0;t<ms;t+=50) {
-    int st=0;
-    if (waitpid(pid,&st,WNOHANG)==pid) return WIFEXITED(st)?WEXITSTATUS(st):-3;
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  }
-  std::thread([pid]{int st=0; waitpid(pid,&st,0);}).detach();
-  return -2;
 }
 std::atomic<int> open_msgs{0};
 }
@@ -158,36 +142,6 @@ std::string desk_message(const std::string& title,const std::string& text) {
 #endif
     open_msgs--;
     return "cannot start osascript";
-  } catch (...) {
-    return "error";
-  }
-}
-
-std::string desk_lock() {
-  try {
-#ifdef __APPLE__
-    // the same call as the lock screen item in the apple menu (login.framework)
-    if (void* h=dlopen("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login",RTLD_LAZY)) {
-      using lock_fn=int(*)();
-      if (auto f=(lock_fn)dlsym(h,"SACLockScreenImmediate")) {f(); return "";}
-    }
-    // display sleep locks the screen when a password is required right after sleep
-    int rc=spawn_wait({"pmset","displaysleepnow"},3000);
-    return rc==0||rc==-2?std::string():"pmset failed";
-#else
-    // the first one that works: logind (most desktops), then the desktop's own lockers
-    const std::vector<std::vector<std::string>> ways={
-      {"loginctl","lock-session"},
-      {"xdg-screensaver","lock"},
-      {"gnome-screensaver-command","--lock"},
-      {"xscreensaver-command","-lock"},
-      {"dm-tool","lock"}};
-    for (const auto& w:ways) {
-      int rc=spawn_wait(w,3000);
-      if (rc==0||rc==-2) return "";
-    }
-    return "no screen locker answered (loginctl, xdg-screensaver, ...)";
-#endif
   } catch (...) {
     return "error";
   }
