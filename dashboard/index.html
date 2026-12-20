@@ -572,6 +572,11 @@
     /* blocked programs */
     #bdlg { width: min(560px, calc(100vw - 32px)); }
     .from { display: flex; gap: 8px; }
+    #pdlg h3 { margin: 16px 0 4px; font-size: 16px; }
+    .plist { list-style: none; margin: 8px 0 0; padding: 0; max-height: 230px; overflow-y: auto; }
+    .plist li { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 0; }
+    .plist li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .plist .btn { flex: none; }
     #blist { display: flex; flex-wrap: wrap; gap: 6px; max-height: 180px; overflow-y: auto; margin-top: 8px; }
     #blist .btn { min-height: 34px; padding: 4px 10px; font-size: 14px; font-weight: 400; }
     .hitrow { margin: 6px 0 0; overflow-wrap: anywhere; }
@@ -820,6 +825,21 @@
       </div>
       <div id="rbox" tabindex="-1"><canvas id="rcv" width="16" height="9"></canvas><p id="rmsg" role="status"></p></div>
       <p class="small" id="rstat"></p>
+    </dialog>
+    <dialog class="ask" id="pdlg" aria-labelledby="pq">
+      <div class="rbar">
+        <h2 id="pq"></h2>
+        <button type="button" class="btn" id="pfresh"></button>
+        <button type="button" class="btn" id="pclose"></button>
+      </div>
+      <p class="small" id="pstat" role="status"></p>
+      <h3 id="popenh"></h3>
+      <ul class="plist" id="popen"></ul>
+      <h3 id="pinsth"></h3>
+      <p class="small" id="phint"></p>
+      <label for="pfind" id="pfindl"></label>
+      <input type="text" id="pfind" autocomplete="off" spellcheck="false">
+      <ul class="plist" id="pinst"></ul>
     </dialog>
     <dialog class="ask" id="tdlg" aria-labelledby="ttl">
       <div class="rbar">
@@ -1221,6 +1241,18 @@
     uFail: "Could not save", uLoad: "Loading...", emptyTeacher: "Ask IT staff or an administrator to add the student computers.", roleNew: "An administrator changed the role of this account",
   });
   Object.assign(TXT.th, {
+    paBtn: "โปรแกรม", paTitle: n => `โปรแกรมบน ${n}`, paFresh: "อ่านใหม่", paClose: "ปิด", paOpen: "เปิดอยู่ตอนนี้", paInst: "ติดตั้งไว้", paFind: "ค้นหาโปรแกรม",
+    paHint: "โปรแกรมจะเปิดบนหน้าจอของนักเรียน ด้วยสิทธิ์ของนักเรียน", paNone: "ไม่พบโปรแกรม", paWait: "กำลังอ่านรายการ...", paBusy: n => `${n}...`,
+    paStart: "เปิด", paQuit: "ปิดโปรแกรม", paForce: "บังคับปิด", paForceTitle: n => `บังคับปิด ${n}?`, paForceBody: "งานที่ยังไม่ได้บันทึกในโปรแกรมนี้จะหายไป",
+    paStarted: n => `สั่งเปิด ${n} แล้ว`, paWaits: n => `${n} ยังไม่เปิด อาจกำลังรอรหัสผ่านผู้ดูแลบนเครื่องนั้น`, paGone: n => `ปิด ${n} แล้ว`, paStill: n => `${n} ยังเปิดอยู่ อาจกำลังถามนักเรียนว่าจะบันทึกงานหรือไม่`,
+  });
+  Object.assign(TXT.en, {
+    paBtn: "Programs", paTitle: n => `Programs on ${n}`, paFresh: "Refresh", paClose: "Close", paOpen: "Open now", paInst: "Installed", paFind: "Find a program",
+    paHint: "A program opens on the student's screen, with the student's rights.", paNone: "No programs found", paWait: "Reading the lists...", paBusy: n => `${n}...`,
+    paStart: "Launch", paQuit: "Quit", paForce: "Force quit", paForceTitle: n => `Force ${n} to quit?`, paForceBody: "Unsaved work in this program is lost.",
+    paStarted: n => `${n} was told to start`, paWaits: n => `${n} has not opened yet. It may be waiting for an administrator's password on that computer`, paGone: n => `${n} is closed`, paStill: n => `${n} is still open. It may be asking the student to save their work`,
+  });
+  Object.assign(TXT.th, {
     tmBtn: "เทอร์มินัล", tmTitle: n => `เทอร์มินัลบน ${n}`, tmWait: "กำลังเชื่อมต่อ...", tmAcc: "เปิดในชื่อบัญชี", tmOpen: "เปิดเทอร์มินัล", tmAgain: "เปิดใหม่",
     tmIntro: "คำสั่งจะทำงานบนเครื่องนั้นทันที นักเรียนมองไม่เห็นหน้าต่างนี้ ไทม์ไลน์บันทึกว่าใครเปิดเมื่อไร แต่ไม่บันทึกสิ่งที่พิมพ์",
     tmAdm: "ผู้ดูแล", tmStd: "ไม่ใช่ผู้ดูแล", tmHere: "กำลังใช้เครื่องอยู่",
@@ -1499,7 +1531,8 @@
         ${off ? "" : `<button type="button" class="btn" data-key="msg:${esc(m.id)}">${esc(T.msgBtn)}</button>`}
         <button type="button" class="btn" data-key="lock:${esc(m.id)}"${busy.has("lock:" + m.id) ? " disabled" : ""}>${esc(m.locked ? T.unlockBtn : T.lockBtn)}</button>
         ${off || !schedules() ? "" : `<button type="button" class="btn" data-key="sch:${esc(m.id)}">${esc(T.schBtn)}</button>`}
-        ${off || !admin ? "" : `<button type="button" class="btn" data-key="term:${esc(m.id)}">${esc(T.tmBtn)}</button>`}</div>`}
+        ${off || !admin ? "" : `<button type="button" class="btn" data-key="apps:${esc(m.id)}">${esc(T.paBtn)}</button>
+        <button type="button" class="btn" data-key="term:${esc(m.id)}">${esc(T.tmBtn)}</button>`}</div>`}
       ${hitHTML(m)}
       ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ""}
       ${off ? `<div class="offrow small">${esc(T.noData(fmtDur(m.age)))}</div>` : ""}
@@ -3405,6 +3438,82 @@
     if (!v.includes(b.dataset.app)) $("bapps").value = [...v, b.dataset.app].join("\n");
     b.disabled = true;
   });
+  // the programs pop-up. pa: the computer it shows, null: closed. still: asked to quit, but open
+  let pa = null;
+  const paErr = r => `${t().schFail[r.status] || t().blErr[""]}${r.j && r.j.why ? ` (${r.j.why})` : ""}`;
+  const paName = p => p.desc && p.desc.toLowerCase() !== p.name.toLowerCase() ? `${p.desc} (${p.name})` : p.name;
+  function paShow() {
+    const s = pa, T = t(); if (!s) return;
+    const key = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.p : "";
+    const row = (text, act, i, label, cls) => `<li><span>${esc(text)}</span><button type="button" class="btn${cls}" data-p="${act}:${i}" aria-label="${esc(`${label}: ${text}`)}"${s.busy ? " disabled" : ""}>${esc(label)}</button></li>`;
+    $("popen").innerHTML = !s.open ? "" : s.open.map((p, i) => s.still.has(p.name) ? row(paName(p), "force", i, T.paForce, " danger") : row(paName(p), "quit", i, T.paQuit, "")).join("") || `<li>${esc(T.blNone)}</li>`;
+    const q = $("pfind").value.trim().toLowerCase();
+    $("pinst").innerHTML = !s.inst ? "" : s.inst.map((p, i) => p.name.toLowerCase().includes(q) ? row(p.name, "start", i, T.paStart, "") : "").join("") || `<li>${esc(T.paNone)}</li>`;
+    if (key && !s.busy) { const b = $("pdlg").querySelector(`[data-p="${CSS.escape(key)}"]`); if (b) b.focus(); }
+  }
+  async function paLoad(s, both) {
+    const a = await post("/programs", { id: s.id });
+    if (pa !== s) return false;
+    if (!a.ok) { $("pstat").textContent = paErr(a); return false; }
+    s.open = a.j.programs.sort((x, y) => paName(x).localeCompare(paName(y)));
+    for (const n of s.still) if (!s.open.some(p => p.name === n)) s.still.delete(n);
+    paShow();
+    if (!both) return true;
+    const b = await post("/apps", { id: s.id });
+    if (pa !== s) return false;
+    if (!b.ok) { $("pstat").textContent = paErr(b); return false; }
+    s.inst = b.j.programs.sort((x, y) => x.name.localeCompare(y.name));
+    paShow();
+    return true;
+  }
+  async function paAll(s) {
+    s.busy = true; $("pfresh").disabled = true; $("pstat").textContent = t().paWait; paShow();
+    const ok = await paLoad(s, true);
+    if (pa !== s) return;
+    s.busy = false; $("pfresh").disabled = false; if (ok) $("pstat").textContent = ""; paShow();
+  }
+  function openApps(id) {
+    const T = t(), m = lastDt && lastDt.machines.find(x => x.id === id);
+    if (!m) return;
+    pa = { id, open: null, inst: null, still: new Set(), busy: false };
+    $("pq").textContent = T.paTitle(nm(m)); $("pfresh").textContent = T.paFresh; $("pclose").textContent = T.paClose;
+    $("popenh").textContent = T.paOpen; $("pinsth").textContent = T.paInst; $("phint").textContent = T.paHint; $("pfindl").textContent = T.paFind;
+    $("pfind").value = ""; $("popen").innerHTML = $("pinst").innerHTML = "";
+    $("pdlg").showModal(); $("pclose").focus();
+    paAll(pa);
+  }
+  async function paDo(act, i) {
+    const s = pa, T = t(), p = (act === "start" ? s.inst : s.open)[i];
+    if (!p || s.busy) return;
+    const name = act === "start" ? p.name : paName(p);
+    if (act === "force" && !await ask({ title: T.paForceTitle(name), body: T.paForceBody, yes: T.paForce, no: T.mCancel, back: () => $("pdlg").querySelector(`[data-p="force:${i}"]`) })) return;
+    if (pa !== s) return;
+    s.busy = true; $("pfresh").disabled = true; $("pstat").textContent = T.paBusy(name); paShow();
+    const r = await post("/app", { id: s.id, action: act === "start" ? "launch" : "quit", app: act === "start" ? p.key : p.name, force: act === "force" });
+    if (pa !== s) return;
+    let said = !r.ok ? `${name}: ${paErr(r)}` : act === "start" ? (r.j.waits ? T.paWaits(name) : T.paStarted(name)) : r.j.open ? T.paStill(name) : T.paGone(name);
+    if (act !== "start" && (r.ok ? r.j.open : r.status === 502)) s.still.add(p.name);
+    if (act === "start" && r.ok) await new Promise(f => setTimeout(f, 1500));      // until it is in the list
+    const ok = pa === s && await paLoad(s, false);
+    if (pa !== s) return;
+    s.busy = false; $("pfresh").disabled = false; if (ok || !r.ok) $("pstat").textContent = said;
+    paShow();
+    if (!$("pdlg").contains(document.activeElement) || document.activeElement === $("pdlg")) {
+      const j = act === "start" ? i : s.open.findIndex(x => x.name === p.name);
+      const b = act === "start" ? $("pdlg").querySelector(`[data-p="start:${j}"]`) : j >= 0 ? $("popen").querySelector(`[data-p$=":${j}"]`) : $("pfresh");
+      (b || $("pfresh")).focus();
+    }
+  }
+  function closeApps() {
+    const s = pa; pa = null;
+    if (!s) return;
+    const b = keyBtn("apps:" + s.id); if (b) b.focus();
+  }
+  $("pdlg").addEventListener("click", e => { const b = e.target.closest("button[data-p]"); if (b) { const [a, i] = b.dataset.p.split(":"); paDo(a, Number(i)); } });
+  $("pfind").addEventListener("input", paShow);
+  $("pfresh").addEventListener("click", () => { if (pa) paAll(pa); });
+  $("pclose").addEventListener("click", () => { $("pdlg").close(); closeApps(); });
+  $("pdlg").addEventListener("close", () => { if (!$("pdlg").open) closeApps(); });
   // the schedule pop-up. sFrom: the button it came from; sEdit: schedule being changed, "" for a new one
   let sEdit = null, sFrom = null;
   function schRepShow() { const w = $("srep").value === "week"; $("sdaybox").hidden = !w; $("sdatebox").hidden = w; }
@@ -3514,6 +3623,8 @@
     if (c) return openMsg(c.dataset.key);
     const s = e.target.closest("button[data-key^='sch:']");
     if (s) return openSched(s.dataset.key, "pc:" + s.dataset.key.slice(4));
+    const p = e.target.closest("button[data-key^='apps:']");
+    if (p) return openApps(p.dataset.key.slice(5));
     const x = e.target.closest("button[data-key^='term:']");
     if (x) return openTerm(x.dataset.key.slice(5));
     const l = e.target.closest("button[data-key^='lock:']");

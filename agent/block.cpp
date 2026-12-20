@@ -1,11 +1,52 @@
 #include "block.hpp"
 #include "desk.hpp"
+#include "launch.hpp"
 #include "common/apps.hpp"
 #include "common/exedir.hpp"
 #include <chrono>
 #include <iostream>
 
 std::string proc_key(const proc&p) {return std::to_string(p.pid)+"/"+std::to_string(p.ppid)+"/"+p.name;}
+
+std::set<int> own_procs(const std::vector<proc>&all) {
+  std::set<int> own;
+  std::map<int,int> up;
+  for (auto&p:all) up[p.pid]=p.ppid;
+  for (int p=own_pid();p>1&&own.insert(p).second;) {auto i=up.find(p); p=i==up.end()?0:i->second;}
+  return own;
+}
+
+// on windows the agent starts no helpers of its own, but programs it was told to start are its children
+static bool helper(const proc&p) {
+#ifdef _WIN32
+  (void)p; return false;
+#else
+  return p.ppid==own_pid();
+#endif
+}
+// what goes by this name in open_apps(). why: there is some, but not to be closed
+static std::vector<proc> by_name(const std::string&name,std::string&why) {
+  const std::vector<proc> all=proc_list({});
+  const std::set<int> own=own_procs(all);
+  std::vector<proc> v;
+  for (auto&p:all) {
+    if (p.name!=name) continue;
+    if (p.system&&apps::system_name(apps::norm(p.name))) why="it is part of the system";
+    else if (own.count(p.pid)||helper(p)) why="the agent runs in it";
+    else v.push_back(p);
+  }
+  return v;
+}
+std::string quit_app(const std::string&name,bool force) {
+  std::string why;
+  const std::vector<proc> v=by_name(name,why);
+  if (v.empty()) return why;                 // none at all: closed already
+  if (!force) return ask_close(v);
+  why.clear();
+  for (auto&p:v) {const std::string w=proc_end(p,true); if (!w.empty()) why=w;}
+  return why;
+}
+bool app_open(const std::string&name) {std::string why; return !by_name(name,why).empty();}
 
 void Blocker::start() {th_=std::thread([this]{run();});}
 void Blocker::stop() {
@@ -46,10 +87,7 @@ void Blocker::scan(const std::vector<std::string>&rules) {
   if (rules.empty()) return;
   const std::vector<proc> all=proc_list(known_);
   // never the agent itself, its helpers or what started it (a script in a console)
-  std::set<int> own;
-  std::map<int,int> up;
-  for (auto&p:all) up[p.pid]=p.ppid;
-  for (int p=own_pid();p>1&&own.insert(p).second;) {auto i=up.find(p); p=i==up.end()?0:i->second;}
+  const std::set<int> own=own_procs(all);
   const std::string dir=exe_dir();
   std::set<std::string> known,asked;
   for (auto&p:all) {
@@ -65,7 +103,7 @@ void Blocker::scan(const std::vector<std::string>&rules) {
       if (hit&&i) shown=p.also[i-1];         // a script, not the bash or python it runs in
 #endif
     }
-    const bool ours=own.count(p.pid)||up[p.pid]==own_pid()||(!p.path.empty()&&p.path.rfind(dir,0)==0&&names[0]=="agent");
+    const bool ours=own.count(p.pid)||helper(p)||(!p.path.empty()&&p.path.rfind(dir,0)==0&&names[0]=="agent");
     if (!hit||ours||(p.system&&apps::system_name(names[0]))) {known.insert(key); continue;}
     const bool again=asked_.count(key)>0;
     asked.insert(key);
