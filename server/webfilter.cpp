@@ -4,6 +4,7 @@
 #include <cerrno>
 #include <cstring>
 #include <fstream>
+#include <map>
 #include <mutex>
 #include <random>
 #include <sstream>
@@ -161,26 +162,43 @@ std::vector<std::string> system_dns() {
   if (GetNetworkParams(f,&n)!=NO_ERROR) return v;
   for (auto*a=&f->DnsServerList;a;a=a->Next) if (is_ip(a->IpAddress.String)&&std::string(a->IpAddress.String)!="0.0.0.0") v.push_back(a->IpAddress.String);
 #else
-  std::ifstream f("/etc/resolv.conf");
-  std::string line;
-  while (std::getline(f,line)) {
-    std::istringstream s(line);
-    std::string k,ip;
-    if (s>>k>>ip&&k=="nameserver"&&is_ip(ip.substr(0,ip.find('%')))) v.push_back(ip);
+  // the second one is systemd-resolved's: a vpn may have put only its own server in the first
+  for (const char*file:{"/etc/resolv.conf","/run/systemd/resolve/resolv.conf"}) {
+    std::ifstream f(file);
+    std::string line;
+    while (std::getline(f,line)) {
+      std::istringstream s(line);
+      std::string k,ip;
+      if (s>>k>>ip&&k=="nameserver"&&is_ip(ip.substr(0,ip.find('%')))&&std::find(v.begin(),v.end(),ip)==v.end()) v.push_back(ip);
+    }
   }
 #endif
   return v;
 }
 
+// dns servers that stayed silent while a later one answered. after 3 times in a row they are
+// asked last for 5 minutes, so that a dead one does not slow every lookup down
+struct silence {int times=0; int64_t until=0;};
+static std::mutex up_mu;
+static std::map<std::string,silence> silent;
+static void answered(const std::vector<std::string>&up,size_t by) {
+  std::lock_guard<std::mutex> lock(up_mu);
+  silent.erase(up[by]);
+  for (size_t i=0;i<by;i++) {
+    silence&x=silent[up[i]];
+    if (++x.times>=3) {x.times=2; x.until=tick_ms()+300000;}    // then one more is enough
+  }
+}
 std::vector<std::string> webfilter::upstream() const {
   if (!real_.empty()) return {real_};
   // looked up again now and then: the network may have changed
-  static std::mutex mu; static std::vector<std::string> v; static int64_t at=-1;
-  std::lock_guard<std::mutex> lock(mu);
+  static std::vector<std::string> v; static int64_t at=-1;
+  std::lock_guard<std::mutex> lock(up_mu);
   if (at<0||tick_ms()-at>30000) {v=system_dns(); at=tick_ms();}
   std::vector<std::string> o;
   for (auto&x:v) if (x!=own_) o.push_back(x);       // never to itself
-  if (o.size()>3) o.resize(3);
+  std::stable_partition(o.begin(),o.end(),[](const std::string&x){auto i=silent.find(x); return i==silent.end()||i->second.until<tick_ms();});
+  if (o.size()>4) o.resize(4);
   return o;
 }
 bool webfilter::start(const std::string&own,const std::string&real,std::string&err) {
@@ -272,6 +290,7 @@ void webfilter::udp_loop() {
       if (n<12||u16(buf,0)!=a.id||!((unsigned char)buf[2]&0x80)) continue;
       std::string r=buf.substr(0,(size_t)n);
       r[0]=a.q[0]; r[1]=a.q[1];
+      answered(a.up,a.n-1);
       sendto((sock)udp_,r.data(),n,NOSIG,(const sockaddr*)&a.to,sizeof a.to);
       a.end=0;
     }
@@ -313,13 +332,14 @@ void webfilter::tcp_one(intptr_t s,std::string ip) {
   const int64_t until=tick_ms()+4000;
   std::string n,q,out; bool done;
   if (!read_n(s,n,2,until)||!read_n(s,q,(size_t)u16(n,0),until)||!look(q,ip,out,done)) return;
-  if (!done) for (auto&u:upstream()) {
-    const intptr_t t=dial(u,SOCK_STREAM);
+  const std::vector<std::string> up=done?std::vector<std::string>():upstream();
+  for (size_t i=0;i<up.size();i++) {
+    const intptr_t t=dial(up[i],SOCK_STREAM);
     if (t==-1) continue;
     const int64_t part=std::min(until,tick_ms()+2000);
     const bool ok=send_all(t,len16(q.size())+q,part)&&read_n(t,n,2,part)&&read_n(t,out,(size_t)u16(n,0),part);
     shut(t);
-    if (ok) break;
+    if (ok) {answered(up,i); break;}
     out.clear();
   }
   if (!out.empty()) send_all(s,len16(out.size())+out,until);

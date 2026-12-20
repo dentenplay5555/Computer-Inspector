@@ -78,9 +78,12 @@ Chrome, Edge and Firefox 162 when they are started in a way that goes around the
 running again after a PC restart; ending it, changing the policies and `-Undo` are refused; the block
 goes away after 5 minutes without the server and is back within seconds of its return; an entry of the
 school's own stays.
+The server on Windows 10 (ports opened in its firewall) asked by a Mac and a Linux PC; the server on
+Arch with `setcap` beside the real `systemd-resolved`, asked by a Mac and by the Windows VM with the
+setup script and the guard. 30 lookups at once, 3000 in all, none wrong on either. With dead DNS
+servers first in the list (Tailscale's did not answer on the Arch laptop): about 3 s for the first
+lookups, then they are asked last.
 
-- [ ] The server on Windows or Linux, asked by a real PC: firewall for ports 53, 80 and 443
-- [ ] Linux: `setcap`, and the real `systemd-resolved`
 - [ ] The dashboard against the real server, in a browser
 - [ ] A whole class of real PCs, and how often pages in the background cause the message
 - [ ] A page that is already open when a list is turned on
