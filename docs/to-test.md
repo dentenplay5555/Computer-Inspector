@@ -98,10 +98,11 @@ Done (2026-12-20): `tests/terminal_test.py` on macOS and Arch. Windows 10 VM, in
 `setup/helper.ps1`: an administrator, SYSTEM and the signed-in student; Ctrl+C, Thai, window size;
 as the student without administrator rights, stopping the helper, ending it, reading its key and
 writing to its folder are refused; closing ends what runs. Arch, with `setup/helper.sh`: `root` and an
-account in `wheel`, the same checks, `--undo`. The dashboard in a browser: both languages, phone width,
+account in `wheel`, the same checks, `--undo`. A Mac, with `setup/helper.sh`: `root` and an administrator, the
+same checks, `--undo`, and the helper signs in again after the server was away for 25 seconds. The dashboard in a browser: both languages, phone width,
 vim, the warning. Connections that vanish are noticed (Arch, Windows).
 
-- [ ] macOS: `setup/helper.sh` and `--undo`, as `root` and as a student account
+- [ ] macOS: a student account that is not an administrator
 - [ ] Linux: an account that is not in `wheel` or `sudo`, and another system (Ubuntu)
 - [ ] The helper is back after the PC restarts, and after the server was away for long
 - [ ] Windows: a terminal once more with the changed network library; an account that is not signed in and is no administrator
