@@ -196,6 +196,7 @@ add_executable(agent
   agent/keystore.cpp
   agent/receive.cpp
   agent/netid.cpp
+  common/updater.cpp
   common/filer.cpp
   common/tlspin.cpp
   common/keys.cpp
@@ -248,7 +249,7 @@ if(WIN32)
 else()
   set(HELPER_PLATFORM helper/term_posix.cpp helper/service_posix.cpp)
 endif()
-add_executable(helper helper/main.cpp ${HELPER_PLATFORM} agent/receive.cpp common/filer.cpp agent/pin.cpp agent/keystore.cpp common/tlspin.cpp common/keys.cpp common/exedir.cpp)
+add_executable(helper helper/main.cpp ${HELPER_PLATFORM} agent/receive.cpp common/filer.cpp common/updater.cpp agent/pin.cpp agent/keystore.cpp common/tlspin.cpp common/keys.cpp common/exedir.cpp)
 target_link_libraries(helper PRIVATE ixwebsocket ${MBEDTLS_LIBS})
 target_include_directories(helper PRIVATE ${CMAKE_SOURCE_DIR})
 target_compile_options(helper PRIVATE ${WARN_FLAGS})
@@ -272,6 +273,8 @@ add_executable(server
   server/auth.cpp
   server/outbox.cpp
   server/wake.cpp
+  server/updates.cpp
+  common/updater.cpp
   server/webfilter.cpp
   server/timeline.cpp
   common/tlspin.cpp
@@ -355,6 +358,8 @@ if (SERVER_GUI)
     server/auth.cpp
     server/outbox.cpp
     server/wake.cpp
+    server/updates.cpp
+    common/updater.cpp
     server/webfilter.cpp
   server/timeline.cpp
     common/tlspin.cpp

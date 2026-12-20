@@ -411,6 +411,7 @@ bool core::start(std::string&err) {
   log(lvl::info,"Agents can connect on port "+std::to_string(ws_port));
 
   out_.open(exe_dir()+"/shared-files");
+  ups_.open(exe_dir()+"/updates");
   http_=std::make_unique<ix::HttpServer>(http_port,"0.0.0.0",128);
   http_->setTLSOptions(tlso);
   http_->setOnConnectionCallback(
@@ -558,6 +559,7 @@ void core::loop() {
     alerts_on=std::move(now_on);
     {std::lock_guard<std::mutex> lock(mu_); alerts_=al;}
     thumb_tick(tick);
+    upd_tick();
     for (auto&f:out_.tick(now_ms())) {
       file_result(f);
       std::vector<std::string> ids; for (auto&t:f.to) ids.push_back(t.first);
@@ -852,6 +854,187 @@ void core::file_result(const outbox::file&f) {
   const std::string s="file \""+f.name+"\" to "+f.who+": "+std::to_string(ok)+" of "+std::to_string(f.to.size())+" have it"+(f.off?", cancelled":"")+bad;
   if (auth_) auth_->audit("server",s);
   log(ok==f.to.size()?lvl::info:lvl::warn,s);
+}
+
+// ---------- updates ----------
+static std::string pc_name(const std::string&id,bool helper) {return helper?id.substr(0,id.size()-hp::key_id("").size()):id;}
+void core::upd_end(const std::string&pc,const upd_job&x) {
+  const std::string s="update of the "+x.kind+" on "+pc+(x.st==3?" done":" failed: "+x.why);
+  if (auth_) auth_->audit("server",s);
+  log(x.st==3?lvl::info:lvl::warn,s);
+}
+void core::upd_head(ix::WebSocket&ws,const json&j) {
+  auto s=[](const json&x,const char*k){return x.contains(k)&&x[k].is_string()?x[k].get<std::string>().substr(0,200):std::string();};
+  std::string pc; upd_job done;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto c=conns_.find(&ws);
+    if (c==conns_.end()) return;
+    prog p;
+    if (j.contains("build")&&j["build"].is_object()) p={s(j["build"],"sha"),s(j["build"],"os"),s(j["build"],"arch"),s(j["build"],"why")};
+    c->second.self=p;
+    c->second.side=c->second.helper?s(j,"agent"):"";
+    pc=pc_name(c->second.id,c->second.helper);
+    auto u=upd_.find({pc,c->second.helper?"helper":"agent"});
+    if (u==upd_.end()||u->second.st!=2) return;
+    u->second.st=p.sha==u->second.b.sha?3:4;
+    if (u->second.st==4) u->second.why=s(j,"update_failed").empty()?"it still runs the old program":s(j,"update_failed");
+    u->second.last=now_ms();
+    done=u->second;
+  }
+  upd_end(pc,done);
+}
+void core::upd_msg(ix::WebSocket&ws,const std::string&type,const json&j) {
+  std::string pc; upd_job x;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto u=std::find_if(upd_.begin(),upd_.end(),[&](const auto&y){return y.second.st==1&&y.second.ws==&ws;});
+    if (u==upd_.end()) return;
+    pc=u->first.first;
+    u->second.last=now_ms();
+    if (type=="update_get") {
+      if (!j.contains("at")||!j["at"].is_number_unsigned()) return;
+      u->second.at=j["at"].get<uint64_t>();
+    } else if (j.contains("ok")&&j["ok"]==true) {u->second.st=2; u->second.ws=nullptr;}
+    else {u->second.st=4; u->second.why=j.contains("why")&&j["why"].is_string()?j["why"].get<std::string>().substr(0,200):"failed";}
+    x=u->second;
+  }
+  if (type=="update_get") {
+    const std::string p=ups_.piece(x.b,x.at);
+    if (!p.empty()) ws.sendBinary(p);        // else the program was replaced meanwhile: it times out
+    return;
+  }
+  if (x.st==4) return upd_end(pc,x);
+  if (!x.side) return;
+  // the helper has put the agent's new program in place: the agent starts again by itself
+  std::shared_ptr<ix::WebSocket> to;
+  if (wsr_) for (const auto&c:wsr_->getClients()) {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto it=conns_.find(c.get());
+    if (it!=conns_.end()) {
+      if (it->second.authed&&!it->second.helper&&it->second.id==pc) to=c;
+      if (it->second.helper&&it->second.id==hp::key_id(pc)) it->second.side=x.b.sha;
+    }
+  }
+  if (to) to->send(json{{"type","restart"}}.dump());
+}
+void core::upd_tick() {
+  struct go {std::shared_ptr<ix::WebSocket> ws; json m;};
+  std::vector<go> out; std::vector<std::pair<std::string,upd_job>> over;
+  std::vector<std::shared_ptr<ix::WebSocket>> all;
+  if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    const int64_t n=now_ms(); int loading=0;
+    std::set<const void*> busy;
+    auto fail=[&](const std::string&pc,upd_job&x,const char*why){x.st=4; x.why=why; x.last=n; over.push_back({pc,x});};
+    for (auto&[k,x]:upd_) {
+      if (x.st==1&&!conns_.count(x.ws)) fail(k.first,x,"the connection broke off");
+      else if (x.st==1&&n-x.last>90000) fail(k.first,x,"no answer");
+      else if (x.st==2&&n-x.last>300000) fail(k.first,x,"it did not come back");
+      if (x.st==1) {loading++; busy.insert(x.ws);}
+    }
+    for (auto&[k,x]:upd_) if (x.st==0&&loading<8) {
+      std::shared_ptr<ix::WebSocket> me,help; prog p; std::string side;
+      for (auto&c:all) {
+        auto it=conns_.find(c.get());
+        if (it==conns_.end()||!it->second.authed||pc_name(it->second.id,it->second.helper)!=k.first) continue;
+        if (it->second.helper) {help=c; side=it->second.side;}
+        if (it->second.helper==(x.kind=="helper")) {me=c; p=it->second.self;}
+      }
+      if (!me) {fail(k.first,x,"offline"); continue;}
+      auto l=lock_.find(k.first);
+      if (x.kind=="agent"&&l!=lock_.end()&&l->second) {fail(k.first,x,"locked"); continue;}
+      x.side=x.kind=="agent"&&!p.why.empty()&&p.why!="no-control"&&help&&side==p.sha;
+      if (!p.why.empty()&&!x.side) {fail(k.first,x,p.why.c_str()); continue;}
+      auto&to=x.side?help:me;
+      if (busy.count(to.get())) continue;    // the helper's other update first
+      // a helper that is starting again cannot take the agent's program at the same time
+      auto h=upd_.find({k.first,"helper"});
+      if (x.side&&h!=upd_.end()&&h->second.st==2) continue;
+      x.st=1; x.ws=to.get(); x.at=0; x.last=n; loading++; busy.insert(to.get());
+      json m={{"type","update"},{"sha",x.b.sha},{"size",x.b.size}};
+      if (x.side) m["agent"]=true;
+      out.push_back({to,m});
+    }
+  }
+  for (auto&g:out) g.ws->send(g.m.dump());
+  for (auto&[pc,x]:over) upd_end(pc,x);
+}
+ix::HttpResponsePtr core::upd_http(const std::string&u,bool post,const ix::HttpRequestPtr&rq,const json&j,const std::string&ip,const std::string&by,const std::string&name,
+    const std::function<ix::HttpResponsePtr(int,const char*,const json&)>&reply) {
+  auto str=[&](const char*k){return j.is_object()&&j.contains(k)&&j[k].is_string()?j[k].get<std::string>():std::string();};
+  if (!post) {
+    json b=json::array(),p=json::array();
+    for (auto&x:ups_.list()) b.push_back({{"kind",x.kind},{"os",x.os},{"arch",x.arch},{"size",x.size},{"sha",x.sha},{"at",x.at}});
+    std::lock_guard<std::mutex> lock(mu_);
+    std::map<std::string,json> pcs;
+    const int64_t n=now_ms();
+    for (auto&[id,m]:mah_) if (!removed_.count(id)) pcs[id]={{"id",id},{"on",std::strcmp(status_of(m,n),"offline")!=0}};
+    for (auto&[w,c]:conns_) if (c.authed) {
+      auto it=pcs.find(pc_name(c.id,c.helper));
+      if (it!=pcs.end()) it->second[c.helper?"helper":"agent"]={{"sha",c.self.sha},{"os",c.self.os},{"arch",c.self.arch},{"why",c.self.why},{"side",c.side}};
+    }
+    static const char*const ST[]={"wait","load","start","done","failed"};
+    for (auto&[k,x]:upd_) if (auto it=pcs.find(k.first);it!=pcs.end())
+      it->second[k.second+"_job"]={{"st",ST[x.st]},{"why",x.why},{"part",x.b.size?(double)x.at/(double)x.b.size:0}};
+    for (auto&[id,x]:pcs) p.push_back(x);
+    return reply(200,"OK",{{"builds",b},{"pcs",p}});
+  }
+  if (u=="/updates/data") {
+    auto h=[&](const char*k){auto i=rq->headers.find(k); return i==rq->headers.end()?std::string():i->second;};
+    const std::string a=h("X-At");
+    if (a.empty()||a.size()>12||a.find_first_not_of("0123456789")!=std::string::npos) return reply(400,"Bad Request",{{"error","needs X-File and X-At"}});
+    uint64_t have=0; bool ready=false; updates::build b;
+    const std::string why=ups_.data(name,h("X-File"),std::stoull(a),rq->body,have,b,ready);
+    if (!why.empty()) return reply(why=="unknown"?404:why=="at"?409:why=="disk"?507:400,"Error",{{"error",why},{"have",have}});
+    if (!ready) return reply(200,"OK",{{"ok",true},{"have",have}});
+    auth_->audit(by,"update uploaded: "+b.kind+" for "+b.os+" "+b.arch+" ("+size_say(b.size)+", sha-256 "+b.sha.substr(0,16)+")");
+    return reply(200,"OK",{{"ok",true},{"have",have},{"kind",b.kind},{"os",b.os},{"arch",b.arch}});
+  }
+  if (u=="/updates/new") {
+    // the password again: what is uploaded here will run on every computer
+    std::string why,id; int retry=0;
+    if (!auth_->verify(ip,name,str("mine"),why,retry)) {
+      auth_->audit(by,"update upload refused (wrong password)");
+      return why=="locked"?reply(429,"Too Many Requests",{{"error",why},{"retry_s",retry}}):reply(403,"Forbidden",{{"error","wrong"}});
+    }
+    if (!j.contains("size")||!j["size"].is_number_unsigned()) return reply(400,"Bad Request",{{"error","needs \"size\""}});
+    why=ups_.begin(name,j["size"].get<uint64_t>(),id);
+    if (!why.empty()) return reply(why=="disk"?507:400,"Error",{{"error",why}});
+    return reply(200,"OK",{{"ok",true},{"f",id}});
+  }
+  if (u=="/updates/delete") {
+    if (!ups_.drop(str("kind"),str("os"),str("arch"))) return reply(404,"Not Found",{{"error","unknown"}});
+    auth_->audit(by,"update removed: "+str("kind")+" for "+str("os")+" "+str("arch"));
+    return reply(200,"OK",{{"ok",true}});
+  }
+  // "/update": one computer, a group or all; "kind": only that program
+  const std::string id=str("id"),gid=str("group"),kind=str("kind");
+  const bool all=j.contains("all")&&j["all"]==true;
+  if ((id.empty()&&gid.empty()&&!all)||(!kind.empty()&&kind!="agent"&&kind!="helper")) return reply(400,"Bad Request",{{"error","needs \"id\", \"group\" or \"all\""}});
+  std::vector<std::string> ids; std::string to;
+  if (!pick(!id.empty()?"pc":all?"all":"group",!id.empty()?id:gid,ids,to)) return reply(404,"Not Found",{{"error","unknown group"}});
+  const std::set<std::string> want(ids.begin(),ids.end());
+  const auto builds=ups_.list();
+  int n=0;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (!id.empty()&&(!mah_.count(id)||removed_.count(id))) return reply(404,"Not Found",{{"error","unknown id"}});
+    for (auto&[w,c]:conns_) {
+      const std::string pc=c.authed?pc_name(c.id,c.helper):"",k=c.helper?"helper":"agent";
+      if (pc.empty()||!want.count(pc)||removed_.count(pc)||(!kind.empty()&&kind!=k)||c.self.sha.empty()) continue;
+      const prog&me=c.self;
+      auto b=std::find_if(builds.begin(),builds.end(),[&](const updates::build&x){return x.kind==k&&x.os==me.os&&x.arch==me.arch;});
+      if (b==builds.end()||b->sha==me.sha) continue;
+      upd_job&x=upd_[{pc,k}];
+      if (x.b.size&&x.st<3) continue;        // on its way already
+      x=upd_job{}; x.kind=k; x.b=*b; x.by=by; x.last=now_ms();
+      n++;
+    }
+  }
+  if (n) auth_->audit(by,"update of "+to+" started ("+std::to_string(n)+(n==1?" program)":" programs)"));
+  return reply(200,"OK",{{"ok",true},{"n",n}});
 }
 
 // ---------- file manager ----------
@@ -1367,7 +1550,7 @@ void core::agent_open(ix::WebSocket&ws,const std::string&ip) {
     size_t unauth_ip=0;
     for (const auto&entry:conns_) if (!entry.second.authed&&entry.second.ip==ip) ++unauth_ip;
     at_limit=conns_.size()>=512||unauth_ip>=5;
-    if (!at_limit) conns_[&ws]=conn{nonce,"",ip,false,false,now_ms(),0};
+    if (!at_limit) {conn c; c.nonce=nonce; c.ip=ip; c.opened=now_ms(); conns_[&ws]=c;}
   }
   if (at_limit) {log(lvl::warn,"Agent connection limit reached for "+ip); ws.close(); return;}
   ws.send(json{{"type","hello"},{"nonce",nonce}}.dump());
@@ -1417,6 +1600,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
           }
         }
       }
+      upd_head(ws,j);
       push_blocks(c.id);
       push_files({c.id});
       if (locks) {
@@ -1525,6 +1709,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       log(why.empty()?lvl::info:lvl::warn,"Blocked on "+c.id+": "+app+(why.empty()?"":" could not be closed: "+why));
     }
     else if (type=="event") pc_event(c.id,ip,str("kind"),str("what"),j.contains("at")&&j["at"].is_number_integer()?j["at"].get<int64_t>():0);
+    else if (type=="update_get"||type=="update_done") upd_msg(ws,type,j);
     else if (type=="file_get") {
       if (!j.contains("at")||!j["at"].is_number_unsigned()) return;
       {std::lock_guard<std::mutex> lock(mu_); if (removed_.count(c.id)) return;}
@@ -2071,8 +2256,10 @@ void core::helper_msg(ix::WebSocket&ws,const std::string&,const std::string&id,c
   const std::string pc=id.substr(0,id.size()-hp::key_id("").size());
   if (type=="can") {
     {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()&&j.contains("files")&&j["files"]==true) {it->second.files=1; it->second.fs=true; it->second.svc=j.contains("services")&&j["services"]==true;}}
+    upd_head(ws,j);
     return push_files({pc});
   }
+  if (type=="update_get"||type=="update_done") return upd_msg(ws,type,j);
   if (type=="fs_ack") {
     if (j.contains("n")&&j["n"].is_number_unsigned()) fs_came(ws,j["n"].get<uint64_t>(),{j.contains("ok")&&j["ok"]==true?200:502,str("why").substr(0,200),txt});
     return;
@@ -2203,7 +2390,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     return reply(200,"OK",{{"sites",web_list(v4)}});
   }
   json j;
-  if (post&&u=="/file/data") {
+  if (post&&(u=="/file/data"||u=="/updates/data")) {
     // a piece of a file. this type is not sent cross-site without asking first either
     auto ct=rq->headers.find("Content-Type");
     if (ct==rq->headers.end()||ct->second!="application/octet-stream") return reply(415,"Unsupported Media Type",{{"error","needs application/octet-stream"}});
@@ -2582,6 +2769,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     got.erase("type"); got.erase("n");
     return reply(200,"OK",got);
   }
+  if (post?(u=="/update"||u=="/updates/new"||u=="/updates/data"||u=="/updates/delete"):u=="/updates") return upd_http(u,post,rq,j,ip,by,who.name,reply);
   if (post&&u=="/wake") {
     // turns computers on that are off: one ("id"), a group ("group") or all of them ("all")
     const std::string id=str("id"),gid=str("group");
