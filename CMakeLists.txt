@@ -113,6 +113,7 @@ add_executable(agent
   common/keys.cpp
   common/exedir.cpp
   agent/stream.cpp
+  ${AGENT_SCREEN}
   ${AGENT_PLATFORM}
   agent/ctl.cpp
   ${AGENT_CTL}
