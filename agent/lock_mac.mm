@@ -14,6 +14,7 @@ NSMutableArray<NSWindow*>* covers=nil;
 CFMachPortRef tap=nullptr;
 CGEventFlags held=0;                         // modifier keys that still count as pressed
 bool teacher=false;
+std::string words;
 CGPoint at={0,0};                            // where the pointer belongs: as it was, or where the teacher put it
 NSRunningApplication* before=nil;            // what the student was using
 constexpr uint64_t MODS=kCGEventFlagMaskShift|kCGEventFlagMaskControl|kCGEventFlagMaskAlternate|kCGEventFlagMaskCommand;
@@ -48,7 +49,7 @@ CGEventRef on_event(CGEventTapProxy,CGEventType t,CGEventRef e,void*) {
 
 CGImageRef picture(int w,int h) {
   std::vector<uint32_t> px((size_t)w*h);
-  lock_draw(px.data(),w,h,w);
+  lock_draw(px.data(),w,h,w,words);
   CGColorSpaceRef cs=CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
   CGContextRef c=CGBitmapContextCreate(px.data(),(size_t)w,(size_t)h,8,(size_t)w*4,cs,kCGImageAlphaNoneSkipFirst|kCGBitmapByteOrder32Little);
   CGColorSpaceRelease(cs);
@@ -124,7 +125,30 @@ void set_teacher(bool on) {
 }
 }
 
-int lock_main() {
+bool lock_has_text() {return true;}
+bool lock_text(const std::string& text,int w,int h,int size,uint8_t* a) {
+  @autoreleasepool {
+    NSString* s=[[NSString alloc] initWithBytes:text.data() length:text.size() encoding:NSUTF8StringEncoding];
+    CGColorSpaceRef cs=CGColorSpaceCreateDeviceGray();
+    CGContextRef c=CGBitmapContextCreate(a,(size_t)w,(size_t)h,8,(size_t)w,cs,(CGBitmapInfo)kCGImageAlphaNone);
+    CGColorSpaceRelease(cs);
+    if (!s||!c) {if (c) CGContextRelease(c); return true;}
+    NSMutableParagraphStyle* p=[NSMutableParagraphStyle new];
+    p.alignment=NSTextAlignmentCenter;
+    NSDictionary* how=@{NSFontAttributeName:[NSFont systemFontOfSize:size],NSForegroundColorAttributeName:NSColor.whiteColor,NSParagraphStyleAttributeName:p};
+    const NSStringDrawingOptions o=NSStringDrawingUsesLineFragmentOrigin|NSStringDrawingUsesFontLeading;
+    const CGFloat need=ceil([s boundingRectWithSize:NSMakeSize(w,CGFLOAT_MAX) options:o attributes:how context:nil].size.height);
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext.currentContext=[NSGraphicsContext graphicsContextWithCGContext:c flipped:NO];
+    [s drawWithRect:NSMakeRect(0,h-need,w,need) options:o attributes:how context:nil];
+    [NSGraphicsContext restoreGraphicsState];
+    CGContextRelease(c);
+    return need<=h;
+  }
+}
+
+int lock_main(const std::string& text) {
+  words=text;
   @autoreleasepool {
     if (!AXIsProcessTrusted()) {
       answer("no macOS has not allowed it yet: turn on Accessibility for the app that runs the agent (System Settings > Privacy & Security)");

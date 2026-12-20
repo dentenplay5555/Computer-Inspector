@@ -40,7 +40,7 @@ int main(int argc, char *argv[]) {
   if (argc==2&&std::string(argv[1])=="--banner-window") return banner_main();
 #endif
 #ifndef _WIN32
-  if (argc==2&&std::string(argv[1])=="--lock-window") return lock_main();
+  if ((argc==2||argc==3)&&std::string(argv[1])=="--lock-window") return lock_main(argc==3?argv[2]:"");
 #endif
   char hn[200+200];
   ix::initNetSystem();
@@ -159,7 +159,8 @@ int main(int argc, char *argv[]) {
   // itself after 5 minutes, so a server that is switched off leaves nobody locked out
   std::mutex lm;                         // guards the lock's beginning and end
   std::atomic<bool> locked{false};
-  auto set_lock=[&](bool on) {           // "" when done, else why not
+  std::string lock_words;                // the teacher's, on the cover
+  auto set_lock=[&](bool on,const std::string&text=std::string()) {           // "" when done, else why not
     std::lock_guard<std::mutex> l(lm);
     if (!on) {
       if (locked) std::cout<<"Unlocked\n";
@@ -167,7 +168,8 @@ int main(int argc, char *argv[]) {
       lock_off();
       return std::string();
     }
-    std::string why=lock_on();
+    std::string why=lock_on(text);
+    lock_words=text;
     if (why.empty()&&!locked) std::cout<<"The teacher locked this computer\n";
     locked=why.empty();
 #ifdef __APPLE__
@@ -180,7 +182,7 @@ int main(int argc, char *argv[]) {
     ws.send(json{{"type","blocked"},{"app",app},{"why",why}}.dump(-1,' ',false,json::error_handler_t::replace));
   });
   blocker.start();
-  auto send_head=[&ws,&id,&remote,&locked,&no_control] {
+  auto send_head=[&ws,&id,&remote,&locked,&lock_words,&lm,&no_control] {
     json a;
     uint64_t tot=0,av=0;
     if(remem(tot,av)) tot=0;
@@ -193,7 +195,11 @@ int main(int argc, char *argv[]) {
     a["thumb"]=true;                       // knows the card previews
     a["remote"]=Remote::supported()&&!remote.disabled;
     a["input"]=a["remote"]==true&&Remote::can_control()&&!remote.no_input;
-    a["locked"]=locked.load();              // knows the classroom lock
+    {
+      std::lock_guard<std::mutex> l(lm);
+      a["locked"]=locked.load();            // knows the classroom lock
+      if (locked) a["lock_text"]=lock_words;
+    }
     a["block"]=!no_control;                 // closes blocked programs
     try {
       ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));
@@ -283,7 +289,10 @@ int main(int argc, char *argv[]) {
             list=json::array();
             for (auto&p:open_apps()) if (list.size()<200) list.push_back({{"name",p.name.substr(0,200)},{"desc",p.desc.substr(0,200)}});
           }
-          else if (action=="lock_on"||action=="lock_off") why=set_lock(action=="lock_on");
+          else if (action=="lock_on"||action=="lock_off") {
+            const std::string text=m.contains("text")&&m["text"].is_string()?m["text"].get<std::string>():std::string();
+            why=text.size()>4000?"bad message":set_lock(action=="lock_on",text);
+          }
           else if (action=="shutdown"||action=="reboot") {
             std::cout<<(action=="reboot"?"Restarting":"Shutting down")<<" (scheduled by the teacher)"<<std::endl;
             why=desk_power(action=="reboot");
@@ -300,6 +309,7 @@ int main(int argc, char *argv[]) {
           json a={{"type","control_ack"},{"n",m["n"]},{"ok",why.empty()}};
           if (!why.empty()) a["why"]=why;
           if (list.is_array()) a["programs"]=list;
+          if (action=="lock_on"&&why.empty()) a["text"]=lock_has_text();
           ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));
           // not asked for just now by a teacher who sees the answer, but after signing in
           if (m["n"]==0&&action=="lock_on"&&!why.empty()) ws.send(json{{"type","lock_state"},{"on",false},{"why",why}}.dump(-1,' ',false,json::error_handler_t::replace));
@@ -330,7 +340,7 @@ int main(int argc, char *argv[]) {
       std::string why;
       {
         std::lock_guard<std::mutex> l(lm);
-        if (locked&&!lock_is_on()) {why=lock_on(); if (!why.empty()) locked=false;}
+        if (locked&&!lock_is_on()) {why=lock_on(lock_words); if (!why.empty()) locked=false;}
       }
       if (!why.empty()&&authed) ws.send(json{{"type","lock_state"},{"on",false},{"why",why}}.dump(-1,' ',false,json::error_handler_t::replace));
     }

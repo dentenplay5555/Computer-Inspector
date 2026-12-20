@@ -1,5 +1,5 @@
 // the classroom lock on macos and linux is a process of its own: this same program, started
-// with --lock-window. it says "ok" or "no <why>" when it knows, is told "teacher 1" or
+// with --lock-window and the teacher's words. it says "ok" or "no <why>" when it knows, is told "teacher 1" or
 // "teacher 0", and takes the cover away when its input is closed. so a computer is never left
 // locked by an agent that crashed or was stopped
 #include "lock.hpp"
@@ -24,6 +24,7 @@ extern char** environ;
 namespace {
 std::mutex mu;                               // guards all of this
 pid_t pid=0;                                 // 0: not running
+std::string words;                           // on the cover now
 int to=-1;
 bool teacher=false;
 std::atomic<int> shown{0};                   // pid, for lock_pid()
@@ -70,9 +71,12 @@ void stop() {
 }
 }
 
-std::string lock_on() {
+std::string lock_on(const std::string& text) {
   std::lock_guard<std::mutex> l(mu);
-  if (!gone()) return "";
+  if (!gone()) {
+    if (words==text) return "";
+    stop();
+  }
   std::vector<char> self;
 #ifdef __APPLE__
   uint32_t n=0;
@@ -100,14 +104,15 @@ std::string lock_on() {
   posix_spawnattr_setflags(&at,POSIX_SPAWN_SETPGROUP);
   posix_spawnattr_setpgroup(&at,0);
   char name[]="agent",arg[]="--lock-window";
-  char* av[]={name,arg,nullptr};
+  std::string say_it=text;
+  char* av[]={name,arg,say_it.data(),nullptr};
   pid_t p=0;
   const int rc=posix_spawn(&p,self.data(),&fa,&at,av,environ);
   posix_spawnattr_destroy(&at);
   posix_spawn_file_actions_destroy(&fa);
   close(in[0]); close(out[1]);
   if (rc!=0) {close(in[1]); close(out[0]); return "cannot start the lock";}
-  pid=p; to=in[1]; shown=p;
+  pid=p; to=in[1]; shown=p; words=text;
   tell();
   // its answer is one line
   std::string a;
