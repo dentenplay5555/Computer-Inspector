@@ -57,7 +57,7 @@ static bool ready(intptr_t s,short ev,int64_t until) {
   pfd p=want(s,ev);
   return wait_for(&p,1,(int)left)>0;
 }
-static intptr_t listen_on(int kind,int port) {
+static intptr_t listen_on(int kind,int port,const std::string&ip="") {
   intptr_t s=(intptr_t)socket(AF_INET,kind,0);
   if (s==-1) return -1;
   int on=1;
@@ -69,6 +69,7 @@ static intptr_t listen_on(int kind,int port) {
 #endif
   sockaddr_in a{};
   a.sin_family=AF_INET; a.sin_port=htons((uint16_t)port);   // every address, so a new one works too
+  if (!ip.empty()&&inet_pton(AF_INET,ip.c_str(),&a.sin_addr)!=1) {shut(s); return -1;}
   if (bind((sock)s,(sockaddr*)&a,sizeof a)!=0||(kind==SOCK_STREAM&&listen((sock)s,32)!=0)) {shut(s); return -1;}
   non_block(s,true);
   return s;
@@ -185,8 +186,13 @@ std::vector<std::string> webfilter::upstream() const {
 bool webfilter::start(const std::string&own,const std::string&real,std::string&err) {
   if (run_) return true;
   own_=own; real_=real;
-  udp_=listen_on(SOCK_DGRAM,53);
-  tcp_=udp_==-1?-1:listen_on(SOCK_STREAM,53);
+  // systemd-resolved and the like have port 53 of 127.0.0.53: then only the lan address
+  for (const std::string&at:{std::string(),own}) {
+    if (udp_!=-1&&tcp_!=-1) break;
+    for (auto*s:{&udp_,&tcp_}) {shut(*s); *s=-1;}
+    udp_=listen_on(SOCK_DGRAM,53,at);
+    tcp_=udp_==-1?-1:listen_on(SOCK_STREAM,53,at);
+  }
   if (udp_==-1||tcp_==-1) {
     stop();
     err="port 53";

@@ -628,7 +628,7 @@ to the real DNS server.
 
 1. Give the server's computer a **fixed address** (in the router), and let **port 53** (UDP and TCP)
    and **ports 80 and 443** (TCP) through its firewall. On Linux, ports below 1024 also need
-   `sudo setcap cap_net_bind_service=+ep build/server` after each build.
+   `sudo setcap cap_net_bind_service=+ep build/server` after each build. `systemd-resolved` may stay on.
 2. Press **Turn on** beside **Website filter**, under the block lists. It is off by default. The
    pencil sets the real DNS server; left empty, it is the one the server's computer uses.
 3. On each student PC, once, as administrator (`setup/web-filter.ps1`):

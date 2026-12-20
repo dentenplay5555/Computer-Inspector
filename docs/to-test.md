@@ -71,11 +71,13 @@ Done (2026-12-20): `tests/webfilter_test.py` on macOS. Windows 10 Home VM as a s
 administrator rights, server on macOS: `setup/web-filter.ps1` and `-Undo`, Chrome, Edge and Firefox
 with and without their own secure DNS, the message, groups, an ended agent, the server turned off and
 on. The server builds on Linux and Windows, and answers on Windows when asked from the same computer.
+On Linux, in a network namespace: 30 simulated PCs asking at once, with port 53 of 127.0.0.53 taken as
+`systemd-resolved` does, and with port 443 taken.
 
-- [ ] The server on Windows or Linux, asked by another PC: firewall for ports 53, 80 and 443
-- [ ] Linux: `setcap`, and a system where another program (dnsmasq, systemd-resolved) has port 53
+- [ ] The server on Windows or Linux, asked by a real PC: firewall for ports 53, 80 and 443
+- [ ] Linux: `setcap`, and the real `systemd-resolved`
 - [ ] The dashboard against the real server, in a browser
-- [ ] A whole class: 30 PCs, and how often pages in the background cause the message
+- [ ] A whole class of real PCs, and how often pages in the background cause the message
 - [ ] A page that is already open when a list is turned on
 - [ ] The server's address changes, or it sleeps
 - [ ] Windows 11, and a school domain with its own DNS rules
