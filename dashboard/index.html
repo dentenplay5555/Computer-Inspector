@@ -563,7 +563,32 @@
     /* host control: message to one computer, a group or all */
     #cdlg { width: min(520px, calc(100vw - 32px)); }
     #ctext { width: 100%; box-sizing: border-box; }
+    /* timeline */
+    .tlbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 8px 12px; align-items: end; margin-bottom: 16px; }
+    .tlbar label { display: block; font-size: 14px; margin: 0 0 4px; }
+    .tlbar select, .tlbar input { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--off-line); border-radius: 8px; background: var(--bg); color: var(--text); color-scheme: inherit; font: inherit; }
+    #tlist h2 { margin: 20px 0 8px; font-size: 16px; }
+    #tlist h2:first-child { margin-top: 0; }
+    #tlist ol { list-style: none; margin: 0; padding: 0; }
+    #tlist li { position: relative; display: grid; grid-template-columns: 5.2em 12px minmax(0, 1fr); gap: 0 12px; padding: 6px 0; }
+    #tlist time { color: var(--muted); font-size: 14px; line-height: 24px; text-align: right; font-variant-numeric: tabular-nums; }
+    #tlist .dot { width: 12px; height: 12px; margin-top: 6px; z-index: 1; box-shadow: 0 0 0 3px var(--bg); background: var(--off-line); }
+    #tlist .dot.warn { background: var(--warn-line); } #tlist .dot.crit { background: var(--crit); } #tlist .dot.ok { background: var(--ok); }
+    #tlist li::before { content: ""; position: absolute; left: calc(5.2em + 17px); top: 0; bottom: 0; width: 2px; background: var(--line); }
+    #tlist li p { margin: 0; overflow-wrap: anywhere; }
+    /* the bell, its list and the pop-up notices */
+    #bell { position: relative; }
+    #bell .n { position: absolute; top: -6px; right: -6px; min-width: 20px; padding: 0 5px; border-radius: 999px; background: var(--crit); color: var(--panel); font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
+    #odlg { width: min(520px, calc(100vw - 32px)); }
+    #olist { list-style: none; margin: 10px 0 0; padding: 0; max-height: min(280px, 34vh); overflow-y: auto; }
+    #olist li { display: flex; align-items: baseline; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+    #olist .small { margin: 0 0 0 auto; white-space: nowrap; }
+    #osw .sw { margin: 8px 0 0; font-weight: 400; font-size: 15px; }
+    #toasts { position: fixed; right: 16px; bottom: 16px; z-index: 5; display: flex; flex-direction: column; gap: 8px; width: min(380px, calc(100vw - 32px)); }
+    .toast { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; text-align: left; box-shadow: 0 8px 24px rgba(0, 0, 0, .22); cursor: pointer; overflow-wrap: anywhere; }
     @media (max-width: 600px) {
+      #tlist li { grid-template-columns: 3.4em 12px minmax(0, 1fr); gap: 0 10px; }
+      #tlist li::before { left: calc(3.4em + 15px); }
       header { padding: 12px 16px; }
       main { padding: 16px 16px 32px; }
       .strip { gap: 10px 20px; padding: 14px 16px; }
@@ -581,9 +606,11 @@
       <div class="seg" id="views" role="group" hidden>
         <button type="button" class="btn" data-v="cards" aria-pressed="true" data-t="cards"></button>
         <button type="button" class="btn" data-v="map" aria-pressed="false" data-t="map"></button>
+        <button type="button" class="btn" data-v="timeline" aria-pressed="false" data-t="timeline"></button>
       </div>
       <button type="button" class="btn ico" id="lang"></button>
       <button type="button" class="btn ico sq" id="theme"></button>
+      <button type="button" class="btn ico sq" id="bell" hidden></button>
       <button type="button" class="btn ico sq" id="acct" hidden></button>
     </div>
   </header>
@@ -629,9 +656,31 @@
     </div>
     <div id="grid"></div>
     <div id="map" hidden></div>
+    <section id="tl" hidden>
+      <form class="tlbar" id="tform">
+        <div><label for="tcat" id="tcatl"></label><select id="tcat"></select></div>
+        <div><label for="tpc" id="tpcl"></label><select id="tpc"></select></div>
+        <div><label for="tday" id="tdayl"></label><input type="date" id="tday"></div>
+        <div><label for="tq" id="tql"></label><input type="search" id="tq" maxlength="100" autocomplete="off"></div>
+      </form>
+      <div class="panel" id="tlist"></div>
+    </section>
     <section id="removed" hidden></section>
     <div id="ed" hidden></div>
     </div>
+    <div id="toasts" role="status" aria-live="polite"></div>
+    <dialog class="ask" id="odlg" aria-labelledby="oq">
+      <h2 id="oq"></h2>
+      <ul id="olist" tabindex="0" aria-labelledby="oq"></ul>
+      <h3 id="oq2"></h3>
+      <p class="small" id="oh"></p>
+      <div id="osw"></div>
+      <p class="err" id="oerr" role="alert"></p>
+      <div class="acts">
+        <button type="button" class="btn" id="otl"></button>
+        <button type="button" class="btn primary" id="oclose"></button>
+      </div>
+    </dialog>
     <dialog class="ask" id="adlg" aria-labelledby="aq">
       <form id="aform" novalidate>
         <h2 id="aq"></h2>
@@ -1051,6 +1100,32 @@
       429: "too soon, wait 2 seconds and try again", 502: "it did not work on the computer", 501: "the agent there is an older version that cannot lock. Update and restart it", 504: "no answer",
       401: "your session ended" })[x.st] || "it did not work"}${x.why ? ` (${x.why})` : ""}`,
   });
+  Object.assign(TXT.th, {
+    timeline: "ไทม์ไลน์", tlCat: "แสดง", tlPc: "เครื่อง", tlDay: "วันที่", tlFind: "ค้นหา", tlAnyPc: "ทุกเครื่อง", tlMore: "ดูเหตุการณ์ก่อนหน้า", tlFresh: "มีเหตุการณ์ใหม่ กดเพื่อดู",
+    tlNone: "ไม่มีเหตุการณ์ที่ตรงกับที่เลือก", tlWait: "กำลังอ่านบันทึก...", tlFail: "อ่านบันทึกไม่สำเร็จ", tlSrv: "เซิร์ฟเวอร์",
+    tlCats: { "": "ทุกเหตุการณ์", pc: "เหตุการณ์ของเครื่อง", block: "การบล็อก", control: "ข้อความ ล็อก และตั้งเวลา", view: "การดูจอและควบคุม", login: "การเข้าสู่ระบบ", agent: "agent และคีย์", setup: "การตั้งค่าอื่น" },
+    nTitle: "การแจ้งเตือน", nSet: "แจ้งเตือนเมื่อ", nHint: "ใช้กับทุกคนที่เปิดแดชบอร์ดนี้ ไทม์ไลน์บันทึกทุกเหตุการณ์แม้ปิดการแจ้งเตือน", nNone: "ยังไม่มีการแจ้งเตือน", nBell: n => n ? `การแจ้งเตือน ใหม่ ${n} รายการ` : "การแจ้งเตือน",
+    nDesk: "แสดงบนเดสก์ท็อปของเครื่องนี้ด้วย เมื่อหน้านี้ไม่ได้อยู่ด้านหน้า", nDeskNo: "เบราว์เซอร์นี้ไม่อนุญาตการแจ้งเตือนบนเดสก์ท็อป", nOpen: "เปิดไทม์ไลน์", nFail: "บันทึกไม่สำเร็จ", nMany: (n, s) => `${s} (${n} รายการ)`,
+    nKind: { off: "เครื่องปิด", restart: "เครื่องรีสตาร์ต", crash: "เครื่องดับผิดปกติหรือจอฟ้า", storage: "พื้นที่ดิสก์ใกล้เต็ม", uac: "Windows ขอสิทธิ์ผู้ดูแล (UAC)", login: "ใส่รหัสผ่านแดชบอร์ดผิด", app: "โปรแกรมค้างหรือหยุดทำงาน", offline: "เครื่องขาดการเชื่อมต่อ", block: "โปรแกรมหรือเว็บถูกบล็อก" },
+    evText: (k, p, w) => ({ off: `${p} กำลังปิดเครื่อง`, restart: `${p} กำลังรีสตาร์ต`, signout: `${p} ออกจากระบบ Windows`, on: `${p} กลับมาเชื่อมต่อแล้ว`, offline: `${p} ขาดการเชื่อมต่อ`,
+      crash: /^blue screen/.test(w) ? `${p} เกิดจอฟ้า (${w.slice(12)}) และเปิดใหม่แล้ว` : `${p} ดับโดยไม่ได้ปิดเครื่องตามปกติ (ไฟดับ ค้าง หรือกดปุ่มปิด) และเปิดใหม่แล้ว`,
+      app: `${w.replace(/ crashed$/, " หยุดทำงาน").replace(/ stopped responding$/, " ค้าง")} บน ${p}`, storage: `พื้นที่ดิสก์ของ ${p} ใกล้เต็ม (${parseInt(w, 10)}%)`,
+      uac: /^allowed /.test(w) ? `${w.slice(8)} เปิดด้วยสิทธิ์ผู้ดูแลบน ${p}` : w === "refused" ? `คำขอสิทธิ์ผู้ดูแลบน ${p} ไม่ได้รับอนุญาต` : `มีโปรแกรมขอสิทธิ์ผู้ดูแลบน ${p}`,
+      login: `ใส่รหัสผ่านแดชบอร์ดผิด จาก ${w}`, block: `${w} ถูกบล็อกบน ${p}` })[k],
+  });
+  Object.assign(TXT.en, {
+    timeline: "Timeline", tlCat: "Show", tlPc: "Computer", tlDay: "Day", tlFind: "Search", tlAnyPc: "All computers", tlMore: "Show earlier events", tlFresh: "There are new events. Show them",
+    tlNone: "No events fit this choice", tlWait: "Reading the log...", tlFail: "The log could not be read", tlSrv: "server",
+    tlCats: { "": "All events", pc: "What happened on computers", block: "Blocking", control: "Messages, locks and schedules", view: "Viewing and control", login: "Logins", agent: "Agents and keys", setup: "Other settings" },
+    nTitle: "Notifications", nSet: "Notify about", nHint: "For everyone who uses this dashboard. The timeline has every event, also the ones turned off here.", nNone: "No notifications yet", nBell: n => n ? `Notifications, ${n} new` : "Notifications",
+    nDesk: "Also on this computer's desktop, while this page is not in front", nDeskNo: "This browser does not allow desktop notifications", nOpen: "Open the timeline", nFail: "Could not save", nMany: (n, s) => `${s} (${n} times)`,
+    nKind: { off: "A computer shuts down", restart: "A computer restarts", crash: "A computer crashed or lost power", storage: "Storage is nearly full", uac: "Windows asks for an administrator (UAC)", login: "A wrong dashboard password", app: "A program crashes or hangs", offline: "A computer loses its connection", block: "A program or website was blocked" },
+    evText: (k, p, w) => ({ off: `${p} is shutting down`, restart: `${p} is restarting`, signout: `${p} was signed out`, on: `${p} is connected again`, offline: `${p} lost its connection`,
+      crash: /^blue screen/.test(w) ? `${p} had a blue screen (${w.slice(12)}) and is on again` : `${p} went off without shutting down (power cut, freeze or power button) and is on again`,
+      app: `${w} on ${p}`, storage: `Storage on ${p} is nearly full (${parseInt(w, 10)}%)`,
+      uac: /^allowed /.test(w) ? `${w.slice(8)} was started as administrator on ${p}` : w === "refused" ? `The administrator request on ${p} was not allowed` : `A program on ${p} asks for an administrator`,
+      login: `Wrong dashboard password from ${w}`, block: `${w} was blocked on ${p}` })[k],
+  });
   const STATES = ["ok", "warn", "crit", "offline"];
   // group alerts: texts per kind. Always "likely", never a certain cause.
   const alabel = {
@@ -1116,6 +1191,7 @@
   }
   // simple stroke icons drawn for this page (24x24 grid)
   const ICON = {
+    bell: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg>`,
     alert: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5L2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></svg>`,
     lock: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>`,
     expand: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>`,
@@ -1136,7 +1212,7 @@
   };
   let lang = store.get("ci-lang") === "en" ? "en" : "th";
   let theme = store.get("ci-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-  let view = store.get("ci-view") === "map" ? "map" : "cards";
+  let view = ["map", "timeline"].includes(store.get("ci-view")) ? store.get("ci-view") : "cards";
   let conn = "connecting";      // connecting | connected | lost
   let lastDt = null;            // last snapshot from the server
   let layout = null;            // checked layout.json, or null
@@ -1963,6 +2039,9 @@
     $("gate").hidden = !gated || authState === "unknown";
     $("app").hidden = gated;
     $("acct").hidden = gated;
+    $("bell").hidden = gated || !lastDt || !Array.isArray(lastDt.notices);
+    if (gated) { document.title = "Computer Inspector"; $("toasts").replaceChildren(); if ($("odlg").open) $("odlg").close(); }
+    else bellShow();
     $("addpc").textContent = T.addPc;
     $("acct").innerHTML = ICON.user;
     $("acct").setAttribute("aria-label", T.acct);
@@ -1998,14 +2077,15 @@
     $("noticea").hidden = !(notice && notice.act && can);
     $("noticea").textContent = notice && notice.act ? T[notice.act.label] : "";
     $("noticex").textContent = T.close;
-    const rh = ed ? "" : removedHTML();
+    const rh = ed || view === "timeline" ? "" : removedHTML();
     $("removed").hidden = !rh;
     setHTML($("removed"), rh);
     // group alerts; a server without the "alerts" key simply shows no bar
     const alh = !ed && lastDt && Array.isArray(lastDt.alerts) ? lastDt.alerts.map(alertHtml).join("") : "";
     $("alerts").hidden = !alh;
     setHTML($("alerts"), alh);
-    const gh = ed ? "" : groupsHTML();
+    const tlOn = view === "timeline" && !ed;
+    const gh = ed || tlOn ? "" : groupsHTML();
     $("groups").hidden = !gh;
     setHTML($("groups"), gh);
     const ms = lastDt ? lastDt.machines : [];
@@ -2020,11 +2100,13 @@
     $("mapmsg").textContent = mapMsg ? T[mapMsg] : "";
     $("ed").hidden = !ed;
     if (ed) {
-      $("grid").hidden = true; $("map").hidden = true;
+      $("grid").hidden = true; $("map").hidden = true; $("tl").hidden = true;
       if (ed.lang !== lang) edBuild(); else edTray(false);
       return;
     }
 
+    $("tl").hidden = !tlOn;
+    if (tlOn) { $("grid").hidden = $("map").hidden = true; tlShow(); return; }
     const mapOn = view === "map";
     $("grid").hidden = mapOn;
     $("map").hidden = !mapOn;
@@ -2044,6 +2126,137 @@
     else { const inAlert = alertsById(); setHTML($("grid"), ms.map(m => card(m, inAlert)).join("")); placePrev(); }
   }
 
+  // ---- timeline: audit.log from the server, newest first
+  const tl = { list: null, next: 0, log: -1, at: 0, pages: 0, busy: false, bad: false, fresh: false, n: 0 };
+  const EV_DOT = { crash: "crit", storage: "warn", uac: "warn", app: "warn", offline: "warn", on: "ok" };
+  const evLine = (k, pc, what) => t().evText(k, pc ? labelOf(pc) : "", String(what)) || `${pc} ${k} ${what}`;
+  async function tlLoad(more) {
+    const n = ++tl.n;                          // a newer choice makes an older answer worthless
+    tl.busy = true; tl.at = Date.now();
+    const log = lastDt ? lastDt.log : 0;
+    let list = more ? tl.list : [], next = more ? tl.next : 0, ok = true;
+    for (let i = 0, got = 0; i < 6 && got < 60; i++) {         // a page may come with few of them
+      const q = new URLSearchParams();
+      for (const [k, id] of [["cat", "tcat"], ["pc", "tpc"], ["day", "tday"], ["q", "tq"]]) if ($(id).value.trim()) q.set(k, $(id).value.trim());
+      if (next) q.set("before", next);
+      let j = null;
+      try { const r = await fetch("/timeline?" + q, { cache: "no-store" }); if (r.ok) j = await r.json(); } catch (e) {}
+      if (n !== tl.n) return;
+      if (!j || !Array.isArray(j.entries)) { ok = false; break; }
+      list = list.concat(j.entries); got += j.entries.length; next = j.next;
+      if (!next) break;
+    }
+    tl.busy = false; tl.bad = !ok;
+    if (ok || more) { tl.list = list; tl.next = next; }
+    if (ok) { tl.pages = more ? tl.pages + 1 : 1; if (!more) { tl.log = log; tl.fresh = false; } }
+    render();
+  }
+  function tlShow() {
+    const T = t();
+    for (const [id, s] of [["tcatl", T.tlCat], ["tpcl", T.tlPc], ["tdayl", T.tlDay], ["tql", T.tlFind]]) $(id).textContent = s;
+    const fill = (el, opts) => {               // not while it is the one in use
+      const h = opts.map(([v, s]) => `<option value="${esc(v)}">${esc(s)}</option>`).join("");
+      if (el._html === h || (el === document.activeElement && el._html && el._lang === lang)) return;
+      const was = el.value; el.innerHTML = h; el._html = h; el._lang = lang; el.value = opts.some(([v]) => v === was) ? was : "";
+    };
+    fill($("tcat"), Object.entries(T.tlCats));
+    fill($("tpc"), [["", T.tlAnyPc], ...(lastDt ? lastDt.machines : []).map(m => [m.id, nm(m)])]);
+    if (lastDt && !tl.busy && Date.now() - tl.at > 2500 && (lastDt.log !== tl.log || tl.bad)) {
+      if (tl.pages <= 1) tlLoad(false); else tl.fresh = true;       // reading further down: do not jump
+    }
+    let h = "", day = "";
+    if (tl.fresh) h += `<button type="button" class="linkbtn" data-key="tlfresh">${esc(T.tlFresh)}</button>`;
+    for (const e of tl.list || []) {
+      const d = e.t.slice(0, 10);
+      if (d !== day) {
+        h += `${day ? "</ol>" : ""}<h2>${esc(new Date(d + "T12:00:00Z").toLocaleDateString(lang === "th" ? "th-TH" : "en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" }))}</h2><ol>`;
+        day = d;
+      }
+      const dot = e.cat === "pc" ? EV_DOT[e.ev] || "" : /failed|refused|could not/.test(e.what) ? "warn" : "";
+      h += `<li><time datetime="${esc(e.t.replace(" ", "T"))}">${esc(innerWidth > 600 ? e.t.slice(11) : e.t.slice(11, 16))}</time><span class="dot ${dot}"></span><div><p>${esc(e.cat === "pc" ? evLine(e.ev, e.pc, e.what) : e.what)}</p>
+        <p class="small">${esc([T.tlCats[e.cat] || "", e.by === "server" ? T.tlSrv : e.by].filter(Boolean).join(" · "))}</p></div></li>`;
+    }
+    if (day) h += "</ol>";
+    else h += `<p class="small">${esc(tl.bad ? T.tlFail : !tl.list || tl.busy ? T.tlWait : T.tlNone)}</p>`;
+    if (tl.next) h += `<button type="button" class="linkbtn" data-key="tlmore"${tl.busy ? " disabled" : ""}>${esc(T.tlMore)}</button>`;
+    setHTML($("tlist"), h);
+  }
+  $("tform").addEventListener("submit", e => { e.preventDefault(); tlLoad(false); });
+  let tlWaiting = 0;
+  $("tform").addEventListener("input", () => { clearTimeout(tlWaiting); tl.list = null; tl.next = 0; tl.busy = true; tlWaiting = setTimeout(() => tlLoad(false), 300); });
+  $("tlist").addEventListener("click", e => {
+    const b = e.target.closest("button[data-key]");
+    if (b) { if (b.dataset.key === "tlfresh") scrollTo({ top: 0 }); tlLoad(b.dataset.key === "tlmore"); }
+  });
+
+  // ---- notifications: the server keeps the newest 50; what was seen is this browser's
+  let nSeen = Number(store.get("ci-note-seen")) || 0, nShown = -1, nDesk = store.get("ci-note-desk") === "1";
+  const notices = () => lastDt && Array.isArray(lastDt.notices) ? lastDt.notices : [];
+  const deskOk = () => "Notification" in window && Notification.permission === "granted";
+  function bellShow() {
+    const n = notices().filter(x => x.id > nSeen).length, say = t().nBell(n);
+    document.title = (n ? `(${n}) ` : "") + "Computer Inspector";
+    setHTML($("bell"), ICON.bell + (n ? `<span class="n" aria-hidden="true">${n}</span>` : ""));
+    $("bell").setAttribute("aria-label", say); $("bell").title = say;
+    if ($("odlg").open) noteList();
+  }
+  function noteNew() {                         // after each snapshot
+    const all = notices(), last = all.length ? all[all.length - 1].id : 0;
+    if (nShown < 0) { nShown = last; return; }          // just opened: the bell has the older ones
+    const by = new Map();                      // a whole room shutting down is one notice
+    for (const x of all) if (x.id > nShown) by.set(x.kind, [...(by.get(x.kind) || []), x]);
+    nShown = Math.max(nShown, last);
+    if ($("odlg").open) return;
+    for (const [k, v] of by) {
+      const text = v.length > 2 ? t().nMany(v.length, t().nKind[k] || k) : null;
+      for (const s of text ? [text] : v.map(x => evLine(x.kind, x.pc, x.what))) toast(s, EV_DOT[k] || "", k);
+    }
+  }
+  function toast(text, dot, kind) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "toast";
+    b.innerHTML = `<span class="dot ${dot}"></span><span>${esc(text)}</span>`;
+    b.addEventListener("click", () => { b.remove(); openNotes(); });
+    $("toasts").append(b);
+    while ($("toasts").children.length > 4) $("toasts").firstChild.remove();
+    setTimeout(() => b.remove(), 12000);
+    if (nDesk && document.hidden && deskOk()) try { new Notification("Computer Inspector", { body: text, tag: "ci-" + kind }); } catch (e) {}
+  }
+  function noteList() {
+    const all = notices();
+    if (all.length && all[all.length - 1].id > nSeen) { nSeen = all[all.length - 1].id; store.set("ci-note-seen", nSeen); }
+    setHTML($("olist"), all.length ? [...all].reverse().map(x => `<li><span class="dot ${EV_DOT[x.kind] || ""}"></span><span>${esc(evLine(x.kind, x.pc, x.what))}</span><span class="small">${esc(srvTime(x.at))}</span></li>`).join("")
+      : `<li><span class="small" style="margin:0">${esc(t().nNone)}</span></li>`);
+  }
+  function openNotes() {
+    const T = t();
+    $("oq").textContent = T.nTitle; $("oq2").textContent = T.nSet; $("oh").textContent = T.nHint; $("oerr").textContent = "";
+    $("otl").textContent = T.nOpen; $("oclose").textContent = T.close;
+    const on = lastDt.notify || {}, sw = (id, s, v) => `<label class="sw" for="${id}"><span>${esc(s)}</span><input type="checkbox" role="switch" id="${id}"${v ? " checked" : ""}></label>`;
+    $("osw").innerHTML = Object.keys(T.nKind).filter(k => k in on).map(k => sw("n-" + k, T.nKind[k], on[k])).join("") + ("Notification" in window ? `<hr style="border:0;border-top:1px solid var(--line);margin:12px 0 0">` + sw("ndesk", T.nDesk, nDesk && deskOk()) : "");
+    noteList(); bellShow();
+    $("toasts").replaceChildren();
+    if (!$("odlg").open) $("odlg").showModal();
+    $("olist").scrollTop = 0;
+  }
+  $("bell").addEventListener("click", openNotes);
+  $("oclose").addEventListener("click", () => $("odlg").close());
+  $("otl").addEventListener("click", () => { $("odlg").close(); view = "timeline"; store.set("ci-view", view); render(); });
+  $("osw").addEventListener("change", async e => {
+    const x = e.target, want = x.checked;
+    $("oerr").textContent = "";
+    if (x.id === "ndesk") {
+      if (want && !deskOk()) { try { await Notification.requestPermission(); } catch (err) {} }
+      nDesk = want && deskOk(); x.checked = nDesk; store.set("ci-note-desk", nDesk ? "1" : "0");
+      if (want && !nDesk) $("oerr").textContent = t().nDeskNo;
+      return;
+    }
+    x.disabled = true;
+    const r = await post("/notify", { kind: x.id.slice(2), on: want });
+    x.disabled = false;
+    if (r.ok) { if (lastDt) lastDt.notify = r.j.notify; } else { x.checked = !want; $("oerr").textContent = t().nFail; }
+  });
+
   for (const b of document.querySelectorAll("#views button"))
     b.addEventListener("click", () => { view = b.dataset.v; store.set("ci-view", view); render(); });
   $("lang").addEventListener("click", () => { lang = lang === "th" ? "en" : "th"; store.set("ci-lang", lang); render(); });
@@ -2062,7 +2275,7 @@
   // the server collecting them, so it stops while the cards are not on screen. each picture is
   // a canvas that outlives the redrawing of its card
   const prev = new Map();                     // computer id -> {cv, ver, state}
-  const prevOn = () => authState === "in" && view !== "map" && !ed && !document.hidden;
+  const prevOn = () => authState === "in" && view === "cards" && !ed && !document.hidden;
   function placePrev() {
     const T = t(), seen = new Set();
     for (const b of $("grid").querySelectorAll(".prev")) {
@@ -2874,6 +3087,7 @@
         dt.machines.sort((a, b) => String(a.id).localeCompare(String(b.id), undefined, { numeric: true }));
         lastDt = dt;
         conn = "connected";
+        noteNew();
       })
       .catch(e => { if (e.message !== "login" && (conn !== "connecting" || lastDt)) conn = "lost"; })
       .finally(() => { render(); if (polling) setTimeout(connect, 1000); else if (authState === "login") $("gpw").focus(); });
@@ -2998,7 +3212,7 @@
   $("aout").addEventListener("click", async () => {
     await post("/logout", {});
     if ($("adlg").open) $("adlg").close();
-    polling = false; lastDt = null; can = false; pin = ""; joinKey = ""; serverIp = ""; gateErr = "";
+    polling = false; lastDt = null; tl.list = null; tl.next = 0; tl.log = -1; tl.pages = 0; nShown = -1; can = false; pin = ""; joinKey = ""; serverIp = ""; gateErr = "";
     await refreshMe();
   });
   render();

@@ -232,6 +232,38 @@ The dashboard only shows student PCs after logging in with the teacher password.
   seat-map saves, new join keys, card previews and screen viewing (start and stop), messages, locks and unlocks, groups, schedules, block lists, blocked programs,
   and agents that joined, rotated their key or were refused.
 
+## Timeline and notifications
+
+**Timeline** in the dashboard shows `audit.log`, newest first, by day: what happened on the
+computers and what was done from the dashboard. It can be narrowed down to one kind, one
+computer, one day, or a search. The text of most entries is as in the log, in English.
+
+The **bell** has the newest 50 notifications and a switch for each kind. The switches count for
+everyone who uses the dashboard; the timeline has every event, also the ones turned off. New ones
+pop up in the corner, and, if turned on in that browser, on the teacher's desktop while the page is
+open but not in front. The same kind from many computers at once is one pop-up.
+
+| Kind | At first | Told by | Windows | Linux | macOS |
+|---|---|---|---|---|---|
+| shuts down, restarts | on | the agent, as it happens | yes | yes, with systemd | yes |
+| crashed or lost power | on | the agent, when the PC is back | yes, blue screens too | yes, if `wtmp` is kept | yes |
+| storage is nearly full (95%) | on | the server | yes | yes | yes |
+| asks for an administrator (UAC) | on | the agent | yes | no | no |
+| wrong dashboard password | on | the server | - | - | - |
+| a program crashes or hangs | off | the agent | yes | no | no |
+| connection lost (20 s) | off | the server | yes | yes | yes |
+| a program or website was blocked | off | the server | yes | yes | yes |
+
+- The agent does this with the student's own rights and only while it runs and is connected.
+- A power cut cannot be told when it happens: the PC shows as offline, and the notification comes
+  when its agent is back.
+- **UAC:** Windows does not tell a student account which program asks. The notification says that a
+  prompt is open; the timeline also has whether it was refused, or which program then ran as
+  administrator.
+- A computer can add at most 20 events a minute to the log.
+
+`python3 tests/timeline_test.py` tests the server's part with pretend computers.
+
 ## History and abnormal usage
 
 The server keeps, for every computer, the last hour of CPU, download (rx) and upload (tx)
