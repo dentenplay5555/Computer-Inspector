@@ -47,7 +47,7 @@ T, S, A = 1, 2, 3
 GET = {"/snapshot": T, "/timeline": T, "/history?id=x": T, "/frame?id=x": T, "/thumb?id=x": T, "/layout.json": T, "/users": A, "/nothing": A}
 POST = {"/watch": T, "/unwatch": T, "/thumbs": T, "/control": T, "/programs": T, "/group": T, "/group/delete": T, "/schedule": T, "/schedule/delete": T,
         "/blocklist": T, "/blocklist/delete": T, "/meta": T, "/layout.json": T, "/forget": S, "/restore": S, "/revoke": S, "/webfilter": S,
-        "/notify": A, "/users/add": A, "/users/set": A, "/users/delete": A, "/nothing": A}
+        "/notify": A, "/apps": A, "/app": A, "/users/add": A, "/users/set": A, "/users/delete": A, "/nothing": A}
 try:
     # a file from before accounts
     setpw("old-password"); u = json.load(open(AUTH))["users"][0]

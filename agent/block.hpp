@@ -24,6 +24,7 @@ std::string proc_end(const proc&p,bool again);   // "" or why not. again: it was
 struct open_app {std::string name,desc;};
 std::vector<open_app> open_apps();           // what the student has open, for the teacher to pick from
 int own_pid();
+std::set<int> own_procs(const std::vector<proc>&all);   // the agent and what started it (a script in a console)
 
 class Blocker {
 public:

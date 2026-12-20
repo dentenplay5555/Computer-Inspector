@@ -1,5 +1,6 @@
 // running programs on linux (/proc) and macos (libproc): only those of the agent's own user
 #include "block.hpp"
+#include "common/apps.hpp"
 #include <cerrno>
 #include <csignal>
 #include <cstdlib>
@@ -95,7 +96,7 @@ std::vector<open_app> open_apps() {
 #else
     if (p.path.empty()||p.path.find("/lib/")!=std::string::npos||p.path.find("/libexec/")!=std::string::npos) continue;
 #endif
-    if (p.pid!=own_pid()) s.insert(p.name);
+    if (p.pid!=own_pid()&&!(p.system&&apps::system_name(apps::norm(p.name)))) s.insert(p.name);
   }
   std::vector<open_app> v;
   for (auto&n:s) v.push_back({n,""});

@@ -43,6 +43,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Blocked websites through a DNS filter on the server (student PCs: Windows)
 - [x] Accounts with roles: teacher, IT staff, administrator
 - [x] Timeline of what happened and who did it, and notifications
+- [x] Launch and quit programs on a computer, for administrators
 - [x] Remote terminal as an account you choose, for administrators
 - [x] Scheduled shutdown and restart, once or every week, for one computer, a group or the whole room
 - [x] Full-resolution view with low delay (Windows, Linux)
@@ -227,7 +228,7 @@ accounts**. As long as there is only one account, logging in asks for the passwo
 | Add a computer (pin and join key), remove, add back, revoke a key | no | yes | yes |
 | Turn the website filter on, its DNS servers | no | yes | yes |
 | Which notifications there are, for everyone | no | no | yes |
-| Remote terminal | no | no | yes |
+| Launch and quit programs, remote terminal | no | no | yes |
 | Accounts | no | no | yes |
 
 The server checks the role on every request, from one table (`role_for` in `server/core.cpp`);
@@ -261,7 +262,7 @@ A new role counts at once, also for someone who is logged in.
 - **Audit log:** `audit.log` next to the server gets one line per event, with the time, the username
   and the address: logins (and failed ones), log outs, accounts and passwords, what an account was
   not allowed to do, renames, removals, revokes,
-  seat-map saves, new join keys, card previews and screen viewing (start and stop), terminals (start and stop), messages, locks and unlocks, groups, schedules, block lists, blocked programs,
+  seat-map saves, new join keys, programs launched and quit, card previews and screen viewing (start and stop), terminals (start and stop), messages, locks and unlocks, groups, schedules, block lists, blocked programs,
   and agents that joined, rotated their key or were refused.
 
 `python3 tests/accounts_test.py` tries every path with every role.
@@ -629,6 +630,29 @@ too soon, `501` the agent is too old to lock, `502` failed on the computer (`why
 `504` no answer. With `"group": "<group id>"` or `"all": true` instead of `"id"` the answer is
 `200` with `{"done": [ids], "failed": [{"id", "st", "why"}]}`, where `st` is one of the codes above.
 `"notext": [ids]` names computers that were locked but cannot show the message.
+
+### Programs
+
+**Programs** on a computer's card shows what is open there, with **Quit**, and what is installed, with
+**Launch**. Only administrators of the dashboard have it.
+
+- **Launch** offers the Start menu's programs on Windows (Store apps too), the apps in `/Applications`
+  on macOS, and the menu's programs on Linux (`gio`, which comes with glib). Nothing else can be
+  started: the agent looks the program up in that list again. It opens on the student's screen with the
+  student's rights. One that needs an administrator's password waits for it there.
+- **Quit** asks the program to close, as its own close button does, so it can still ask the student to
+  save. If it is open after 3 seconds, **Force quit** ends it, and unsaved work in it is lost. All
+  windows of that program are meant, not one. On Linux programs are told to end and mostly do not ask.
+- **Not possible:** quitting parts of the system, the agent or the console it runs in, and programs
+  that run as administrator or as another user. An agent that runs as administrator or `root` does not
+  launch anything, as the student would get a program with those rights.
+- **A blocked program** is closed again right after it starts.
+- Every launch and quit is in `audit.log`. `--no-control` refuses all of it.
+
+The dashboard uses `POST /programs` and `POST /apps` with `{"id": "..."}` (open and installed programs),
+and `POST /app` with `{"id": "...", "action": "launch", "app": "<key from /apps>"}` or `"action": "quit",
+"app": "<name from /programs>", "force": false`. `python3 tests/programs_test.py` tests it on macOS and
+Linux with the real agent and its own small programs.
 
 ### Remote terminal
 

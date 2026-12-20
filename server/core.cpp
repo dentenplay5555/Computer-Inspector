@@ -1599,7 +1599,8 @@ void core::sync_lock(ix::WebSocket&ws,const std::string&id,bool is,bool tell,con
 
 std::vector<core::ctl_res> core::control(const std::vector<std::string>&ids,const std::string&action,const std::string&text) {
   const bool warn=action=="warn",msg=action=="message"||warn,on=action=="lock";
-  const bool power=action=="shutdown"||action=="reboot"||action=="programs";   // no lock, no text
+  const bool power=action=="shutdown"||action=="reboot"||action=="programs"||action=="installed"
+    ||action=="launch"||action=="quit"||action=="quit_force"||action=="app_check";   // no lock; text: which program
   std::vector<std::shared_ptr<ix::WebSocket>> all;
   if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
   std::vector<ctl_res> out;
@@ -1643,7 +1644,7 @@ std::vector<core::ctl_res> core::control(const std::vector<std::string>&ids,cons
   }
   for (auto&j:jobs) {
     json m={{"type","control"},{"n",j.n},{"action",msg?"message":power?action:on?"lock_on":"lock_off"}};
-    if (msg||(on&&!text.empty())) m["text"]=text;
+    if (msg||((on||power)&&!text.empty())) m["text"]=text;
     const std::string s=m.dump();
     for (auto&x:j.to) x->send(s);
   }
@@ -2305,6 +2306,40 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     if (r.st!=200) return reply(r.st,"Error",{{"error","failed"},{"why",r.why}});
     json list=json::parse(r.data,nullptr,false);
     return reply(200,"OK",{{"ok",true},{"programs",list.is_array()?list:json::array()}});
+  }
+  if (post&&(u=="/apps"||u=="/app")) {
+    // the programs installed on one computer, to start from; and starting or quitting one
+    const std::string id=str("id"),act=str("action"),app=str("app");
+    const bool list=u=="/apps",force=j.contains("force")&&j["force"]==true;
+    if (!list&&((act!="launch"&&act!="quit")||app.empty()||app.size()>300)) return reply(400,"Bad Request",{{"error","needs \"action\": \"launch\" or \"quit\", and \"app\""}});
+    auto run=[&](const std::string&a,const std::string&t){
+      const std::vector<ctl_res> v=control({id},a,t);
+      return v.empty()?ctl_res{id,404,""}:v[0];
+    };
+    ctl_res r=run(list?"installed":act=="quit"&&force?"quit_force":act,app);
+    json got=json::parse(r.data,nullptr,false);
+    if (!got.is_array()) got=json::array();
+    bool open=false;
+    if (act=="quit"&&!list&&r.st==200) {       // it may ask about unsaved work: look for 3 s whether it went
+      const int64_t until=steady_ms()+3000;
+      do {
+        std::this_thread::sleep_for(std::chrono::milliseconds(400));
+        const ctl_res c=run("app_check",app);
+        if (c.st!=200) {r=c; break;}
+        const json l=json::parse(c.data,nullptr,false);
+        open=l.is_array()&&!l.empty();
+      } while (open&&steady_ms()<until);
+    }
+    const bool waits=act=="launch"&&!list&&!got.empty()&&got[0].is_object()&&got[0].contains("waits")&&got[0]["waits"]==true;
+    if (r.st!=404) {
+      std::string name=app;
+      if (act=="launch"&&!got.empty()&&got[0].is_object()&&got[0].contains("name")&&got[0]["name"].is_string()) name=got[0]["name"].get<std::string>();
+      auth_->audit(by,list?"list of installed programs on "+id+" ("+ctl_say(r)+")"
+        :(act=="launch"?"start of \"":force?"forced quit of \"":"quit of \"")+name+"\" on "+id+" ("+(open?"still open":waits&&r.st==200?"still starting, or waits for an administrator":ctl_say(r))+")");
+    }
+    if (r.st!=200) return reply(r.st,"Error",{{"error","failed"},{"why",r.why}});
+    if (list) return reply(200,"OK",{{"ok",true},{"programs",got}});
+    return reply(200,"OK",{{"ok",true},{"open",open},{"waits",waits}});
   }
   if (post&&u=="/schedule/delete") {
     const std::string id=str("id");

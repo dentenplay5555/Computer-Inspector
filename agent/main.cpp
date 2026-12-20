@@ -14,6 +14,7 @@
 #include "desk.hpp"
 #include "lock.hpp"
 #include "block.hpp"
+#include "launch.hpp"
 #include "events.hpp"
 #include "remote.hpp"
 #include "screens.hpp"
@@ -300,6 +301,25 @@ int main(int argc, char *argv[]) {
           else if (action=="programs") {      // to pick from in a block list: names only, no titles
             list=json::array();
             for (auto&p:open_apps()) if (list.size()<200) list.push_back({{"name",p.name.substr(0,200)},{"desc",p.desc.substr(0,200)}});
+          }
+          else if (action=="installed") {
+            list=json::array();
+            for (auto&p:installed_apps()) if (list.size()<600&&p.key.size()<=300) list.push_back({{"name",p.name.substr(0,200)},{"key",p.key}});
+          }
+          else if (action=="launch"||action=="quit"||action=="quit_force"||action=="app_check") {
+            const std::string what=m.contains("text")&&m["text"].is_string()?m["text"].get<std::string>():std::string();
+            list=json::array();                // the program it was about
+            if (what.empty()||what.size()>300) why="bad name";
+            else if (action=="app_check") {if (app_open(what)) list.push_back({{"name",what}});}
+            else if (action=="launch") {
+              std::string name; bool waits=false;
+              why=launch_app(what,name,waits);
+              if (!name.empty()) list.push_back({{"name",name.substr(0,200)},{"waits",waits}});
+              std::cout<<"Start "<<(name.empty()?what:name)<<": "<<(why.empty()?"done":why)<<std::endl;
+            } else {
+              why=quit_app(what,action=="quit_force");
+              std::cout<<(action=="quit"?"Close ":"End ")<<what<<(why.empty()?"":": "+why)<<std::endl;
+            }
           }
           else if (action=="lock_on"||action=="lock_off") {
             const std::string text=m.contains("text")&&m["text"].is_string()?m["text"].get<std::string>():std::string();
