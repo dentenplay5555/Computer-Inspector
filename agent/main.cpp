@@ -11,6 +11,7 @@
 #include "pin.hpp"
 #include "keystore.hpp"
 #include "stream.hpp"
+#include "ctl.hpp"
 #include "common/tlspin.hpp"
 #include "common/keys.hpp"
 #include "common/exedir.hpp"
@@ -41,6 +42,9 @@ int main(int argc, char *argv[]) {
   std::string id=hn,port="8080",host="127.0.0.1",surl,pin,joinkey,keyfile=exe_dir()+"/agent.key";
   bool id_given=false;
   bool no_view=false;                    // --no-view: refuse screen viewing
+  bool no_control=false;                 // --no-control: refuse every ctl command
+  std::string selftest_msg;              // --selftest-msg <text>: test msg locally (guide step 1)
+  bool ctl_stdin=false;                  // --ctl-stdin: test mode, ctl messages come from stdin
   for (int i=1;i<argc;i++) {
     if (std::string(argv[i])=="--server"&&i+1<argc) surl=argv[++i];
     else if (std::string(argv[i])=="--id"&&i+1<argc) {
@@ -72,11 +76,41 @@ int main(int argc, char *argv[]) {
     }
     else if (std::string(argv[i])=="--key-file"&&i+1<argc) keyfile=argv[++i];
     else if (std::string(argv[i])=="--no-view") no_view=true;
+    else if (std::string(argv[i])=="--no-control") no_control=true;
+    else if (std::string(argv[i])=="--selftest-msg"&&i+1<argc) selftest_msg=argv[++i];
+    else if (std::string(argv[i])=="--ctl-stdin") ctl_stdin=true;
     else if (std::string(argv[i])=="--pin-file"&&i+1<argc) {
       // on the server pc itself: take the pin from the server's certificate file
       std::string err;
       if (!pin_from_cert_file(argv[++i],pin,err)) {std::cerr<<"Error: "<<err<<'\n'; return 2;}
     }
+  }
+    if (!selftest_msg.empty()) {           // guide step 1: no network, no pin needed
+    ctl::Cmd c;
+    c.cid="selftest"; c.act="msg"; c.notice="selftest";
+    if (!ctl::clean_text(selftest_msg,c.text)) {std::cerr<<"Error: text is empty, too long or not valid UTF-8\n"; return 2;}
+    ctl::Why w=ctl::do_act(c);
+    std::cout<<"msg -> "<<(w==ctl::Why::ok?"ok":ctl::why_str(w))<<'\n';
+    return w==ctl::Why::ok?0:1;
+  }
+    if (ctl_stdin) {                       // test mode: no network; acks are printed on stdout
+    ctl::Policy tp;
+    std::string terr;
+    ctl::load_policy(exe_dir()+"/agent.policy",tp,terr);
+    std::mutex om;
+    ctl::Controller tc(tp,no_control,[&om](const std::string&s){std::lock_guard<std::mutex> l(om); std::cout<<s<<std::endl;});
+    tc.start();
+    std::string line;
+    while (std::getline(std::cin,line)) {
+      json m=json::parse(line,nullptr,false);
+      if (m.is_discarded()||!m.is_object()) continue;
+      if (m.contains("type")&&m["type"].is_string()&&m["type"].get<std::string>()=="ctl") {
+        try {tc.handle(m);} catch (...) {}
+      }
+    }
+    std::this_thread::sleep_for(std::chrono::seconds(3));   // let queued commands finish
+    tc.stop();
+    return 0;
   }
   // the server is only trusted with its certificate pin (shown in the server window and log)
   if (pin.empty()) {
@@ -133,6 +167,16 @@ int main(int argc, char *argv[]) {
     [&ws](const std::string&s){ ws.send(s); });
   streamer.disabled=no_view;
   streamer.start();
+    // limited host control (guide section 4): policy on this pc + the allowlist in the code
+  ctl::Policy cpol;
+  if (no_control) std::cout<<"Control: disabled by --no-control\n";
+  else {
+    std::string perr;
+    if (ctl::load_policy(exe_dir()+"/agent.policy",cpol,perr)) std::cout<<"Control: policy loaded, "<<cpol.allow.size()<<" action(s) allowed\n";
+    else std::cout<<"Control: all actions off ("<<perr<<")\n";
+  }
+  ctl::Controller controller(cpol,no_control,[&ws](const std::string&s){ws.send(s);});
+  controller.start();
   auto send_head=[&ws,&id] {
     json a;
     uint64_t tot=0,av=0;
@@ -210,6 +254,9 @@ int main(int argc, char *argv[]) {
         } else if (type=="stream") {
           if (!authed) break;            // only a signed-in connection may start viewing
           streamer.handle(m);            // checks every field itself
+        } else if (type=="ctl") {
+          if (!authed) break;            // step 1: dropped silently before sign-in
+          try {controller.handle(m);} catch (...) {}
         }
         break;
       }
@@ -241,6 +288,7 @@ int main(int argc, char *argv[]) {
     }
   }
   std::cerr<<"Stopping agent...\n";
+  controller.stop();
   streamer.off();
   streamer.stop();
   ws.stop();

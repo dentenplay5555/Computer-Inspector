@@ -1,0 +1,6 @@
+{
+  "allow": ["msg", "lock"],
+  "close_allow": [],
+  "shutdown_min_delay_s": 30,
+  "show_notice": true
+}

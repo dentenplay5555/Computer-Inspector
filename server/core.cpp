@@ -541,6 +541,11 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
     c=it->second;
   }
   if (c.authed) {
+    if (type=="ctl_ack") {      // answer to a ctl command; only counts for a command sent to this agent
+      if (j.contains("ok")&&j["ok"].is_boolean())
+        ctl_ack(c.id,ip,str("cid"),j["ok"].get<bool>(),str("why"));
+      return;
+    }
     if (type=="metrics") hmsg(ip,c.id,txt);
     else if (type=="head") {
       json cores=j.value("core",json());
@@ -805,6 +810,14 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
 
   // ---- everything below needs a teacher session ----
   if (!in) return reply(401,"Unauthorized",{{"error","login"}});
+    if (u.rfind("/ctl/",0)==0) {      // limited host control: login is already checked above
+    std::string cout_;
+    int code=ctl_route(u,post,rq->body,rq->headers,ip,token,cout_);
+    head["Content-Type"]="application/json";
+    const char* msg=code==200?"OK":code==400?"Bad Request":code==403?"Forbidden":code==404?"Not Found":
+                    code==409?"Conflict":code==429?"Too Many Requests":"Internal Server Error";
+    return std::make_shared<ix::HttpResponse>(code,msg,ix::HttpErrorCode::Ok,head,cout_);
+  }
 
   if (post&&u=="/logout") {
     auth_->logout(token);
