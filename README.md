@@ -46,6 +46,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] File manager: look at, fetch, upload, rename, move and delete files on a computer
 - [x] Send files to one computer, a group or the whole room
 - [x] Launch and quit programs on a computer, for administrators
+- [x] Wake on LAN, for one computer, a group or the whole room
 - [x] Services: list, start, stop, restart, and how they start, for administrators
 - [x] Remote terminal as an account you choose, for administrators
 - [x] Scheduled shutdown and restart, once or every week, for one computer, a group or the whole room
@@ -225,7 +226,7 @@ accounts**. As long as there is only one account, logging in asks for the passwo
 | | Teacher | IT staff | Administrator |
 |---|---|---|---|
 | See the computers, their screens and history; full-resolution view with mouse and keyboard | yes | yes | yes |
-| Messages, files, locks, groups, schedules, block lists, names, seat map | yes | yes | yes |
+| Messages, files, locks, waking, groups, schedules, block lists, names, seat map | yes | yes | yes |
 | Timeline | without logins, agents, terminals, settings and addresses | all | all |
 | Technical details (address, system, hardware) on the cards | no | yes | yes |
 | Add a computer (pin and join key), remove, add back, revoke a key | no | yes | yes |
@@ -267,7 +268,7 @@ A new role counts at once, also for someone who is logged in.
 - **Audit log:** `audit.log` next to the server gets one line per event, with the time, the username
   and the address: logins (and failed ones), log outs, accounts and passwords, what an account was
   not allowed to do, renames, removals, revokes,
-  seat-map saves, new join keys, programs launched and quit, files sent and who has them, every change and download in the file manager, services started, stopped and set, card previews and screen viewing (start and stop), terminals (start and stop), messages, locks and unlocks, groups, schedules, block lists, blocked programs,
+  seat-map saves, new join keys, programs launched and quit, files sent and who has them, every change and download in the file manager, services started, stopped and set, wake-up signals, card previews and screen viewing (start and stop), terminals (start and stop), messages, locks and unlocks, groups, schedules, block lists, blocked programs,
   and agents that joined, rotated their key or were refused.
 
 `python3 tests/accounts_test.py` tries every path with every role.
@@ -635,6 +636,26 @@ too soon, `501` the agent is too old to lock, `502` failed on the computer (`why
 `504` no answer. With `"group": "<group id>"` or `"all": true` instead of `"id"` the answer is
 `200` with `{"done": [ids], "failed": [{"id", "st", "why"}]}`, where `st` is one of the codes above.
 `"notext": [ids]` names computers that were locked but cannot show the message.
+
+### Wake on LAN
+
+**Wake** turns on computers that are off: on an offline computer's card, on a group or on "All computers".
+A computer can be woken once its agent has been connected: the agent tells the address of its network card,
+and the server keeps it in `machines.json`. So after a restart of the server "Wake" also reaches computers that
+it has not seen yet.
+
+The server can only send the signal. Whether a computer reacts is up to its settings:
+
+- **BIOS/UEFI:** turn on "Wake on LAN" (also "Power on by PCI-E"), turn off "ErP" or "Deep sleep".
+- **Windows:** Device Manager, the network card, "Power Management": allow it to wake the computer. Turn off
+  "Fast startup" in the power options, or many computers do not react after a shutdown.
+- **Linux:** `ethtool <card>` must show `Wake-on: g`; `ethtool -s <card> wol g` sets it.
+- **Macs** can be woken from sleep ("Wake for network access"), not turned on.
+- **By cable:** over Wi-Fi it hardly ever works. The server must be in the same network as the computers, as
+  routers do not pass the signal on.
+
+The dashboard uses `POST /wake` with `{"id"}`, `{"group"}` or `{"all": true}`. `python3 tests/wake_test.py` tests it
+on macOS and Linux with made-up addresses.
 
 ### Services
 
