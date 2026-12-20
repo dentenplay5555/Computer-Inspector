@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests updates: copies of build/server, build/agent and build/helper in a temporary folder. The
 "new" programs are the same ones with a few bytes added, and scripts that fail in different ways.
-Takes about 3 minutes: one of them never signs in, and the old program waits 2 minutes for it.
+Takes about 4 minutes: once the server is gone after the swap, and the old program comes back after 2 minutes.
 macOS and Linux. Needs ports 8080 and 8081 free. Only the Python standard library is used.
 """
 import hashlib, http.client, json, os, shutil, signal, socket, struct, subprocess, sys, tempfile, time
@@ -101,7 +101,15 @@ try:
     # that one took over the process and ended; the one before is now a child of nobody
     ag.wait(10); ag = None
     pids = subprocess.run(["pgrep", "-f", AG], capture_output=True, text=True).stdout.split(); check("exactly one agent", len(pids) == 1, pids)
-    bad("never signs in", f"#!/bin/sh\n# {mark}\n[ \"$1\" = --build-info ] && exit 0\nexec sleep 100\n", "ended by itself", 160)
+    # a good program, but the server is gone right after the swap: nothing to sign in to
+    slow = old + b"\0slow"; want = hashlib.sha256(slow).hexdigest(); upload(slow); call(adm, "/update", {"all": True, "kind": "agent"})
+    check("cannot sign in: swapped", until(lambda: os.path.exists(AG) and sha(AG) == want, 30)); srv.kill(); srv.wait()
+    time.sleep(60); check("cannot sign in: tries for a while", sha(AG) == want)
+    check("cannot sign in: the one before is back", until(lambda: os.path.exists(AG) and sha(AG) == hashlib.sha256(new).hexdigest(), 150), left(agdir, "agent"))
+    srv = serve(); check("the server again", until(up)); adm = login("test-password", "admin")
+    check("cannot sign in: it connects", until(lambda: pc().get("agent", {}).get("sha") == hashlib.sha256(new).hexdigest(), 40), pc())
+    check("cannot sign in: nothing is left behind", until(lambda: left(agdir, "agent") == ["agent.key"], 10), left(agdir, "agent"))
+    pids = subprocess.run(["pgrep", "-f", AG], capture_output=True, text=True).stdout.split(); check("still exactly one agent", len(pids) == 1, pids)
     # the helper, and the agent beside it in a folder that the agent may not change
     os.makedirs(os.path.dirname(HP)); shutil.copy(os.path.join(BUILD, "helper"), HP)
     with open(os.path.join(tmp, "hp", "helper.join"), "w") as f: f.write(join + "\n")
