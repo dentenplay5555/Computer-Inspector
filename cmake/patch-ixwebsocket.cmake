@@ -1,4 +1,4 @@
-# changes to ixwebsocket 11.4.5. 5 is a fault too; 1 and 2 are faults that break connections when more is sent
+# changes to ixwebsocket 11.4.5. 5 and 6 are faults too; 1 and 2 are faults that break connections when more is sent
 # than the network takes at once (the full-resolution view does that all the time); 3 and 4
 # make video arrive evenly. applied to the downloaded source when configuring; doing it twice
 # changes nothing
@@ -14,6 +14,7 @@
 #  5. when the other side was gone without a goodbye (browser crashed, pc switched off), the
 #     error code was still "try again" from the read before. the connection was then never
 #     closed, and its thread tried again without a pause: one processor core for each
+#  6. on windows it never asked to be told that the other side closed: the same, without the load
 function(ix_patch file from to)
   file(READ "${file}" s)
   string(FIND "${s}" "${to}" done)
@@ -139,3 +140,9 @@ ix_patch("${IX_DIR}/IXSocketMbedTLS.cpp"
     }
 
     ssize_t SocketMbedTLS::recv(")
+ix_patch("${IX_DIR}/IXNetSystem.cpp"
+"networkEvents |= FD_READ  | FD_ACCEPT;"
+"networkEvents |= FD_READ | FD_ACCEPT | FD_CLOSE; // patched")
+ix_patch("${IX_DIR}/IXNetSystem.cpp"
+"(FD_READ  | FD_ACCEPT | FD_OOB)) fd->revents"
+"(FD_READ | FD_ACCEPT | FD_OOB | FD_CLOSE)) fd->revents")
