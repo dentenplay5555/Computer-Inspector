@@ -46,6 +46,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] File manager: look at, fetch, upload, rename, move and delete files on a computer
 - [x] Send files to one computer, a group or the whole room
 - [x] Launch and quit programs on a computer, for administrators
+- [x] Messages and files from students to the teacher, and raised hands
 - [x] Updates for agents and helpers from the dashboard, with a way back when a new one fails
 - [x] Wake on LAN, for one computer, a group or the whole room
 - [x] Services: list, start, stop, restart, and how they start, for administrators
@@ -269,7 +270,7 @@ A new role counts at once, also for someone who is logged in.
 - **Audit log:** `audit.log` next to the server gets one line per event, with the time, the username
   and the address: logins (and failed ones), log outs, accounts and passwords, what an account was
   not allowed to do, renames, removals, revokes,
-  seat-map saves, new join keys, programs launched and quit, files sent and who has them, every change and download in the file manager, services started, stopped and set, wake-up signals, updates, card previews and screen viewing (start and stop), terminals (start and stop), messages, locks and unlocks, groups, schedules, block lists, blocked programs,
+  seat-map saves, new join keys, programs launched and quit, files sent and who has them, every change and download in the file manager, services started, stopped and set, wake-up signals, updates, messages from students and the answers, card previews and screen viewing (start and stop), terminals (start and stop), messages, locks and unlocks, groups, schedules, block lists, blocked programs,
   and agents that joined, rotated their key or were refused.
 
 `python3 tests/accounts_test.py` tries every path with every role.
@@ -637,6 +638,23 @@ too soon, `501` the agent is too old to lock, `502` failed on the computer (`why
 `504` no answer. With `"group": "<group id>"` or `"all": true` instead of `"id"` the answer is
 `200` with `{"done": [ids], "failed": [{"id", "st", "why"}]}`, where `st` is one of the codes above.
 `"notext": [ids]` names computers that were locked but cannot show the message.
+
+### Student messages
+
+Students can write to the teacher, send a file (up to 200 MB) or raise their hand without interrupting the class.
+It is off until a teacher turns it on under "Messages from students".
+
+- The agent then opens a small page on the student's computer, `http://127.0.0.1:8083` (or the next free port up to
+  8092). Only that computer can open it. "Ask the teacher" on the desktop leads there, on Linux in the program menu.
+- A computer's card gets "Chat" with the number of new messages. Raised hands are listed in order, and also shown on
+  the card and the seat map. The bell tells about both.
+- Messages belong to the computer, not to a person: the next student there sees them too. "Delete all" removes them
+  with their files. The server keeps at most 200 for each computer, for 30 days, in `student-messages/`.
+- Look at files from students with the same care as any download: the server does not check them for viruses.
+- An agent started with `--no-control` does not have the page.
+
+The dashboard uses `POST /chat/on`, `/chat/get`, `/chat/say`, `/chat/file`, `/chat/clear` and `/chat/hand`.
+`python3 tests/chat_test.py` tests it on macOS and Linux.
 
 ### Updates
 

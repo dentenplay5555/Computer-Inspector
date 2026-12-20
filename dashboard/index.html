@@ -288,7 +288,7 @@
       border-radius: 12px;
       padding: 10px 14px;
     }
-    .edbar .grow { flex: 1; }
+    .edbar span.grow { flex: 1; padding: 0; border: 0; }
     .edbar .acts { display: flex; flex-wrap: wrap; gap: 8px; }
     .stepper { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; }
     .stepper output { min-width: 2.2ch; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -407,7 +407,7 @@
     .sw input:checked::after { transform: translateX(20px); background: var(--panel); }
     @media (prefers-reduced-motion: reduce) { .sw input::after { transition: none; } }
     .ask .err { color: var(--crit); font-weight: 600; font-size: 14px; margin: 10px 0 0; min-height: 0; }
-    .ask .acts .grow { flex: 1; }
+    .ask .acts > span.grow { flex: 1; padding: 0; border: 0; }
     .ask input[type="password"], .gate input[type="password"], .gate input[type="text"] {
       width: 100%;
       min-height: 44px;
@@ -1812,7 +1812,7 @@
         : (Array.isArray(m.abn) && m.abn.length) ? `<span class="flag">${esc(T.abn)}</span>`
         : `<span>CPU ${Number(m.cpu).toFixed(0)}%</span>`;
       return `<div class="seat ${st}${g.cls}" style="grid-column:${s.c + 1};grid-row:${s.r + 1}"${g.title}>
-        <b>${esc(m && m.name ? m.name : s.id)}</b><span>${esc(info)}</span>${extra}${m && m.locked ? lockTag() : ""}${g.tag}</div>`;
+        <b>${esc(m && m.name ? m.name : s.id)}</b><span>${esc(info)}</span>${extra}${m && m.locked ? lockTag() : ""}${m ? handTag(m) : ""}${g.tag}</div>`;
     }).join("");
     const out = ms.filter(m => !inLayout.has(m.id));
     const outside = out.length
@@ -4260,15 +4260,15 @@
     if (b.dataset.key === "bnew") return openBlock("");
     if (b.dataset.key === "wflip") return flipWeb();
     if (b.dataset.key === "wedit") return openWeb();
+    if (b.dataset.key === "chflip") return chatFlip();
+    if (b.dataset.key === "hlowall") return post("/chat/hand", { all: true });
     if (b.dataset.key === "snew") return openSched("snew", "all:");
     const [kind, gid] = cut(b.dataset.key);
     if (kind === "gfile") return openFiles(b.dataset.key, gid === "*" ? "all:" : "group:" + gid);
     if (kind === "gmsg") openMsg(b.dataset.key);
     else if (kind === "glock") openMsg(b.dataset.key);
     else if (kind === "gunlock") groupCtl(gid, "unlock");
-    else if (kind === "chflip") chatFlip();
     else if (kind === "hlow") post("/chat/hand", { id: gid });
-    else if (kind === "hlowall") post("/chat/hand", { all: true });
     else if (kind === "gwake") wake(b.dataset.key, gid === "*" ? { all: true } : { group: gid }, "g:" + gid, groupName(gid));
     else if (kind === "gedit") openGroup(gid);
     else if (kind === "gsch") openSched(b.dataset.key, gid === "*" ? "all:" : "group:" + gid);

@@ -28,7 +28,6 @@ const char*const PAGE_HTML=R"HTML(<!DOCTYPE html>
   .btn:disabled { opacity: .55; cursor: default; }
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   #hand { width: 100%; min-height: 56px; }
-  #extra:empty { display: none; }
   #list { flex: 1; min-height: 200px; margin: 0; padding: 12px; list-style: none; display: flex; flex-direction: column; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: auto; max-height: 60vh; }
   #list li { max-width: 85%; padding: 8px 12px; border-radius: 8px; background: var(--bg); align-self: flex-start; white-space: pre-wrap; overflow-wrap: anywhere; }
   #list li.me { align-self: flex-end; background: var(--accent-soft); }
@@ -46,7 +45,6 @@ const char*const PAGE_HTML=R"HTML(<!DOCTYPE html>
 <main>
   <header><h1 id="h"></h1><button type="button" class="btn" id="lang"></button></header>
   <button type="button" class="btn" id="hand" aria-pressed="false"></button>
-  <div id="extra"></div>
   <ul id="list" tabindex="0" aria-live="polite"></ul>
   <form id="form">
     <label for="text" id="textl"></label>
@@ -108,7 +106,7 @@ async function post(path, body, head) {
 }
 async function load() {
   try { const r = await fetch(document.hidden ? "/state" : "/state?front", { cache: "no-store" }); state = r.ok ? await r.json() : null; } catch (e) { state = null; }
-  draw(); if (window.extra) window.extra();
+  draw();
 }
 async function loop() { await load(); setTimeout(loop, 1500); }
 $("lang").addEventListener("click", () => { lang = lang === "th" ? "en" : "th"; try { localStorage.setItem("ci-lang", lang); } catch (e) {} say(""); draw(); });
