@@ -94,11 +94,11 @@ a teacher refused, the log.
 
 ## Sending files
 
-Done (2026-12-20): `tests/files_test.py` on macOS. Windows 10 VM: dropped on the card and chosen for all
+Done (2026-12-20): `tests/files_test.py` on macOS and Arch. Windows 10 VM: dropped on the card and chosen for all
 computers, 200 MB, Thai names, names Windows does not allow, the same name twice, cancelled halfway. The
 dashboard in a browser: both languages, light, dark, phone width.
 
-- [ ] Linux: `tests/files_test.py`, and the notice on a real desktop
+- [ ] Linux: the notice on a real desktop
 - [ ] A whole room at once, over the school's network and Wi-Fi, and the full-resolution view meanwhile
 - [ ] Windows: a student account; the agent started with another person's password (must refuse)
 - [ ] Windows: Downloads moved to OneDrive or another drive, and a full disk
