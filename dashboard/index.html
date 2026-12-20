@@ -609,6 +609,18 @@
       #xlist li { grid-template-columns: 44px minmax(0, 1fr) 6em; }
       #xlist .when { display: none; }
     }
+    /* messages from students */
+    .num { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--crit-bg); color: var(--crit); font-size: 14px; line-height: 22px; text-align: center; }
+    .htag, #groups .who b svg { color: var(--warn); }
+    #groups .who b svg { width: 18px; height: 18px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    #chdlg { width: min(620px, calc(100vw - 32px)); }
+    #chlist { list-style: none; margin: 12px 0; padding: 12px; display: flex; flex-direction: column; gap: 10px; height: min(44vh, 420px); overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+    #chlist li { max-width: 85%; padding: 8px 12px; border-radius: 8px; background: var(--off-bg); align-self: flex-start; white-space: pre-wrap; overflow-wrap: anywhere; }
+    #chlist li.me { align-self: flex-end; background: var(--accent-soft); }
+    #chlist li.none { align-self: center; background: none; color: var(--muted); }
+    #chlist .small { display: block; margin: 0; }
+    #chlist .btn { margin-top: 6px; }
+    #chtext { width: 100%; min-height: 72px; }
     /* updates */
     #updlg { width: min(680px, calc(100vw - 32px)); }
     #uppcs { max-height: min(40vh, 380px); overflow: auto; }
@@ -783,6 +795,22 @@
         <button type="button" class="btn" id="unew"></button>
         <button type="button" class="btn primary" id="uclose"></button>
       </div>
+    </dialog>
+    <dialog class="ask" id="chdlg" aria-labelledby="chq">
+      <form id="chform" novalidate>
+        <h2 id="chq"></h2>
+        <ul id="chlist" tabindex="0" aria-live="polite"></ul>
+        <label for="chtext" id="chtextl"></label>
+        <textarea id="chtext" maxlength="500"></textarea>
+        <p class="err" id="cherr" role="alert"></p>
+        <p class="small" id="chstat" role="status"></p>
+        <div class="acts">
+          <button type="button" class="btn danger" id="chdel"></button>
+          <span class="grow"></span>
+          <button type="button" class="btn" id="chclose"></button>
+          <button type="submit" class="btn primary" id="chsend"></button>
+        </div>
+      </form>
     </dialog>
     <dialog class="ask" id="updlg" aria-labelledby="upq">
       <h2 id="upq"></h2>
@@ -1486,6 +1514,7 @@
     bell: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg>`,
     alert: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5L2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></svg>`,
     lock: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>`,
+    hand: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 12V6.5a1.5 1.5 0 0 1 3 0V11V4.5a1.5 1.5 0 0 1 3 0V11V5.5a1.5 1.5 0 0 1 3 0V12V8.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a6 6 0 0 1-4.8-2.4L3.5 14.5a1.6 1.6 0 0 1 2.5-2z"/></svg>`,
     expand: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>`,
     screen: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/></svg>`,
     globe: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>`,
@@ -1605,8 +1634,23 @@
         <div class="acts">${b("gmsg", T.msgBtn, on)}${b("gfile", T.fiBtn, ms.length)}${b("glock", T.lockBtn, on && ms.some(m => !m.locked && m.status !== "offline"))}${b("gunlock", T.unlockBtn, lk)}${zz ? b("gwake", T.wkBtn, true) : ""}${schedules() ? b("gsch", T.schBtn, ms.length) : ""}${gid === "*" ? "" :
           `<button type="button" class="btn edit" data-key="gedit:${k}" aria-label="${esc(T.gEditTitle(groupName(gid)))}" title="${esc(T.gEditTitle(groupName(gid)))}">${ICON.pencil}</button>`}</div></div>`;
     };
-    return ["*", ...groupList().map(g => g.id)].map(row).join("") + `<button type="button" class="linkbtn" data-key="gnew">+ ${esc(T.gNew)}</button>` + schedHTML() + blockHTML();
+    return ["*", ...groupList().map(g => g.id)].map(row).join("") + `<button type="button" class="linkbtn" data-key="gnew">+ ${esc(T.gNew)}</button>` + schedHTML() + blockHTML() + chatHTML();
   }
+  // messages from students, and raised hands; null: the running server is from before this
+  const chats = () => lastDt && lastDt.chat && lastDt.chat.pcs ? lastDt.chat : null;
+  const chatOf = id => (chats() && chats().pcs[id]) || { fresh: 0, all: 0, hand: 0 };
+  function chatHTML() {
+    const T = t(), c = chats();
+    if (!c) return "";
+    const up = lastDt.machines.filter(m => m.status !== "offline" && chatOf(m.id).hand).sort((a, b) => chatOf(a.id).hand - chatOf(b.id).hand);
+    return `<h3>${esc(T.chTitle)}</h3><div class="grow"><div class="who"><b>${esc(T.chStud)}</b><span class="small">${esc(c.on ? T.chOn : T.chOff)}</span></div>
+        <div class="acts"><button type="button" class="btn" data-key="chflip"${busy.has("chat") ? " disabled" : ""} aria-label="${esc(`${c.on ? T.blOff : T.blOn}: ${T.chStud}`)}">${esc(c.on ? T.blOff : T.blOn)}</button></div></div>
+      ${up.map((m, i) => `<div class="grow"><div class="who"><b>${i + 1}. ${ICON.hand} ${esc(nm(m))}</b><span class="small">${esc(T.chHand(srvTime(chatOf(m.id).hand, true)))}</span></div>
+        <div class="acts"><button type="button" class="btn" data-key="hlow:${esc(m.id)}" aria-label="${esc(`${T.chLow}: ${nm(m)}`)}">${esc(T.chLow)}</button></div></div>`).join("")}
+      ${up.length > 1 ? `<div><button type="button" class="linkbtn" data-key="hlowall">${esc(T.chLowAll)}</button></div>` : ""}`;
+  }
+  const handTag = m => chatOf(m.id).hand && m.status !== "offline" ? `<span class="ltag htag">${ICON.hand}${esc(t().chTag)}</span>` : "";
+  const chatBtn = m => { const c = chatOf(m.id), T = t(); return can && chats() && (chats().on || c.all) ? `<button type="button" class="btn" data-key="chat:${esc(m.id)}">${esc(T.chBtn)}${c.fresh ? ` <span class="num">${c.fresh}</span>` : ""}</button>` : ""; };
   // blocked programs; null: the running server is from before this
   const blocklists = () => lastDt && Array.isArray(lastDt.blocklists) ? lastDt.blocklists : null;
   function blockHTML() {
@@ -1670,12 +1714,12 @@
     return `<article class="card ${st}${g.cls}"${g.title}${can ? ` data-pc="${esc(m.id)}"` : ""}>
       ${g.tag}
       <div class="head"><div class="name">${esc(nm(m))}</div>${edit}</div>
-      <div class="sub"><span class="state ${st}"><span class="dot"></span>${esc(T[st])}</span>${m.locked ? lockTag() : ""}<span class="meta">${meta}</span></div>
+      <div class="sub"><span class="state ${st}"><span class="dot"></span>${esc(T[st])}</span>${m.locked ? lockTag() : ""}${handTag(m)}<span class="meta">${meta}</span></div>
       ${staff ? `<div class="spec">${spec}</div>` : ""}
       ${off ? "" : `<button type="button" class="prev" data-key="watch:${esc(m.id)}" aria-label="${esc(T.prevOpen(nm(m)))}" title="${esc(T.prevOpen(nm(m)))}"><span class="cue" aria-hidden="true">${ICON.expand}${esc(T.prevCue)}</span></button>`}
       ${!can || (off && !m.locked) ? "" : `<div class="watchrow">
         ${off ? "" : `<button type="button" class="btn" data-key="msg:${esc(m.id)}">${esc(T.msgBtn)}</button>
-        <button type="button" class="btn" data-key="file:${esc(m.id)}">${esc(T.fiBtn)}</button>`}
+        <button type="button" class="btn" data-key="file:${esc(m.id)}">${esc(T.fiBtn)}</button>${chatBtn(m)}`}
         <button type="button" class="btn" data-key="lock:${esc(m.id)}"${busy.has("lock:" + m.id) ? " disabled" : ""}>${esc(m.locked ? T.unlockBtn : T.lockBtn)}</button>
         ${off || !schedules() ? "" : `<button type="button" class="btn" data-key="sch:${esc(m.id)}">${esc(T.schBtn)}</button>`}
         ${off || !staff || !(m.fs || (admin && m.hfs)) ? "" : `<button type="button" class="btn" data-key="fman:${esc(m.id)}">${esc(T.fmBtn)}</button>`}
@@ -1684,7 +1728,7 @@
         <button type="button" class="btn" data-key="serv:${esc(m.id)}">${esc(T.svBtn)}</button>` : ""}`}</div>`}
       ${hitHTML(m)}
       ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ""}
-      ${off ? `<div class="offrow small">${esc(T.noData(fmtDur(m.age)))}</div>${can && m.wake ? `<div class="watchrow"><button type="button" class="btn" data-key="wake:${esc(m.id)}"${busy.has("wake:" + m.id) ? " disabled" : ""}>${esc(T.wkBtn)}</button></div>` : ""}` : ""}
+      ${off ? `<div class="offrow small">${esc(T.noData(fmtDur(m.age)))}</div>${can && (m.wake || chatOf(m.id).all) ? `<div class="watchrow">${m.wake ? `<button type="button" class="btn" data-key="wake:${esc(m.id)}"${busy.has("wake:" + m.id) ? " disabled" : ""}>${esc(T.wkBtn)}</button>` : ""}${chatOf(m.id).all ? chatBtn(m) : ""}</div>` : ""}` : ""}
       <div class="metrics">
         ${meter("CPU", m.cpu, off ? 999 : 80, off ? 999 : 90)}
         ${meter("RAM", m.ram, off ? 999 : 80, off ? 999 : 90)}
@@ -3758,6 +3802,21 @@
     upUp: (f, n) => `Uploading ${f} ${n}%`, upGot: s => `Uploaded: ${s}`, upErr: { "not a program": "not an agent or helper of Computer Inspector, or too old", size: "empty or larger than 256 MB", disk: "the server's disk is full", "": "the upload did not work" },
     upWhys: { locked: "the screen is locked, unlock it first", "no-control": "the agent was started with --no-control", "no right to change its program": "the agent has no right to change its own program", "the new program does not start on this computer": "the new program does not start there, the old one stays", "the new program ended by itself": "the new program ended by itself, the old one is back", "the new program ended again and again": "the new program kept ending, the old one is back", "the new program could not sign in to the server": "the new program could not sign in, the old one is back" },
   });
+  Object.assign(TXT.th, {
+    chTitle: "ข้อความจากนักเรียน", chStud: "นักเรียนเขียนถึงครูและยกมือได้", chOn: "เปิดอยู่ นักเรียนเปิด \"ถามครู\" บนเดสก์ท็อปเพื่อเขียน ส่งไฟล์ หรือยกมือ", chOff: "ปิดอยู่", chBtn: "แชต", chTag: "ยกมือ", chHand: w => `ยกมือเมื่อ ${w}`, chLow: "เอามือลง", chLowAll: "เอามือลงทั้งหมด",
+    chWith: n => `ข้อความกับ ${n}`, chNone: "ยังไม่มีข้อความ", chAns: "ตอบ", chDel: "ลบทั้งหมด", chDelQ: n => `ลบข้อความทั้งหมดกับ ${n} หรือไม่`, chDelP: "ไฟล์ที่นักเรียนส่งมาจะถูกลบด้วย กู้คืนไม่ได้", chGone: "ไฟล์นี้ถูกลบไปแล้ว", chOffQ: "ปิดการรับข้อความหรือไม่", chOffP: "มือที่ยกอยู่จะถูกเอาลงทั้งหมด ข้อความยังอยู่",
+    wkNo: () => "บันทึกไม่สำเร็จ ลองอีกครั้ง",
+  });
+  Object.assign(TXT.en, {
+    chTitle: "Messages from students", chStud: "Students can write to you and raise their hand", chOn: "On. Students open \"Ask the teacher\" on their desktop to write, send a file or raise their hand", chOff: "Off", chBtn: "Chat", chTag: "Hand up", chHand: w => `Hand up since ${w}`, chLow: "Lower", chLowAll: "Lower all hands",
+    chWith: n => `Messages with ${n}`, chNone: "No messages yet", chAns: "Answer", chDel: "Delete all", chDelQ: n => `Delete all messages with ${n}?`, chDelP: "The files that the student has sent are deleted too. This cannot be undone.", chGone: "this file was deleted", chOffQ: "Stop messages from students?", chOffP: "All raised hands are lowered. The messages stay.",
+    wkNo: () => "This could not be saved, try again",
+  });
+  for (const [l, ask_, hand, cat, tell] of [["th", "นักเรียนเขียนถึงครู", "นักเรียนยกมือ", "ข้อความจากนักเรียน", { ask: (p, w) => `${p}: ${w}`, hand: p => `${p} ยกมือ` }], ["en", "A student writes to you", "A student raises a hand", "Messages from students", { ask: (p, w) => `${p}: ${w}`, hand: p => `${p} raises a hand` }]]) {
+    const T = TXT[l], old = T.evText;
+    T.nKind = { ask: ask_, hand, ...T.nKind }; T.tlCats = { ...T.tlCats, ask: cat };
+    T.evText = (k, p, w) => tell[k] ? tell[k](p, w) : old(k, p, w);
+  }
   // the file manager. man: what it shows, null: closed. clip: copied or cut, on one computer only
   let man = null, clip = null;
   const mWhy = w => t().fmWhy[w] || w;
@@ -4207,6 +4266,9 @@
     if (kind === "gmsg") openMsg(b.dataset.key);
     else if (kind === "glock") openMsg(b.dataset.key);
     else if (kind === "gunlock") groupCtl(gid, "unlock");
+    else if (kind === "chflip") chatFlip();
+    else if (kind === "hlow") post("/chat/hand", { id: gid });
+    else if (kind === "hlowall") post("/chat/hand", { all: true });
     else if (kind === "gwake") wake(b.dataset.key, gid === "*" ? { all: true } : { group: gid }, "g:" + gid, groupName(gid));
     else if (kind === "gedit") openGroup(gid);
     else if (kind === "gsch") openSched(b.dataset.key, gid === "*" ? "all:" : "group:" + gid);
@@ -4237,6 +4299,8 @@
     if (f) return openFiles(f.dataset.key, "pc:" + f.dataset.key.slice(5));
     const k = e.target.closest("button[data-key^='wake:']");
     if (k) { const id = k.dataset.key.slice(5); return wake(k.dataset.key, { id }, k.dataset.key, labelOf(id)); }
+    const h = e.target.closest("button[data-key^='chat:']");
+    if (h) return openChat(h.dataset.key.slice(5));
     const v = e.target.closest("button[data-key^='serv:']");
     if (v) return openServ(v.dataset.key.slice(5));
     const d = e.target.closest("button[data-key^='fman:']");
@@ -4480,6 +4544,80 @@
     usersLoad();
   }
   $("ausers").addEventListener("click", openUsers);
+  // ---- messages from students
+  let chId = null, chList = [], chTimer = 0, chBusy = false;
+  async function chatFlip() {
+    const on = !chats().on, n = Object.values(chats().pcs).some(x => x.hand), T = t();
+    if (!on && n && !await ask({ title: T.chOffQ, body: T.chOffP, yes: T.blOff, no: T.rmNo, back: () => keyBtn("chflip") })) return;
+    busy.add("chat"); render();
+    const r = await post("/chat/on", { on });
+    busy.delete("chat");
+    if (r.ok && chats()) lastDt.chat.on = on; else notice = { key: "wkNo", id: "", bad: true };
+    render(); const b = keyBtn("chflip"); if (b) b.focus();
+  }
+  function chShow() {
+    const T = t(), l = $("chlist"), end = l.scrollHeight - l.scrollTop - l.clientHeight < 60;
+    setHTML(l, chList.map(x => `<li${x.who ? ' class="me"' : ""}><span class="small">${esc(`${x.who || labelOf(chId)} · ${srvTime(x.at)}`)}</span>${x.f ? `${esc(x.name)} <span class="small">${fSize(x.size)}</span><button type="button" class="btn" data-f="${esc(x.f)}" aria-label="${esc(`${T.fmGet}: ${x.name}`)}">${esc(T.fmGet)}</button>` : esc(x.text)}</li>`).join("") || `<li class="none">${esc(T.chNone)}</li>`);
+    if (end) l.scrollTop = l.scrollHeight;
+    $("chdel").hidden = !chList.length;
+  }
+  async function chLoad() {
+    clearTimeout(chTimer);
+    const id = chId; if (id === null) return;
+    const last = chList.length && !document.hidden ? chList[chList.length - 1].n : 0;
+    const r = await post("/chat/get", { id, seen: last });
+    if (chId !== id) return;
+    if (r.ok) {
+      const more = r.j.msgs.length && r.j.msgs[r.j.msgs.length - 1].n !== last;
+      chList = r.j.msgs; chShow();
+      if (more && !document.hidden) { post("/chat/get", { id, seen: chList[chList.length - 1].n }); }
+    } else $("cherr").textContent = r.status === 401 ? t().expired : t().errNet;
+    clearTimeout(chTimer); chTimer = setTimeout(chLoad, 1500);
+  }
+  function openChat(id) {
+    const T = t();
+    chId = id; chList = [];
+    $("chq").textContent = T.chWith(labelOf(id)); $("chtextl").textContent = T.chAns; $("chsend").textContent = T.msgSend; $("chclose").textContent = T.close; $("chdel").textContent = T.chDel;
+    $("chtext").value = ""; $("cherr").textContent = $("chstat").textContent = ""; $("chlist")._html = null; chShow();
+    $("chdlg").showModal(); $("chtext").focus(); chLoad();
+  }
+  async function chGet(x) {
+    const T = t(), id = chId, parts = []; let at = 0, tries = 0, err = "";
+    while (at < x.size && !err) {
+      let r = null;
+      try {
+        r = await fetch("/chat/file", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, f: x.f, at }) });
+        if (r.ok) { const b = await r.blob(); if (!b.size) throw 0; parts.push(b); at += b.size; tries = 0; if (chId === id) $("chstat").textContent = `${x.name}: ${T.fmGetting(Math.floor(100 * at / x.size))}`; continue; }
+      } catch (e) { r = null; }
+      if (r || ++tries > 4) err = r && r.status === 401 ? T.expired : r && r.status === 404 ? T.chGone : T.blErr[""];
+      else await new Promise(f => setTimeout(f, 1000 * tries));
+    }
+    if (chId === id) { $("cherr").textContent = err ? `${x.name}: ${err}` : ""; $("chstat").textContent = err ? "" : T.fmGot(1); }
+    if (err) return;
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(parts, { type: "application/octet-stream" })); a.download = x.name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  $("chform").addEventListener("submit", async e => {
+    e.preventDefault();
+    const T = t(), text = $("chtext").value;
+    if (chBusy || !text.trim()) { $("chtext").focus(); return; }
+    chBusy = true; $("chsend").disabled = true; $("cherr").textContent = "";
+    const r = await post("/chat/say", { id: chId, text });
+    chBusy = false; $("chsend").disabled = false;
+    if (r.ok) $("chtext").value = ""; else $("cherr").textContent = r.status === 401 ? T.expired : T.errNet;
+    $("chtext").focus(); await chLoad(); $("chlist").scrollTop = $("chlist").scrollHeight;
+  });
+  $("chtext").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("chform").requestSubmit(); } });
+  $("chlist").addEventListener("click", e => { const b = e.target.closest("button[data-f]"), x = b && chList.find(y => y.f === b.dataset.f); if (x) chGet(x); });
+  $("chdel").addEventListener("click", async () => {
+    const T = t(), id = chId;
+    if (!await ask({ title: T.chDelQ(labelOf(id)), body: T.chDelP, yes: T.chDel, no: T.rmNo, back: () => $("chdel") })) return;
+    const r = await post("/chat/clear", { id });
+    if (!r.ok) $("cherr").textContent = T.errNet;
+    $("chtext").focus(); chLoad();
+  });
+  $("chclose").addEventListener("click", () => $("chdlg").close());
+  $("chdlg").addEventListener("close", () => { if ($("chdlg").open) return; const b = chId !== null && keyBtn("chat:" + chId); chId = null; clearTimeout(chTimer); if (b) b.focus(); });
   // ---- updates, for administrators
   let upD = null, upNew = [], upTimer = 0, upBusy = false;
   const upSys = b => `${{ windows: "Windows", macos: "macOS", linux: "Linux" }[b.os] || b.os} ${b.arch}`;
