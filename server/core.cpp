@@ -228,7 +228,8 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
   return {{"type","snapshot"},{"ts",n},{"machines",arr},{"removed",ra},{"alerts",aa},{"groups",ga},{"schedules",sa},{"blocklists",ba},{"clock",local_text(n,"%Y-%m-%dT%H:%M")}};
 }
 
-static std::string clean_message(const std::string&in,std::string&why);
+constexpr size_t MAX_LOCK_TEXT=200;          // characters: to be read from a chair
+static std::string clean_message(const std::string&in,std::string&why,size_t most=500);
 core::core()=default;
 // the result of a command, for the audit log
 static std::string ctl_say(const core::ctl_res&r) {
@@ -1019,7 +1020,10 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       if (!removed_.count(c.id)) specs_[c.id]={model,static_cast<int16_t>(core_count),ram_mb,j.contains("remote")&&j["remote"]==true,j.contains("input")&&j["input"]==true,j.contains("block")&&j["block"]==true};
       }
       push_blocks(c.id);
-      if (locks) sync_lock(ws,c.id,j["locked"].get<bool>(),true);
+      if (locks) {
+        std::string note,text=clean_message(str("lock_text"),note,MAX_LOCK_TEXT);
+        sync_lock(ws,c.id,j["locked"].get<bool>(),true,note.empty()?text:"");
+      }
     }
     else if (type=="lock_state") {
       // the lock began or ended without this server asking for it just now
@@ -1128,6 +1132,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       if (why.size()>200) why.resize(200);
       std::string data;
       if (j.contains("programs")&&j["programs"].is_array()&&txt.size()<=256*1024) data=j["programs"].dump(-1,' ',false,json::error_handler_t::replace);
+      if (j.contains("text")&&j["text"]==true) data="text";   // the lock shows the message
       std::lock_guard<std::mutex> lock(mu_);
       auto it=ctl_wait_.find(n);
       if (it==ctl_wait_.end()||it->second!=c.id) return;
@@ -1298,17 +1303,20 @@ int core::send_to(const std::string&id,const std::string&msg) {
 
 // after signing in: the agent says whether it is locked (is). what the teacher wants wins; if
 // this server does not know (it was restarted) it takes over what the agent says
-void core::sync_lock(ix::WebSocket&ws,const std::string&id,bool is,bool tell) {
+void core::sync_lock(ix::WebSocket&ws,const std::string&id,bool is,bool tell,const std::string&text) {
   bool want=is;
+  json m={{"type","control"},{"n",0}};
   {
     std::lock_guard<std::mutex> lock(mu_);
     auto it=lock_.find(id);
     if (removed_.count(id)) want=false;
     else if (it!=lock_.end()) want=it->second;
-    else if (is) lock_[id]=true;
+    else if (is) {lock_[id]=true; lock_text_[id]=text;}
     if (!want&&!is&&it!=lock_.end()) lock_.erase(it);
+    m["action"]=want?"lock_on":"lock_off";
+    if (want&&!lock_text_[id].empty()) m["text"]=lock_text_[id];
   }
-  if (tell&&want!=is) ws.send(json{{"type","control"},{"n",0},{"action",want?"lock_on":"lock_off"}}.dump());
+  if (tell&&want!=is) ws.send(m.dump());
 }
 
 std::vector<core::ctl_res> core::control(const std::vector<std::string>&ids,const std::string&action,const std::string&text) {
@@ -1343,12 +1351,13 @@ std::vector<core::ctl_res> core::control(const std::vector<std::string>&ids,cons
       if (a==at.end()) {st=409; continue;}
       if (noctl_.count(id)) {st=403; continue;}
       if (!msg&&!power&&!a->second.second) {st=on?501:200; continue;}          // too old to be locked
-      if ((msg&&!warn)||(on&&!was)) {                 // one per computer every 2 s; unlocking never waits
+      if ((msg&&!warn)||(on&&(!was||lock_text_[id]!=text))) {   // one per computer every 2 s; unlocking never waits
         int64_t&last=ctl_last_[id+(msg?" message":" lock")];
         if (last&&t-last<2000) {st=429; continue;}
         last=t;
       }
       if (!msg&&!power) lock_[id]=on;
+      if (on) lock_text_[id]=text;
       const uint64_t n=++ctl_n_;
       ctl_wait_[n]=id;
       jobs.push_back({i,n,a->second.first,was});
@@ -1356,7 +1365,7 @@ std::vector<core::ctl_res> core::control(const std::vector<std::string>&ids,cons
   }
   for (auto&j:jobs) {
     json m={{"type","control"},{"n",j.n},{"action",msg?"message":power?action:on?"lock_on":"lock_off"}};
-    if (msg) m["text"]=text;
+    if (msg||(on&&!text.empty())) m["text"]=text;
     const std::string s=m.dump();
     for (auto&x:j.to) x->send(s);
   }
@@ -1378,7 +1387,8 @@ std::vector<core::ctl_res> core::control(const std::vector<std::string>&ids,cons
     ctl_wait_.erase(j.n);
     ctl_ans_.erase(j.n);
     if (msg||power) continue;
-    if (on&&r.st!=200&&!j.was) lock_.erase(r.id);        // it did not lock
+    if (on&&r.st==200&&!text.empty()&&r.data!="text") r.why="without the message: the agent there cannot show it";
+    if (on&&r.st!=200&&(!j.was||r.st==502)) lock_.erase(r.id);   // it did not lock
     else if (!on&&r.st==200) lock_.erase(r.id);          // no answer: told again when it is back
   }
   return out;
@@ -1533,7 +1543,7 @@ void core::remote_frame(ix::WebSocket&ws,const std::string&bin) {
 
 // a teacher's message for host control: control characters dropped (tabs become spaces,
 // line breaks stay), trimmed, 1 to 500 characters. why is set when it cannot be used
-static std::string clean_message(const std::string&in,std::string&why) {
+static std::string clean_message(const std::string&in,std::string&why,size_t most) {
   std::string s;
   for (char ch:in) {
     unsigned char c=(unsigned char)ch;
@@ -1545,7 +1555,7 @@ static std::string clean_message(const std::string&in,std::string&why) {
   size_t chars=0;
   for (unsigned char c:s) if ((c&0xC0)!=0x80) chars++;   // utf-8: count characters, not bytes
   if (s.empty()) why="empty message";
-  else if (chars>500) why="too long (500 characters at most)";
+  else if (chars>most) why="too long ("+std::to_string(most)+" characters at most)";
   return s;
 }
 
@@ -1796,6 +1806,11 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
       text=shown=clean_message(str("text"),why);
       if (!why.empty()) return reply(400,"Bad Request",{{"error",why}});
     }
+    else if (action=="lock"&&!str("text").empty()) {
+      std::string why;
+      text=shown=clean_message(str("text"),why,MAX_LOCK_TEXT);
+      if (!text.empty()&&!why.empty()) return reply(400,"Bad Request",{{"error",why}});   // only blanks: no message
+    }
     if (shown.size()>200) {                   // cut on a character boundary, not inside one
       size_t k=200;
       while (k>0&&((unsigned char)shown[k]&0xC0)==0x80) k--;
@@ -1805,13 +1820,13 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     std::string who;
     if (!pick(!id.empty()?"pc":all?"all":"group",!id.empty()?id:gid,ids,who)) return reply(404,"Not Found",{{"error","unknown group"}});
     const std::vector<ctl_res> res=control(ids,action,text);
-    const std::string what=action=="message"?"message to "+who+": \""+shown+"\"":action+" "+who;
+    const std::string what=action=="message"?"message to "+who+": \""+shown+"\"":action+" "+who+(shown.empty()?"":": \""+shown+"\"");
     if (!id.empty()) {
       const ctl_res r=res.empty()?ctl_res{id,404,""}:res[0];
       if (r.st!=404&&r.st!=429) auth_->audit(ip,what+" ("+ctl_say(r)+")");
       if (r.st==200) {
         log(lvl::info,(action=="message"?"Message sent to ":action=="lock"?"Locked ":"Unlocked ")+id);
-        return reply(200,"OK",{{"ok",true}});
+        return reply(200,"OK",r.why.empty()?json{{"ok",true}}:json{{"ok",true},{"notext",json::array({id})}});
       }
       if (r.st==404) return reply(404,"Not Found",{{"error","unknown id"}});
       if (r.st==403) return reply(403,"Forbidden",{{"error","no-control"}});
@@ -1821,16 +1836,20 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
       if (r.st==502) return reply(502,"Bad Gateway",{{"error","failed"},{"why",r.why}});
       return reply(504,"Gateway Timeout",{{"error","no answer"}});
     }
-    json done=json::array(),failed=json::array();
+    json done=json::array(),failed=json::array(),notext=json::array();   // locked, but not showing the message
     std::string bad;
     for (auto&r:res) {
-      if (r.st==200) {done.push_back(r.id); continue;}
+      if (r.st==200) {
+        done.push_back(r.id);
+        if (!r.why.empty()) {notext.push_back(r.id); bad+="; "+r.id+": "+ctl_say(r);}
+        continue;
+      }
       failed.push_back({{"id",r.id},{"st",r.st},{"why",r.why}});
       bad+="; "+r.id+": "+ctl_say(r);
     }
     auth_->audit(ip,what+" ("+std::to_string(done.size())+" of "+std::to_string(res.size())+" done"+bad+")");
     log(lvl::info,(action=="message"?"Message to ":action=="lock"?"Lock ":"Unlock ")+who+": "+std::to_string(done.size())+" of "+std::to_string(res.size())+" done");
-    return reply(200,"OK",{{"ok",true},{"done",done},{"failed",failed}});
+    return reply(200,"OK",{{"ok",true},{"done",done},{"failed",failed},{"notext",notext}});
   }
   if (!post&&u=="/snapshot") {
     // the dashboard polls this once a second (same port and certificate as the page)

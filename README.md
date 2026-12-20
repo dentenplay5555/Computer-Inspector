@@ -494,7 +494,9 @@ For a logged-in teacher, on each online card, and for a group or the whole room 
 - **Lock:** takes the computer away from the student until you press **Unlock**. Every monitor
   is covered with a padlock and "จำกัดการเข้าถึงเครื่องชั่วคราว" (access to this computer is limited
   for now), and the mouse and keyboard do nothing. Programs keep running and open work stays as
-  it is. Nobody is signed out, and the student's password does not open it.
+  it is. Nobody is signed out, and the student's password does not open it. You can add a message
+  of up to 200 characters, shown under the padlock ("Eyes on the board, please"); without one,
+  just press Enter.
 
 - **Schedule:** shuts down or restarts at a set time (see "Scheduled shutdown and restart").
 
@@ -505,13 +507,17 @@ There is no file access. Mouse and keyboard are part of the full-resolution view
 
 - **Restarting does not get around it:** the server remembers which computers are locked, and
   locks them again when their agent is back. After a restart of the *server*, the agents tell
-  it which ones still are.
+  it which ones still are, and with which message.
 - **Nobody stays locked out:** an agent that has not reached the server for 5 minutes unlocks
   its computer, and so does stopping the agent. Unlock also works for a computer that is
   offline: it is then not locked again when it comes back.
 - **What the teacher sees:** on Windows (10 version 2004 and newer) and macOS the picture leaves
   the cover out, and Control works on the desktop under it while the student sees only the cover.
   On Linux the cover is all there is to see; unlock first.
+- **The message** is drawn with the system's own fonts, smaller when it is long. Linux needs
+  Pango for it when the agent is built (Debian/Ubuntu: `libpango1.0-dev`). Where the agent is
+  older or was built without it, the computer is locked all the same and the dashboard says that
+  the message is not shown.
 - **An own lock screen** (Win+L, `hyprlock`) can still come on top. After signing in, the
   student is back at the teacher's cover.
 
@@ -529,7 +535,7 @@ be killed on its own, Hyprland otherwise keeps the screen locked and lets nothin
 
 - **Who can:** only a logged-in teacher (see "Teacher login"), and only a computer that has
   signed in with its own key (see "Joining and keys"). Everything travels over TLS.
-- **Logged:** each message (its first 200 bytes), lock and unlock is written to `audit.log` with
+- **Logged:** each message (its first 200 bytes), lock (with its message) and unlock is written to `audit.log` with
   the teacher's address and the result ("done", "refused", "failed", "no answer"). An action on
   a group is one line that names every computer where it did not work.
 - **Rate limit:** one message and one lock per computer every 2 seconds. Unlocking never waits.
@@ -550,11 +556,12 @@ As with screen viewing, the agent must run in the student's desktop session: a s
 (Windows session 0) or an SSH session cannot show windows or lock the computer.
 
 The dashboard uses `POST /control` with `{"id": "...", "action": "message", "text": "..."}`, or
-`"action": "lock"` / `"unlock"`. Answers: `200` done, `400` bad request (empty or too
+`"action": "lock"` (`"text"` may be left out) / `"unlock"`. Answers: `200` done, `400` bad request (empty or too
 long text), `403` refused (`--no-control`), `404` unknown computer, `409` offline, `429`
 too soon, `501` the agent is too old to lock, `502` failed on the computer (`why` says how),
 `504` no answer. With `"group": "<group id>"` or `"all": true` instead of `"id"` the answer is
 `200` with `{"done": [ids], "failed": [{"id", "st", "why"}]}`, where `st` is one of the codes above.
+`"notext": [ids]` names computers that were locked but cannot show the message.
 
 ### Scheduled shutdown and restart
 

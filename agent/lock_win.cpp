@@ -25,6 +25,7 @@ std::atomic<bool> on{false},teacher{false};
 // the lock thread's own
 std::vector<std::unique_ptr<cover>> covers;
 std::vector<screen_info> made_for;
+std::string words;                           // changed only while that thread does not run
 HWND before=nullptr;                         // the window the student was using
 
 bool ours(ULONG_PTR tag) {return tag==(ULONG_PTR)INPUT_TAG;}
@@ -86,7 +87,7 @@ bool make() {
     auto c=std::make_unique<cover>();
     c->W=s.w; c->H=s.h;
     c->px.resize((size_t)s.w*s.h);
-    lock_draw(c->px.data(),s.w,s.h,s.w);
+    lock_draw(c->px.data(),s.w,s.h,s.w,words);
     c->w=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_LAYERED,L"ci_lock",L"Computer Inspector",WS_POPUP,
       s.x,s.y,s.w,s.h,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
     if (!c->w) return false;
@@ -206,10 +207,44 @@ void run(HANDLE ready,std::string* why) {
 }
 }
 
-std::string lock_on() {
+bool lock_has_text() {return true;}
+bool lock_text(const std::string& text,int w,int h,int size,uint8_t* a) {
+  std::wstring s((size_t)MultiByteToWideChar(CP_UTF8,0,text.data(),(int)text.size(),nullptr,0),L'\0');
+  MultiByteToWideChar(CP_UTF8,0,text.data(),(int)text.size(),s.data(),(int)s.size());
+  BITMAPINFO i{};
+  i.bmiHeader.biSize=sizeof i.bmiHeader;
+  i.bmiHeader.biWidth=w; i.bmiHeader.biHeight=-h;
+  i.bmiHeader.biPlanes=1; i.bmiHeader.biBitCount=32;
+  void* bits=nullptr;
+  HDC dc=CreateCompatibleDC(nullptr);
+  HBITMAP b=CreateDIBSection(dc,&i,DIB_RGB_COLORS,&bits,nullptr,0);
+  if (!dc||!b||!bits) {if (b) DeleteObject(b); if (dc) DeleteDC(dc); return true;}
+  // leelawadee ui: the system's own letters for thai, and it has latin ones
+  HFONT f=CreateFontW(-size,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,
+    ANTIALIASED_QUALITY,DEFAULT_PITCH|FF_SWISS,L"Leelawadee UI");
+  HGDIOBJ b0=SelectObject(dc,b),f0=SelectObject(dc,f);
+  SetTextColor(dc,RGB(255,255,255));
+  SetBkMode(dc,TRANSPARENT);
+  constexpr UINT HOW=DT_CENTER|DT_WORDBREAK|DT_NOPREFIX|DT_EDITCONTROL;   // the last: also breaks a word too long for a line
+  RECT need{0,0,w,0},all{0,0,w,h};
+  DrawTextW(dc,s.c_str(),(int)s.size(),&need,HOW|DT_CALCRECT);
+  const bool fits=need.right-need.left<=w&&need.bottom<=h;
+  DrawTextW(dc,s.c_str(),(int)s.size(),&all,HOW);
+  GdiFlush();
+  for (size_t k=0;k<(size_t)w*h;k++) a[k]=((const uint8_t*)bits)[k*4+1];
+  SelectObject(dc,f0); SelectObject(dc,b0);
+  DeleteObject(f); DeleteObject(b); DeleteDC(dc);
+  return fits;
+}
+
+std::string lock_on(const std::string& text) {
   std::lock_guard<std::mutex> l(mu);
-  if (on) return "";
+  if (on) {
+    if (words==text) return "";
+    PostThreadMessageW(id,WM_QUIT,0,0);
+  }
   if (th.joinable()) th.join();
+  words=text;
   std::string why;
   HANDLE ready=CreateEventW(nullptr,TRUE,FALSE,nullptr);
   if (!ready) return "error";

@@ -102,6 +102,7 @@ public:
   // 403 refused (--no-control), 404 unknown, 409 offline, 429 too soon, 501 the agent is from
   // before the classroom lock, 502 failed on the pc (why says how), 504 no answer.
   // unlocking an offline computer is 200: it is not locked again when it comes back.
+  // "lock" may have a text too, shown on the cover. 200 with why: locked, but without it
   // only schedules use "warn" (a message without the rate limit), "shutdown" and "reboot".
   // "programs" asks what is open there, for a block list
   struct ctl_res {std::string id; int st=0; std::string why,data={};};   // data: json for "programs"
@@ -211,7 +212,8 @@ private:
   // classroom lock: true locked, false to be unlocked as soon as it is back; no entry: not
   // locked. kept in memory; after a server restart the agents tell which ones still are
   std::map<std::string,bool> lock_;
-  void sync_lock(ix::WebSocket&ws,const std::string&id,bool is,bool tell);   // call without mu_
+  std::map<std::string,std::string> lock_text_;   // the message on it; only counts while lock_ is true
+  void sync_lock(ix::WebSocket&ws,const std::string&id,bool is,bool tell,const std::string&text={});   // call without mu_
   std::vector<pc_group> groups_;             // guarded by mu_, saved in machines.json
   std::vector<schedule> sched_;              // guarded by mu_, saved in machines.json
   std::thread sched_th_;                     // its own thread: control() waits for the computers

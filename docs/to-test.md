@@ -61,3 +61,5 @@ Done: Windows 10 VM, nested Hyprland, X11 through Xwayland, a Mac with two displ
 - [ ] A real X.Org session
 - [ ] A physical Windows PC
 - [ ] A student's real keyboard and mouse (the input was simulated)
+- [ ] The teacher's message on the cover, on Linux: build with and without Pango, Wayland and X11
+- [ ] The same on macOS with the real lock (only the picture was checked)

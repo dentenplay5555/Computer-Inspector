@@ -14,8 +14,12 @@
 #include <string>
 #include <unistd.h>
 #include <vector>
+#ifdef HAVE_PANGO
+#include <pango/pangocairo.h>
+#endif
 
 namespace {
+std::string words;
 volatile std::sig_atomic_t ended=0;
 bool told=false;
 void answer(const std::string& a) {
@@ -143,7 +147,7 @@ private:
     if (fd<0||ftruncate(fd,(off_t)n)!=0) {if (fd>=0) close(fd); return;}
     void* p=mmap(nullptr,n,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);
     if (p==MAP_FAILED) {close(fd); return;}
-    lock_draw((uint32_t*)p,W,H,W);
+    lock_draw((uint32_t*)p,W,H,W,words);
     munmap(p,n);
     wl_shm_pool* pool=wl_shm_create_pool(shm_,fd,(int)n);
     wl_buffer* b=wl_shm_pool_create_buffer(pool,0,W,H,W*4,WL_SHM_FORMAT_XRGB8888);
@@ -206,7 +210,7 @@ int x11_lock() {
   auto draw=[&]{
     px.assign((size_t)W*H,0);
     for (const auto& m:x11_screens(d))
-      if (m.x>=0&&m.y>=0&&m.w>0&&m.h>0&&m.x+m.w<=W&&m.y+m.h<=H) lock_draw(&px[(size_t)m.y*W+m.x],m.w,m.h,W);
+      if (m.x>=0&&m.y>=0&&m.w>0&&m.h>0&&m.x+m.w<=W&&m.y+m.h<=H) lock_draw(&px[(size_t)m.y*W+m.x],m.w,m.h,W,words);
   };
   draw();
   XMapRaised(d,w);
@@ -251,7 +255,39 @@ int x11_lock() {
 }
 #endif
 
-int lock_main() {
+#ifdef HAVE_PANGO
+bool lock_has_text() {return true;}
+bool lock_text(const std::string& text,int w,int h,int size,uint8_t* a) {
+  cairo_surface_t* s=cairo_image_surface_create(CAIRO_FORMAT_A8,w,h);
+  cairo_t* c=cairo_create(s);
+  PangoLayout* l=pango_cairo_create_layout(c);
+  PangoFontDescription* f=pango_font_description_from_string("Sans");
+  pango_font_description_set_absolute_size(f,(double)size*PANGO_SCALE);
+  pango_layout_set_font_description(l,f);
+  pango_font_description_free(f);
+  pango_layout_set_width(l,w*PANGO_SCALE);
+  pango_layout_set_wrap(l,PANGO_WRAP_WORD_CHAR);
+  pango_layout_set_alignment(l,PANGO_ALIGN_CENTER);
+  pango_layout_set_text(l,text.data(),(int)text.size());
+  int need=0;
+  pango_layout_get_pixel_size(l,nullptr,&need);
+  cairo_set_source_rgba(c,1,1,1,1);
+  pango_cairo_show_layout(c,l);
+  g_object_unref(l);
+  cairo_destroy(c);
+  cairo_surface_flush(s);
+  if (const uint8_t* from=cairo_image_surface_get_data(s))
+    for (int y=0;y<h;y++) std::memcpy(a+(size_t)y*w,from+(size_t)y*cairo_image_surface_get_stride(s),(size_t)w);
+  cairo_surface_destroy(s);
+  return need<=h;
+}
+#else
+bool lock_has_text() {return false;}
+bool lock_text(const std::string&,int,int,int,uint8_t*) {return true;}
+#endif
+
+int lock_main(const std::string& text) {
+  words=text;
   // ending it politely still unlocks properly
   for (int s:{SIGTERM,SIGINT,SIGHUP}) std::signal(s,[](int){ended=1;});
   std::signal(SIGPIPE,SIG_IGN);

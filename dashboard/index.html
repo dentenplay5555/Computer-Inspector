@@ -955,6 +955,8 @@
     msgHint: "แสดงเป็นหน้าต่างบนเครื่องนักเรียนจนกว่าจะกดปิด (ไม่เกิน 500 ตัวอักษร) และระบบบันทึกไว้ในประวัติ",
     msgSend: "ส่ง", msgEmpty: "พิมพ์ข้อความก่อนส่ง", msgDone: x => `ส่งข้อความถึง ${x.n} แล้ว`,
     msgLocked: "เครื่องที่ล็อกอยู่จะเห็นข้อความหลังปลดล็อก",
+    lkTitle: n => `ล็อก ${n}?`, lkLabel: "ข้อความบนจอที่ล็อก (ไม่ใส่ก็ได้)", lkHint: "ไม่เกิน 200 ตัวอักษร · Enter เพื่อล็อก, Shift+Enter ขึ้นบรรทัดใหม่",
+    lkNoText: l => `ล็อกแล้วแต่ไม่แสดงข้อความ: ${l} (เอเจนต์รุ่นเก่า หรือ Linux ที่ไม่มี Pango)`,
     lockBtn: "ล็อก", unlockBtn: "ปลดล็อก", lockTag: "ล็อกอยู่", unlockLater: x => `${x.n} จะปลดล็อกเมื่อกลับมาออนไลน์`,
     lockDone: x => `ล็อก ${x.n} แล้ว จอถูกบัง เมาส์และคีย์บอร์ดใช้ไม่ได้จนกว่าจะปลดล็อก`, unlockDone: x => `ปลดล็อก ${x.n} แล้ว`,
     blTitle: "โปรแกรมที่ห้ามใช้", blNew: "สร้างรายการห้ามใช้", blNewTitle: "ห้ามใช้โปรแกรม", blEditTitle: n => `แก้ไข ${n}`, blName: "ชื่อรายการ", blNameHint: "เช่น เกม",
@@ -976,7 +978,7 @@
     gErr: { "no name": "ตั้งชื่อกลุ่มก่อน", "too long": "ชื่อยาวเกินไป", "name taken": "มีกลุ่มชื่อนี้แล้ว", "too many": "มีกลุ่มครบจำนวนแล้ว (50)", "": "บันทึกไม่สำเร็จ" },
     gCount: (n, on, lk) => `${n} เครื่อง · ออนไลน์ ${on}${lk ? ` · ล็อกอยู่ ${lk}` : ""}`, gEmpty: "ยังไม่มีเครื่องในกลุ่มนี้",
     gLockTitle: (n, k) => `ล็อก ${n} (${k} เครื่อง)?`, gLockBody: "จอจะถูกบัง เมาส์และคีย์บอร์ดใช้ไม่ได้จนกว่าจะปลดล็อก งานที่เปิดไว้ยังอยู่ครบ", gLockYes: "ล็อกทั้งหมด",
-    gRes: x => `${{ message: "ส่งข้อความถึง", lock: "ล็อก", unlock: "ปลดล็อก" }[x.act]} ${x.n} แล้ว: ${x.done} จาก ${x.total} เครื่อง${x.off ? ` · ออฟไลน์ ${x.off}` : ""}${x.bad.length ? ` · ไม่สำเร็จ: ${x.bad.join(", ")}` : ""}`,
+    gRes: x => `${{ message: "ส่งข้อความถึง", lock: "ล็อก", unlock: "ปลดล็อก" }[x.act]} ${x.n} แล้ว: ${x.done} จาก ${x.total} เครื่อง${x.off ? ` · ออฟไลน์ ${x.off}` : ""}${x.bad.length ? ` · ไม่สำเร็จ: ${x.bad.join(", ")}` : ""}${x.notext && x.notext.length ? ` · ${t().lkNoText(x.notext.join(", "))}` : ""}`,
     ctlFail: x => `${x.n}: ${({
       403: "เครื่องนี้ปฏิเสธการควบคุม (--no-control)", 404: "ไม่พบเครื่องนี้", 409: "เครื่องนี้ออฟไลน์อยู่",
       429: "ส่งถี่เกินไป รอ 2 วินาทีแล้วลองใหม่", 502: "ทำบนเครื่องนักเรียนไม่สำเร็จ", 501: "agent บนเครื่องนี้เป็นรุ่นเก่า ล็อกไม่ได้ ให้อัปเดตแล้วเปิดใหม่", 504: "เครื่องไม่ตอบ",
@@ -1000,6 +1002,8 @@
     msgHint: "Shown in a window on the student's computer until they close it (500 characters at most), and logged.",
     msgSend: "Send", msgEmpty: "Type a message first", msgDone: x => `Message sent to ${x.n}`,
     msgLocked: "Locked computers show it once they are unlocked.",
+    lkTitle: n => `Lock ${n}?`, lkLabel: "Message on the locked screen (optional)", lkHint: "200 characters at most · Enter locks, Shift+Enter starts a new line",
+    lkNoText: l => `locked, but not showing the message: ${l} (an older agent, or Linux without Pango)`,
     lockBtn: "Lock", unlockBtn: "Unlock", lockTag: "Locked", unlockLater: x => `${x.n} will be unlocked when it is back online`,
     lockDone: x => `${x.n} is locked: its screen is covered, and its mouse and keyboard do nothing until you unlock it`, unlockDone: x => `${x.n} is unlocked`,
     blTitle: "Blocked programs", blNew: "New block list", blNewTitle: "Block programs", blEditTitle: n => `Edit ${n}`, blName: "List name", blNameHint: "For example: Games",
@@ -1021,7 +1025,7 @@
     gErr: { "no name": "Give the group a name", "too long": "That name is too long", "name taken": "There is already a group with this name", "too many": "There are already 50 groups", "": "Could not save" },
     gCount: (n, on, lk) => `${n} computer${n === 1 ? "" : "s"} · ${on} online${lk ? ` · ${lk} locked` : ""}`, gEmpty: "No computers in this group yet",
     gLockTitle: (n, k) => `Lock ${n} (${k} computer${k === 1 ? "" : "s"})?`, gLockBody: "Their screens are covered, and their mouse and keyboard do nothing until you unlock them. Open work stays as it is.", gLockYes: "Lock them",
-    gRes: x => `${{ message: "Message sent to", lock: "Locked", unlock: "Unlocked" }[x.act]} ${x.n}: ${x.done} of ${x.total} computers${x.off ? ` · ${x.off} offline` : ""}${x.bad.length ? ` · not done: ${x.bad.join(", ")}` : ""}`,
+    gRes: x => `${{ message: "Message sent to", lock: "Locked", unlock: "Unlocked" }[x.act]} ${x.n}: ${x.done} of ${x.total} computers${x.off ? ` · ${x.off} offline` : ""}${x.bad.length ? ` · not done: ${x.bad.join(", ")}` : ""}${x.notext && x.notext.length ? ` · ${t().lkNoText(x.notext.join(", "))}` : ""}`,
     ctlFail: x => `${x.n}: ${({
       403: "this computer refuses control (--no-control)", 404: "unknown computer", 409: "the computer is offline",
       429: "too soon, wait 2 seconds and try again", 502: "it did not work on the computer", 501: "the agent there is an older version that cannot lock. Update and restart it", 504: "no answer",
@@ -2427,7 +2431,7 @@
 
   // host control: POST /control waits for the computer's answer (up to 4 s), so the notice
   // says what really happened there
-  let cTo = null;               // the button the message pop-up came from: "msg:<id>" or "gmsg:<group>"
+  let cTo = null;               // the button the pop-up came from: "msg:<id>", "gmsg:<group>", "lock:<id>" or "glock:<group>"
   function labelOf(id) { const m = lastDt && lastDt.machines.find(x => x.id === id); return m ? nm(m) : id; }
   const cut = key => [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
   const keyBtn = key => [...document.querySelectorAll("button[data-key]")].find(b => b.dataset.key === key);
@@ -2448,21 +2452,24 @@
       const done = new Set(j.done || []), off = (j.failed || []).filter(x => x.st === 409), rest = (j.failed || []).filter(x => x.st !== 409);
       if (action !== "message" && lastDt) for (const m of lastDt.machines) if (done.has(m.id)) m.locked = action === "lock";
       notice = { key: "gRes", id: { act: action, n, done: done.size, total: done.size + off.length + rest.length, off: off.length,
-        bad: rest.map(x => t().ctlFail({ n: labelOf(x.id), st: x.st, why: x.why })) }, bad: rest.length > 0 };
+        bad: rest.map(x => t().ctlFail({ n: labelOf(x.id), st: x.st, why: x.why })),
+        notext: (j.notext || []).map(labelOf) }, bad: rest.length > 0 || (j.notext || []).length > 0 };
     }
     render();
     $("noticex").focus();
     return r;
   }
   function openMsg(key) {
-    const T = t(), [kind, id] = cut(key), one = kind === "msg";
+    const T = t(), [kind, id] = cut(key), lock = kind.endsWith("lock"), one = kind === "msg" || kind === "lock";
     const ms = one ? lastDt.machines.filter(m => m.id === id) : membersOf(id);
     cTo = key;
-    $("cq").textContent = T.msgTitle(one ? labelOf(id) : groupName(id));
-    $("ctextl").textContent = T.msgLabel;
-    $("chint").textContent = T.msgHint + (ms.some(m => m.locked) ? " " + T.msgLocked : "");
+    $("cq").textContent = lock ? (one ? T.lkTitle(labelOf(id)) : T.gLockTitle(groupName(id), ms.filter(m => m.status !== "offline").length)) : T.msgTitle(one ? labelOf(id) : groupName(id));
+    $("ctextl").textContent = lock ? T.lkLabel : T.msgLabel;
+    $("ctext").maxLength = lock ? 200 : 500;
+    $("ctext").rows = lock ? 2 : 4;
+    $("chint").textContent = lock ? `${T.gLockBody} ${T.lkHint}` : T.msgHint + (ms.some(m => m.locked) ? " " + T.msgLocked : "");
     $("ccancel").textContent = T.mCancel;
-    $("csend").textContent = T.msgSend;
+    $("csend").textContent = !lock ? T.msgSend : one ? T.lockBtn : T.gLockYes;
     $("cerr").textContent = "";
     $("ctext").value = "";
     $("csend").disabled = false;
@@ -2478,8 +2485,10 @@
   async function sendMsg() {
     const key = cTo, text = $("ctext").value.trim();
     if (!key) return;
-    if (!text) { $("cerr").textContent = t().msgEmpty; $("ctext").focus(); return; }
     const [kind, id] = cut(key);
+    if (kind === "lock") { closeMsg(false); lockOne(id, text); return; }
+    if (kind === "glock") { closeMsg(false); groupCtl(id, "lock", text); return; }
+    if (!text) { $("cerr").textContent = t().msgEmpty; $("ctext").focus(); return; }
     if (kind === "gmsg") { closeMsg(false); groupCtl(id, "message", text); return; }
     $("csend").disabled = true;
     const r = await post("/control", { id, action: "message", text });
@@ -2492,20 +2501,18 @@
     closeMsg(false);
     ctlNotice(r, id, "msgDone");
   }
-  async function lockOne(id) {
+  async function lockOne(id, text) {          // text: undefined from the button, which asks first
     const m = lastDt && lastDt.machines.find(x => x.id === id), key = "lock:" + id;
     if (!m || busy.has(key)) return;
-    const on = !m.locked;
+    const on = text !== undefined || !m.locked;
+    if (on && text === undefined) { openMsg(key); return; }
     busy.add(key); render();
-    const r = await post("/control", { id, action: on ? "lock" : "unlock" });
+    const r = await post("/control", { id, action: on ? "lock" : "unlock", ...(text ? { text } : {}) });
     busy.delete(key);
     const now = lastDt && lastDt.machines.find(x => x.id === id);
     if (r.ok && now) now.locked = on;
+    if (r.ok && r.j && r.j.notext) { notice = { key: "lkNoText", id: labelOf(id), bad: true }; render(); $("noticex").focus(); return; }
     ctlNotice(r, id, on ? "lockDone" : m.status === "offline" ? "unlockLater" : "unlockDone");
-  }
-  async function lockGroup(gid) {
-    const T = t(), k = membersOf(gid).filter(m => m.status !== "offline").length;
-    if (await ask({ title: T.gLockTitle(groupName(gid), k), body: T.gLockBody, yes: T.gLockYes, no: T.mCancel, back: () => keyBtn("glock:" + gid) })) groupCtl(gid, "lock");
   }
   // the group pop-up: its name and which computers are in it
   let gEdit = null;             // group being changed; "" for a new one; null: closed
@@ -2730,7 +2737,7 @@
     if (b.dataset.key === "snew") return openSched("snew", "all:");
     const [kind, gid] = cut(b.dataset.key);
     if (kind === "gmsg") openMsg(b.dataset.key);
-    else if (kind === "glock") lockGroup(gid);
+    else if (kind === "glock") openMsg(b.dataset.key);
     else if (kind === "gunlock") groupCtl(gid, "unlock");
     else if (kind === "gedit") openGroup(gid);
     else if (kind === "gsch") openSched(b.dataset.key, gid === "*" ? "all:" : "group:" + gid);
@@ -2740,6 +2747,9 @@
   });
   $("cform").addEventListener("submit", e => { e.preventDefault(); sendMsg(); });
   $("ccancel").addEventListener("click", () => closeMsg(true));
+  $("ctext").addEventListener("keydown", e => {        // when locking, enter is enough. not while an input method composes
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && cTo && cut(cTo)[0].endsWith("lock")) { e.preventDefault(); $("cform").requestSubmit(); }
+  });
   $("cdlg").addEventListener("cancel", e => { e.preventDefault(); closeMsg(true); });
 
   $("grid").addEventListener("click", e => {
