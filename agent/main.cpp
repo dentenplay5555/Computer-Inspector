@@ -52,7 +52,7 @@ int main(int argc, char *argv[]) {
   bool id_given=false;
   bool no_view=false;                    // --no-view: refuse screen viewing
   bool no_remote=false;                  // --no-remote: refuse the full-resolution view
-  bool no_control=false;                 // --no-control: refuse messages, locking, mouse and keyboard
+  bool no_control=false;                 // --no-control: refuse messages, locking, shutdown, mouse and keyboard
   for (int i=1;i<argc;i++) {
     if (std::string(argv[i])=="--server"&&i+1<argc) surl=argv[++i];
     else if (std::string(argv[i])=="--id"&&i+1<argc) {
@@ -266,7 +266,13 @@ int main(int argc, char *argv[]) {
           std::string action=m.contains("action")&&m["action"].is_string()?m["action"].get<std::string>():std::string();
           std::string why;
           if (no_control) why="no-control";
-          else if (action=="lock_on"||action=="lock_off") why=set_lock(action=="lock_on"); else if (action=="message"&&m.contains("text")&&m["text"].is_string()) {
+          else if (action=="lock_on"||action=="lock_off") why=set_lock(action=="lock_on");
+          else if (action=="shutdown"||action=="reboot") {
+            std::cout<<(action=="reboot"?"Restarting":"Shutting down")<<" (scheduled by the teacher)"<<std::endl;
+            why=desk_power(action=="reboot");
+            if (!why.empty()) std::cerr<<"Error: that did not work: "<<why<<'\n';
+          }
+          else if (action=="message"&&m.contains("text")&&m["text"].is_string()) {
             std::string text=m["text"].get<std::string>();
             if (text.empty()||text.size()>4000) why="bad message";
             else {

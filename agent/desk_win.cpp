@@ -130,3 +130,21 @@ std::string desk_message(const std::string& title,const std::string& text) {
     return "error";
   }
 }
+
+std::string desk_power(bool reboot) {
+  // every user may shut down, but the right is off until a program turns it on
+  HANDLE tok=nullptr;
+  if (!OpenProcessToken(GetCurrentProcess(),TOKEN_ADJUST_PRIVILEGES|TOKEN_QUERY,&tok)) return "no access token";
+  TOKEN_PRIVILEGES p{};
+  p.PrivilegeCount=1;
+  p.Privileges[0].Attributes=SE_PRIVILEGE_ENABLED;
+  bool ok=LookupPrivilegeValueW(nullptr,L"SeShutdownPrivilege",&p.Privileges[0].Luid)
+    &&AdjustTokenPrivileges(tok,FALSE,&p,0,nullptr,nullptr)&&GetLastError()==ERROR_SUCCESS;
+  CloseHandle(tok);
+  if (!ok) return "this Windows user may not shut down the computer";
+  // force: a program that asks about unsaved work would otherwise keep the computer on
+  if (InitiateSystemShutdownExW(nullptr,nullptr,0,TRUE,reboot,
+      SHTDN_REASON_MAJOR_OTHER|SHTDN_REASON_MINOR_OTHER|SHTDN_REASON_FLAG_PLANNED)) return "";
+  const DWORD e=GetLastError();
+  return e==ERROR_SHUTDOWN_IN_PROGRESS?"":"Windows error "+std::to_string(e);
+}

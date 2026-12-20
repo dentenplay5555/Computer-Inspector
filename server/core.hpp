@@ -99,7 +99,8 @@ public:
   // to all of these computers at once. waits up to 4 s for their answers. st: 200 done,
   // 403 refused (--no-control), 404 unknown, 409 offline, 429 too soon, 501 the agent is from
   // before the classroom lock, 502 failed on the pc (why says how), 504 no answer.
-  // unlocking an offline computer is 200: it is not locked again when it comes back
+  // unlocking an offline computer is 200: it is not locked again when it comes back.
+  // only schedules use "warn" (a message without the rate limit), "shutdown" and "reboot"
   struct ctl_res {std::string id; int st=0; std::string why;};
   std::vector<ctl_res> control(const std::vector<std::string>&ids,const std::string&action,const std::string&text);
 
@@ -109,7 +110,26 @@ public:
   // id "" makes a new one (and sets id). "" when done, else "unknown", "no name", "too long",
   // "name taken" or "too many"
   std::string set_group(std::string&id,const std::string&name,const std::vector<std::string>&ids);
-  std::string drop_group(const std::string&id);   // "" or "unknown"
+  std::string drop_group(const std::string&id);   // "" or "unknown". its schedules go too
+
+  // shutdown or restart at a set time, on this server's clock (README "Scheduled shutdown").
+  // a time that passed while the server was off or asleep is skipped, never made up for
+  struct schedule {
+    std::string id,action;                 // "s1"; "shutdown" or "reboot"
+    std::string kind,target;               // "pc" + computer id, "group" + group id, or "all"
+    std::string time,date;                 // "HH:MM"; "YYYY-MM-DD" when it runs once
+    std::vector<int> days;                 // 0 sunday .. 6 saturday when it runs every week
+    int64_t next=0;                        // when it runs next (ms); 0: it ran once and is over
+    int64_t warned=0;                      // the value of next the students were warned about
+    int64_t last=0;                        // when it last ran or was missed; 0: never
+    bool missed=false;                     // last: it was missed
+    std::vector<ctl_res> res;              // last: what each computer said
+  };
+  std::vector<schedule> schedules() const;
+  // id "" makes a new one (and sets id). "" when done, else "unknown", "bad" (a field is wrong),
+  // "past" (that date and time is over), "unknown target" or "too many"
+  std::string set_schedule(schedule&s);
+  std::string drop_schedule(const std::string&id);   // "" or "unknown"
 
   // teacher login (false / "not started" before the first start())
   bool has_password() const;
@@ -178,6 +198,14 @@ private:
   std::map<std::string,bool> lock_;
   void sync_lock(ix::WebSocket&ws,const std::string&id,bool is,bool tell);   // call without mu_
   std::vector<pc_group> groups_;             // guarded by mu_, saved in machines.json
+  std::vector<schedule> sched_;              // guarded by mu_, saved in machines.json
+  std::thread sched_th_;                     // its own thread: control() waits for the computers
+  void sched_loop();
+  void sched_run(const schedule&s);          // call these two without mu_
+  std::vector<std::string> own_out(const schedule&s,std::vector<std::string>&ids) const;
+  void sched_tell(const schedule&s,bool off);   // the warning, or (off) that it was called off
+  // the computers of a target (kind as in schedule) and its name for the log; false: no such group
+  bool pick(const std::string&kind,const std::string&target,std::vector<std::string>&ids,std::string&who) const;
   int send_to(const std::string&id,const std::string&msg);   // signed-in connections reached; call without mu_
   // full-resolution view (README): one viewer per computer, a websocket on the dashboard's
   // port. the server passes h.264 frames on and keeps none of them

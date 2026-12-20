@@ -39,6 +39,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Grouped alerts (e.g. a whole row goes offline → likely a switch problem)
 - [x] On-demand screen streaming with adaptive quality (Linux X11 / Wayland with grim, Windows, macOS 14+)
 - [x] Limited host control (send message, lock the computer) with authentication, for one computer, a group or the whole room
+- [x] Scheduled shutdown and restart, once or every week, for one computer, a group or the whole room
 - [x] Full-resolution view with low delay (Windows, Linux)
 - [x] Remote mouse and keyboard (Windows, Linux)
 - [x] Full-resolution view, mouse and keyboard on macOS (13+)
@@ -226,7 +227,7 @@ The dashboard only shows student PCs after logging in with the teacher password.
   the teacher's name.
 - **Audit log:** `audit.log` next to the server gets one line per event, with the time and
   address: logins (and failed ones), log outs, password changes, renames, removals, revokes,
-  seat-map saves, new join keys, card previews and screen viewing (start and stop), messages, locks and unlocks, groups,
+  seat-map saves, new join keys, card previews and screen viewing (start and stop), messages, locks and unlocks, groups, schedules,
   and agents that joined, rotated their key or were refused.
 
 ## History and abnormal usage
@@ -285,7 +286,7 @@ several groups. Offline computers in a group are skipped, and the notice says ho
 The dashboard's own alerts ("Group A: offline together") have nothing to do with these groups: they
 go by the first part of the IDs (`A-01`, `A-02`).
 
-Names, descriptions, groups and removed computers are saved in `machines.json` next to the server
+Names, descriptions, groups, schedules and removed computers are saved in `machines.json` next to the server
 executable, so they survive a restart.
 
 All of this needs the teacher login (see below). The dashboard uses `GET /me` and
@@ -494,7 +495,9 @@ For a logged-in teacher, on each online card, and for a group or the whole room 
   for now), and the mouse and keyboard do nothing. Programs keep running and open work stays as
   it is. Nobody is signed out, and the student's password does not open it.
 
-There is no shutdown or file access. Mouse and keyboard are part of the full-resolution view
+- **Schedule:** shuts down or restarts at a set time (see "Scheduled shutdown and restart").
+
+There is no file access. Mouse and keyboard are part of the full-resolution view
 (see "Mouse and keyboard").
 
 ### The lock
@@ -529,7 +532,7 @@ be killed on its own, Hyprland otherwise keeps the screen locked and lets nothin
   the teacher's address and the result ("done", "refused", "failed", "no answer"). An action on
   a group is one line that names every computer where it did not work.
 - **Rate limit:** one message and one lock per computer every 2 seconds. Unlocking never waits.
-- **Refusing:** start the agent with `--no-control` and it refuses both; the dashboard says so.
+- **Refusing:** start the agent with `--no-control` and it refuses all of it, schedules too; the dashboard says so.
 - **Text is data:** the agent never passes the message through a shell. It goes to the
   dialog program as a single argument (`osascript`, `zenity` / `kdialog`) or straight into
   `MessageBoxW`.
@@ -551,6 +554,37 @@ long text), `403` refused (`--no-control`), `404` unknown computer, `409` offlin
 too soon, `501` the agent is too old to lock, `502` failed on the computer (`why` says how),
 `504` no answer. With `"group": "<group id>"` or `"all": true` instead of `"id"` the answer is
 `200` with `{"done": [ids], "failed": [{"id", "st", "why"}]}`, where `st` is one of the codes above.
+
+### Scheduled shutdown and restart
+
+**Schedule** on a card or a group's row, or **New schedule** under the groups: shut down or
+restart one computer, a group or all computers, once on a date or every week on chosen days. The
+list shows when each one runs next and what happened the last time, with the reason for every
+computer where it did not work. One that ran once stays listed for a day.
+
+- **The server must be running** at that time, and its clock and time zone count, not the
+  browser's. A time that passed while the server was off or asleep (more than a minute) is
+  skipped and shown as missed. It is never made up for later.
+- **Warning:** one minute before, the students get a message to save their work. If the schedule
+  is deleted or changed in that minute, they are told it was called off.
+- **Unsaved work can be lost:** Windows and Linux close open programs without asking. On macOS a
+  program that asks about unsaved work can stop the shutdown, and the server cannot see that.
+- **Offline computers** are skipped, also when they come on later.
+- **The server's own computer** is left out of groups and "all computers" when its agent connects
+  over `127.0.0.1` or the address the server shows. A schedule for that one computer does work.
+- Turning computers on is not possible.
+
+| System | How | Needs |
+|---|---|---|
+| Windows | `InitiateSystemShutdownEx` | nothing; every user may, unless the school's policy says otherwise |
+| macOS | System Events | permission, once on each Mac: run `osascript -e 'tell application "System Events" to get name'` in the app that runs the agent and allow it. Later it is under Privacy & Security > Automation. Not needed when the agent runs as root |
+| Linux | `systemctl`, else `loginctl` | the agent in the desktop session. It is refused while another user is signed in |
+
+Saving, deleting and every run (with its result) are written to `audit.log`. The dashboard uses
+`POST /schedule` with `{"id": "", "action": "shutdown" | "reboot", "kind": "pc" | "group" | "all",
+"target": "<id>", "time": "16:30", "date": "2027-01-15", "days": []}` (an empty id makes a new
+one; `days`, 0 for Sunday to 6, instead of `date` for every week) and `POST /schedule/delete` with
+`{"id": "..."}`. At most 100 schedules.
 
 ## Seat map
 
@@ -609,8 +643,8 @@ is read again on every page load.
 Intended for classrooms where users know the system is running. Screens are
 captured only while a logged-in teacher has the dashboard's cards or a view open. That
 includes the small picture of every online computer. The student's computer shows a notice,
-the audit log has the start and stop, and nothing is recorded (see "Screen viewing"). Messages and
-locks (see "Host control") are logged the same way. An agent started with
+the audit log has the start and stop, and nothing is recorded (see "Screen viewing"). Messages,
+locks and schedules (see "Host control") are logged the same way. An agent started with
 `--no-view` / `--no-control` refuses them. Remote control shows its own notice, and what is
 typed is never recorded.
  
