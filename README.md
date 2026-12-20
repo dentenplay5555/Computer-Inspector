@@ -43,6 +43,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Blocked websites through a DNS filter on the server (student PCs: Windows)
 - [x] Accounts with roles: teacher, IT staff, administrator
 - [x] Timeline of what happened and who did it, and notifications
+- [x] Send files to one computer, a group or the whole room
 - [x] Launch and quit programs on a computer, for administrators
 - [x] Remote terminal as an account you choose, for administrators
 - [x] Scheduled shutdown and restart, once or every week, for one computer, a group or the whole room
@@ -222,7 +223,7 @@ accounts**. As long as there is only one account, logging in asks for the passwo
 | | Teacher | IT staff | Administrator |
 |---|---|---|---|
 | See the computers, their screens and history; full-resolution view with mouse and keyboard | yes | yes | yes |
-| Messages, locks, groups, schedules, block lists, names, seat map | yes | yes | yes |
+| Messages, files, locks, groups, schedules, block lists, names, seat map | yes | yes | yes |
 | Timeline | without logins, agents, terminals, settings and addresses | all | all |
 | Technical details (address, system, hardware) on the cards | no | yes | yes |
 | Add a computer (pin and join key), remove, add back, revoke a key | no | yes | yes |
@@ -262,7 +263,7 @@ A new role counts at once, also for someone who is logged in.
 - **Audit log:** `audit.log` next to the server gets one line per event, with the time, the username
   and the address: logins (and failed ones), log outs, accounts and passwords, what an account was
   not allowed to do, renames, removals, revokes,
-  seat-map saves, new join keys, programs launched and quit, card previews and screen viewing (start and stop), terminals (start and stop), messages, locks and unlocks, groups, schedules, block lists, blocked programs,
+  seat-map saves, new join keys, programs launched and quit, files sent and who has them, card previews and screen viewing (start and stop), terminals (start and stop), messages, locks and unlocks, groups, schedules, block lists, blocked programs,
   and agents that joined, rotated their key or were refused.
 
 `python3 tests/accounts_test.py` tries every path with every role.
@@ -630,6 +631,31 @@ too soon, `501` the agent is too old to lock, `502` failed on the computer (`why
 `504` no answer. With `"group": "<group id>"` or `"all": true` instead of `"id"` the answer is
 `200` with `{"done": [ids], "failed": [{"id", "st", "why"}]}`, where `st` is one of the codes above.
 `"notext": [ids]` names computers that were locked but cannot show the message.
+
+### Sending files
+
+Drop files on a computer's card, or press **Send file** on a card, a group or "All computers". They
+go to the student's Downloads folder, and the student gets a notice. The window shows who has them,
+who is receiving and where it did not work, and can cancel.
+
+- **Nothing is opened or run**, and nothing is overwritten: a second `a.pdf` becomes `a (2).pdf`.
+  Names are cleaned: no folders, no hidden files, no signs that disguise the ending.
+- **Offline computers** get the file when they are back, within a day and as long as the server
+  keeps running. After a short break in the connection a file goes on where it stopped.
+- **Checked:** every computer compares the SHA-256 of the whole file before it appears in the folder.
+- **Limits:** 2 GB for one file, 10 GB and 40 files on their way. Folders must be zipped first. Keep
+  the dashboard open until the upload is done; after that it may be closed.
+- **On the server** files wait in `shared-files` next to it and are deleted when everyone has them.
+- **Who:** everyone who can log in. A teacher can cancel their own files, IT staff every file. The
+  list of sent files is the same for all of them. `--no-control` refuses files.
+- **The agent must run as the student.** Started as another user or as `root`, it would save to the
+  wrong folder, so it refuses and the window says so.
+- Students cannot send files back yet.
+
+The dashboard uses `POST /file` with `{"name", "size", "id" | "group" | "all"}`, then `POST /file/data`
+with at most 4 MB at a time (`application/octet-stream`, headers `X-File` and `X-At`), `POST /file/cancel`
+and `GET /files`. `common/file_proto.hpp` has the part between server and agent.
+`python3 tests/files_test.py` tests it on macOS and Linux with the real agent.
 
 ### Programs
 

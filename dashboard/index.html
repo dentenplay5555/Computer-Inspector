@@ -538,7 +538,7 @@
     .grow .who { flex: 1 1 200px; min-width: 0; }
     .grow .who b { display: block; overflow-wrap: anywhere; }
     .grow .acts { display: flex; flex-wrap: wrap; gap: 8px; }
-    .grow .btn:disabled { opacity: .5; cursor: default; }
+    .grow .btn:disabled, dialog .btn:disabled { opacity: .5; cursor: default; }
     .grow .btn.edit { margin: 0 -8px 0 0; width: 44px; min-height: 44px; }
     #groups > .linkbtn { margin-top: 4px; }
     .ltag { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; color: var(--text); white-space: nowrap; }
@@ -572,7 +572,12 @@
     /* blocked programs */
     #bdlg { width: min(560px, calc(100vw - 32px)); }
     .from { display: flex; gap: 8px; }
-    #pdlg h3 { margin: 16px 0 4px; font-size: 16px; }
+    #fdrop { margin-top: 12px; padding: 16px; border: 2px dashed var(--line); border-radius: 12px; text-align: center; }
+    #fdrop p { margin: 0 0 8px; }
+    #fdrop.over, .card.over { outline: 3px solid var(--accent); outline-offset: 2px; }
+    #fsent progress { display: block; width: 100%; height: 8px; margin: 6px 0; accent-color: var(--accent); }
+    #fsent .bad { color: var(--crit); }
+    #fdlg h3, #pdlg h3 { margin: 16px 0 4px; font-size: 16px; }
     .plist { list-style: none; margin: 8px 0 0; padding: 0; max-height: 230px; overflow-y: auto; }
     .plist li { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 0; }
     .plist li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -825,6 +830,27 @@
       </div>
       <div id="rbox" tabindex="-1"><canvas id="rcv" width="16" height="9"></canvas><p id="rmsg" role="status"></p></div>
       <p class="small" id="rstat"></p>
+    </dialog>
+    <dialog class="ask" id="fdlg" aria-labelledby="fq">
+      <div class="rbar">
+        <h2 id="fq"></h2>
+        <button type="button" class="btn" id="fclose"></button>
+      </div>
+      <form id="fform" novalidate>
+        <label for="fwho" id="fwhol"></label><select id="fwho"></select>
+        <div id="fdrop">
+          <p id="fdropt"></p>
+          <input type="file" id="fpick" multiple hidden>
+          <button type="button" class="btn" id="fchoose"></button>
+        </div>
+        <ul class="plist" id="fnew"></ul>
+        <p class="small" id="fhint"></p>
+        <p class="err" id="ferr" role="alert"></p>
+        <div class="acts"><button type="submit" class="btn primary" id="fsend"></button></div>
+      </form>
+      <h3 id="fsenth"></h3>
+      <ul class="plist" id="fsent"></ul>
+      <p class="small" id="fstat" role="status"></p>
     </dialog>
     <dialog class="ask" id="pdlg" aria-labelledby="pq">
       <div class="rbar">
@@ -1241,6 +1267,20 @@
     uFail: "Could not save", uLoad: "Loading...", emptyTeacher: "Ask IT staff or an administrator to add the student computers.", roleNew: "An administrator changed the role of this account",
   });
   Object.assign(TXT.th, {
+    fiBtn: "ส่งไฟล์", fiTitle: "ส่งไฟล์", fiTo: "ส่งถึง", fiDrop: "ลากไฟล์มาวางที่นี่ หรือ", fiChoose: "เลือกไฟล์", fiOut: "เอาออก", fiHide: "ซ่อน", fiSent: "ไฟล์ที่ส่งแล้ว", fiNone: "ยังไม่มี",
+    fiHint: "ไฟล์จะอยู่ในโฟลเดอร์ดาวน์โหลดของนักเรียน และไม่เปิดเอง เครื่องที่ออฟไลน์จะได้รับเมื่อกลับมาภายใน 1 วัน ไฟล์ละไม่เกิน 2 GB",
+    fiGo: "กำลังส่ง อย่าปิดหน้านี้จนกว่าจะอัปโหลดเสร็จ", fiQueue: "รออัปโหลด", fiUp: p => `กำลังอัปโหลด ${p}%`, fiHave: (d, n) => `ได้รับแล้ว ${d} จาก ${n} เครื่อง`, fiRun: n => `กำลังรับ ${n}`, fiWait: n => `รออยู่ ${n}`, fiOff: "ยกเลิกแล้ว",
+    fiErr: { size: "ใหญ่เกิน 2 GB", name: "ชื่อไฟล์ใช้ไม่ได้", "no computers": "ไม่มีเครื่องในกลุ่มนี้", "too many": "มีไฟล์ที่กำลังส่งอยู่มากเกินไป", disk: "ดิสก์ของเซิร์ฟเวอร์เต็ม", read: "อ่านไฟล์ไม่ได้ (ส่งทั้งโฟลเดอร์ไม่ได้ ให้บีบอัดเป็น zip ก่อน)", 401: "หมดเวลาการเข้าสู่ระบบ", 404: "ไม่พบเครื่องหรือกลุ่มนี้", "": "อัปโหลดไม่สำเร็จ" },
+    fiWhy: { "no-control": "ปฏิเสธการควบคุม (--no-control)", "the agent is too old": "agent รุ่นเก่า ต้องอัปเดต", "the disk is full": "ดิสก์เต็ม", "not online for a day": "ไม่ออนไลน์ตลอด 1 วัน", "upload stopped": "การอัปโหลดหยุดกลางคัน", "it arrived damaged": "ไฟล์เสียหายระหว่างทาง" },
+  });
+  Object.assign(TXT.en, {
+    fiBtn: "Send file", fiTitle: "Send files", fiTo: "Send to", fiDrop: "Drop files here, or", fiChoose: "Choose files", fiOut: "Remove", fiHide: "Hide", fiSent: "Sent files", fiNone: "None yet",
+    fiHint: "Files go to the student's Downloads folder and are not opened. Computers that are offline get them when they are back within a day. At most 2 GB each.",
+    fiGo: "Sending. Keep this page open until the upload is done", fiQueue: "waiting to upload", fiUp: p => `uploading ${p}%`, fiHave: (d, n) => `${d} of ${n} received`, fiRun: n => `${n} receiving`, fiWait: n => `${n} waiting`, fiOff: "cancelled",
+    fiErr: { size: "larger than 2 GB", name: "this file name cannot be used", "no computers": "there are no computers in this group", "too many": "too many files are on their way already", disk: "the server's disk is full", read: "cannot be read (folders cannot be sent, zip them first)", 401: "your session ended", 404: "that computer or group is gone", "": "the upload did not work" },
+    fiWhy: { "no-control": "refuses control (--no-control)", "the agent is too old": "older agent, update it" },
+  });
+  Object.assign(TXT.th, {
     paBtn: "โปรแกรม", paTitle: n => `โปรแกรมบน ${n}`, paFresh: "อ่านใหม่", paClose: "ปิด", paOpen: "เปิดอยู่ตอนนี้", paInst: "ติดตั้งไว้", paFind: "ค้นหาโปรแกรม",
     paHint: "โปรแกรมจะเปิดบนหน้าจอของนักเรียน ด้วยสิทธิ์ของนักเรียน", paNone: "ไม่พบโปรแกรม", paWait: "กำลังอ่านรายการ...", paBusy: n => `${n}...`,
     paStart: "เปิด", paQuit: "ปิดโปรแกรม", paForce: "บังคับปิด", paForceTitle: n => `บังคับปิด ${n}?`, paForceBody: "งานที่ยังไม่ได้บันทึกในโปรแกรมนี้จะหายไป",
@@ -1456,7 +1496,7 @@
       const ms = membersOf(gid), on = ms.filter(m => m.status !== "offline").length, lk = ms.filter(m => m.locked).length, k = esc(gid), wait = busy.has("g:" + gid);
       const b = (key, text, ok) => `<button type="button" class="btn" data-key="${key}:${k}"${ok && !wait ? "" : " disabled"}>${esc(text)}</button>`;
       return `<div class="grow"><div class="who"><b>${esc(groupName(gid))}</b><span class="small">${esc(ms.length ? T.gCount(ms.length, on, lk) : T.gEmpty)}</span></div>
-        <div class="acts">${b("gmsg", T.msgBtn, on)}${b("glock", T.lockBtn, on && ms.some(m => !m.locked && m.status !== "offline"))}${b("gunlock", T.unlockBtn, lk)}${schedules() ? b("gsch", T.schBtn, ms.length) : ""}${gid === "*" ? "" :
+        <div class="acts">${b("gmsg", T.msgBtn, on)}${b("gfile", T.fiBtn, ms.length)}${b("glock", T.lockBtn, on && ms.some(m => !m.locked && m.status !== "offline"))}${b("gunlock", T.unlockBtn, lk)}${schedules() ? b("gsch", T.schBtn, ms.length) : ""}${gid === "*" ? "" :
           `<button type="button" class="btn edit" data-key="gedit:${k}" aria-label="${esc(T.gEditTitle(groupName(gid)))}" title="${esc(T.gEditTitle(groupName(gid)))}">${ICON.pencil}</button>`}</div></div>`;
     };
     return ["*", ...groupList().map(g => g.id)].map(row).join("") + `<button type="button" class="linkbtn" data-key="gnew">+ ${esc(T.gNew)}</button>` + schedHTML() + blockHTML();
@@ -1521,14 +1561,15 @@
     ].map(esc).join(" · ");
     const edit = can ? `<button type="button" class="btn edit" data-key="edit:${esc(m.id)}"
       aria-label="${esc(T.editBtn(nm(m)))}" title="${esc(T.editBtn(nm(m)))}">${ICON.pencil}</button>` : "";
-    return `<article class="card ${st}${g.cls}"${g.title}>
+    return `<article class="card ${st}${g.cls}"${g.title}${can ? ` data-pc="${esc(m.id)}"` : ""}>
       ${g.tag}
       <div class="head"><div class="name">${esc(nm(m))}</div>${edit}</div>
       <div class="sub"><span class="state ${st}"><span class="dot"></span>${esc(T[st])}</span>${m.locked ? lockTag() : ""}<span class="meta">${meta}</span></div>
       ${staff ? `<div class="spec">${spec}</div>` : ""}
       ${off ? "" : `<button type="button" class="prev" data-key="watch:${esc(m.id)}" aria-label="${esc(T.prevOpen(nm(m)))}" title="${esc(T.prevOpen(nm(m)))}"><span class="cue" aria-hidden="true">${ICON.expand}${esc(T.prevCue)}</span></button>`}
       ${!can || (off && !m.locked) ? "" : `<div class="watchrow">
-        ${off ? "" : `<button type="button" class="btn" data-key="msg:${esc(m.id)}">${esc(T.msgBtn)}</button>`}
+        ${off ? "" : `<button type="button" class="btn" data-key="msg:${esc(m.id)}">${esc(T.msgBtn)}</button>
+        <button type="button" class="btn" data-key="file:${esc(m.id)}">${esc(T.fiBtn)}</button>`}
         <button type="button" class="btn" data-key="lock:${esc(m.id)}"${busy.has("lock:" + m.id) ? " disabled" : ""}>${esc(m.locked ? T.unlockBtn : T.lockBtn)}</button>
         ${off || !schedules() ? "" : `<button type="button" class="btn" data-key="sch:${esc(m.id)}">${esc(T.schBtn)}</button>`}
         ${off || !admin ? "" : `<button type="button" class="btn" data-key="apps:${esc(m.id)}">${esc(T.paBtn)}</button>
@@ -3438,6 +3479,124 @@
     if (!v.includes(b.dataset.app)) $("bapps").value = [...v, b.dataset.app].join("\n");
     b.disabled = true;
   });
+  // the files pop-up. fFrom: the button it came from, null: closed. fNew: chosen, not sent yet.
+  // fQ: being uploaded, one after the other; that goes on when the pop-up is closed
+  let fFrom = null, fNew = [], fQ = [], fRun = false, fList = [], fTimer = 0;
+  const fSize = n => n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(1)} GB`;
+  const FI_PIECE = 4194304, FI_MAX = 2147483648;
+  const fWhoName = v => { const [k, id] = cut(v); return k === "all" ? t().allPcs : k === "group" ? groupName(id) : labelOf(id); };
+  const fWhy = w => t().fiWhy[w] || w;
+  function fShow() {
+    const T = t(), act = document.activeElement, key = act && act.dataset ? act.dataset.f : "";
+    setHTML($("fnew"), fNew.map((f, i) => `<li><span>${esc(f.name)} <span class="small">${fSize(f.size)}</span></span><button type="button" class="btn" data-f="out:${i}" aria-label="${esc(`${T.fiOut}: ${f.name}`)}">${esc(T.fiOut)}</button></li>`).join(""));
+    $("fsend").disabled = !fNew.length;
+    const up = fQ.filter(q => !q.f).map(q => `<li><span>${esc(q.file.name)} <span class="small">${fSize(q.file.size)} · ${esc(fWhoName(q.who))}</span><br>${q.err ? `<span class="bad">${esc(q.err)}</span>` : esc(T.fiQueue)}</span><button type="button" class="btn" data-f="${q.err ? "gone" : "unq"}:${q.n}" aria-label="${esc(`${q.err ? T.fiHide : T.mCancel}: ${q.file.name}`)}">${esc(q.err ? T.fiHide : T.mCancel)}</button></li>`);
+    const rows = fList.map(x => {
+      const n = x.all, left = n - x.done - x.bad.length, on = !x.over, q = fQ.find(y => y.f === x.f);
+      const part = !x.ready && on ? x.size ? x.have / x.size : 0 : x.size && n ? x.got / (x.size * n) : 0;
+      const say = q && q.err ? `<span class="bad">${esc(q.err)}</span>` : on && !x.ready ? esc(T.fiUp(Math.floor(part * 100))) : esc([T.fiHave(x.done, n), on && x.run ? T.fiRun(x.run) : "", on && left - x.run > 0 ? T.fiWait(left - x.run) : "", x.off ? T.fiOff : ""].filter(Boolean).join(" · "));
+      const bad = x.bad.length ? `<br><span class="bad">${esc(x.bad.slice(0, 8).map(b => `${labelOf(b.id)}: ${fWhy(b.why)}`).join(", ") + (x.bad.length > 8 ? ", ..." : ""))}</span>` : "";
+      const who = x.who === "all computers" ? T.allPcs : x.who.startsWith('group "') ? x.who.slice(7, -1) : labelOf(x.who);
+      return `<li><span>${esc(x.name)} <span class="small">${fSize(x.size)} · ${esc(who)} · ${esc(x.by)}, ${esc(srvTime(x.at, true))}</span>${on ? `<progress max="1" value="${part.toFixed(3)}" aria-label="${esc(x.name)}"></progress>` : "<br>"}${say}${bad}</span>${on && x.mine ? `<button type="button" class="btn" data-f="stop:${esc(x.f)}" aria-label="${esc(`${T.mCancel}: ${x.name}`)}">${esc(T.mCancel)}</button>` : ""}</li>`;
+    });
+    setHTML($("fsent"), up.concat(rows).join("") || `<li>${esc(T.fiNone)}</li>`);
+    if (key && document.activeElement !== act) { const b = $("fdlg").querySelector(`[data-f="${CSS.escape(key)}"]`); (b || $("fchoose")).focus(); }
+  }
+  async function fLoad() {
+    clearTimeout(fTimer);
+    if (fFrom === null) return;
+    try {
+      const r = await fetch("/files", { cache: "no-store" });
+      if (r.ok) fList = (await r.json()).files; else $("fstat").textContent = t().blErr[""];
+    } catch (e) { /* the page itself says that the connection is gone */ }
+    if (fFrom === null) return;
+    fShow(); clearTimeout(fTimer); fTimer = setTimeout(fLoad, 1000);
+  }
+  let fN = 0;
+  function fAdd(list) {
+    const T = t(); let err = "";
+    for (const f of list) if (f.size > FI_MAX) err = `${f.name}: ${T.fiErr.size}`; else fNew.push(f);
+    $("ferr").textContent = err; fShow();
+  }
+  async function fUpload() {
+    if (fRun) return;
+    fRun = true;
+    for (let q; (q = fQ.find(x => !x.done && !x.err));) {
+      const [kind, id] = cut(q.who), T = t(), to = kind === "all" ? { all: true } : kind === "group" ? { group: id } : { id };
+      const r = await post("/file", { name: q.file.name, size: q.file.size, ...to });
+      if (!r.ok) { q.err = T.fiErr[r.error] || T.fiErr[r.status] || T.fiErr[""]; fShow(); continue; }
+      q.f = r.j.f;
+      let at = 0, tries = 0;
+      while (at < q.file.size && !q.err) {
+        let body, a = null, j = null;
+        try { body = await q.file.slice(at, at + FI_PIECE).arrayBuffer(); } catch (e) { q.err = T.fiErr.read; break; }   // a folder, or gone
+        try { a = await fetch("/file/data", { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-File": q.f, "X-At": String(at) }, body }); j = await a.json(); } catch (e) { a = null; }
+        if (a && a.ok) { at = j.have; tries = 0; }
+        else if (a && a.status === 409 && j) at = j.have;                  // that piece did arrive
+        else if (a && a.status === 404) break;                             // cancelled
+        else if ((a && a.status < 500 && a.status !== 408) || ++tries > 5) q.err = T.fiErr[a ? a.status : ""] || T.fiErr[""];
+        else await new Promise(f => setTimeout(f, 1000 * tries));
+      }
+      if (q.err) post("/file/cancel", { f: q.f });
+      q.done = true;
+    }
+    fQ = fQ.filter(q => q.err);
+    fRun = false;
+    $("fstat").textContent = ""; fShow();
+  }
+  function openFiles(key, who, files) {
+    const T = t();
+    fFrom = key; fNew = [];
+    $("fq").textContent = T.fiTitle; $("fclose").textContent = T.paClose; $("fwhol").textContent = T.fiTo; $("fdropt").textContent = T.fiDrop; $("fchoose").textContent = T.fiChoose;
+    $("fhint").textContent = T.fiHint; $("fsend").textContent = T.msgSend; $("fsenth").textContent = T.fiSent; $("ferr").textContent = $("fstat").textContent = "";
+    whoOptions($("fwho"), who);
+    fAdd(files || []);
+    if (!$("fdlg").open) $("fdlg").showModal();
+    (fNew.length ? $("fsend") : $("fchoose")).focus();
+    fLoad();
+  }
+  function closeFiles() {
+    const k = fFrom; fFrom = null; fNew = []; clearTimeout(fTimer);
+    const b = k && keyBtn(k); if (b) b.focus();
+  }
+  $("fchoose").addEventListener("click", () => $("fpick").click());
+  $("fpick").addEventListener("change", () => { fAdd([...$("fpick").files]); $("fpick").value = ""; if (fNew.length) $("fsend").focus(); });
+  $("fform").addEventListener("submit", e => {
+    e.preventDefault();
+    if (!fNew.length) return;
+    for (const file of fNew) fQ.push({ n: ++fN, file, who: $("fwho").value, f: "", err: "", done: false });
+    fNew = []; $("ferr").textContent = ""; $("fstat").textContent = t().fiGo; fShow(); $("fchoose").focus();
+    fUpload();
+  });
+  $("fdlg").addEventListener("click", async e => {
+    const b = e.target.closest("button[data-f]"); if (!b) return;
+    const [k, v] = cut(b.dataset.f);
+    if (k === "out") fNew.splice(Number(v), 1);
+    else if (k === "unq" || k === "gone") fQ = fQ.filter(q => q.n !== Number(v));
+    else { b.disabled = true; await post("/file/cancel", { f: v }); return fLoad(); }
+    fShow();
+  });
+  $("fclose").addEventListener("click", () => { $("fdlg").close(); closeFiles(); });
+  $("fdlg").addEventListener("close", () => { if (!$("fdlg").open) closeFiles(); });
+  // dropped on a card or into the pop-up. anywhere else nothing happens: the browser would open the file
+  const fOver = e => { const d = document.querySelector("dialog[open]"); return d ? (d.id === "fdlg" ? $("fdrop") : null) : e.target.closest && e.target.closest("[data-pc]"); };
+  const fMark = el => document.querySelectorAll(".over").forEach(x => { if (x !== el) x.classList.remove("over"); });
+  const fHas = e => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+  document.addEventListener("dragover", e => {
+    if (!fHas(e)) return;
+    e.preventDefault();
+    const el = fOver(e); fMark(el); if (el) el.classList.add("over");
+    e.dataTransfer.dropEffect = el ? "copy" : "none";
+  });
+  document.addEventListener("dragleave", e => { if (!e.relatedTarget) fMark(null); });
+  document.addEventListener("drop", e => {
+    if (!fHas(e)) return;
+    e.preventDefault();
+    const el = fOver(e), files = [...e.dataTransfer.files]; fMark(null);
+    if (!el || !files.length) return;
+    if (el.dataset.pc) openFiles("file:" + el.dataset.pc, "pc:" + el.dataset.pc, files); else { fAdd(files); $("fsend").focus(); }
+  });
+  addEventListener("beforeunload", e => { if (fRun) e.preventDefault(); });
   // the programs pop-up. pa: the computer it shows, null: closed. still: asked to quit, but open
   let pa = null;
   const paErr = r => `${t().schFail[r.status] || t().blErr[""]}${r.j && r.j.why ? ` (${r.j.why})` : ""}`;
@@ -3595,6 +3754,7 @@
     if (b.dataset.key === "wedit") return openWeb();
     if (b.dataset.key === "snew") return openSched("snew", "all:");
     const [kind, gid] = cut(b.dataset.key);
+    if (kind === "gfile") return openFiles(b.dataset.key, gid === "*" ? "all:" : "group:" + gid);
     if (kind === "gmsg") openMsg(b.dataset.key);
     else if (kind === "glock") openMsg(b.dataset.key);
     else if (kind === "gunlock") groupCtl(gid, "unlock");
@@ -3623,6 +3783,8 @@
     if (c) return openMsg(c.dataset.key);
     const s = e.target.closest("button[data-key^='sch:']");
     if (s) return openSched(s.dataset.key, "pc:" + s.dataset.key.slice(4));
+    const f = e.target.closest("button[data-key^='file:']");
+    if (f) return openFiles(f.dataset.key, "pc:" + f.dataset.key.slice(5));
     const p = e.target.closest("button[data-key^='apps:']");
     if (p) return openApps(p.dataset.key.slice(5));
     const x = e.target.closest("button[data-key^='term:']");

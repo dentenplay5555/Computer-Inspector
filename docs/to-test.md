@@ -92,6 +92,19 @@ a teacher refused, the log.
 - [ ] Windows: the lockout after wrong passwords, and deleting an account that is logged in
 - [ ] The dashboard used for a whole day: the logout after 30 minutes without use does not get in the way
 
+## Sending files
+
+Done (2026-12-20): `tests/files_test.py` on macOS and Arch. Windows 10 VM: dropped on the card and chosen for all
+computers, 200 MB, Thai names, names Windows does not allow, the same name twice, cancelled halfway. The
+dashboard in a browser: both languages, light, dark, phone width.
+
+- [ ] Linux: the notice on a real desktop
+- [ ] A whole room at once, over the school's network and Wi-Fi, and the full-resolution view meanwhile
+- [ ] Windows: a student account; the agent started with another person's password (must refuse)
+- [ ] Windows: Downloads moved to OneDrive or another drive, and a full disk
+- [ ] A file near 2 GB, from Chrome, Edge, Firefox and Safari
+- [ ] Really dragged from Explorer and Finder (done with made-up events), and a folder
+
 ## Launch and quit programs
 
 Done (2026-12-20): `tests/programs_test.py` on macOS and Arch. Windows 10 VM: Notepad, also with unsaved text,

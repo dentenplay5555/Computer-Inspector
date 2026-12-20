@@ -19,6 +19,7 @@
 #include "common/tlspin.hpp"
 #include "common/keys.hpp"
 #include "common/apps.hpp"
+#include "common/file_proto.hpp"
 #include "common/sites.hpp"
 #include <ixwebsocket/IXHttpServer.h>
 #include <ixwebsocket/IXSocketTLSOptions.h>
@@ -402,6 +403,7 @@ bool core::start(std::string&err) {
   wsr_->start();
   log(lvl::info,"Agents can connect on port "+std::to_string(ws_port));
 
+  out_.open(exe_dir()+"/shared-files");
   http_=std::make_unique<ix::HttpServer>(http_port,"0.0.0.0",128);
   http_->setTLSOptions(tlso);
   http_->setOnConnectionCallback(
@@ -544,6 +546,11 @@ void core::loop() {
     alerts_on=std::move(now_on);
     {std::lock_guard<std::mutex> lock(mu_); alerts_=al;}
     thumb_tick(tick);
+    for (auto&f:out_.tick(now_ms())) {
+      file_result(f);
+      std::vector<std::string> ids; for (auto&t:f.to) ids.push_back(t.first);
+      push_files(ids);
+    }
         {
       // leases that ran out -> send on:false + audit (outside the lock); bandwidth caps (guide 5.4)
       std::vector<std::string> lapsed;
@@ -784,6 +791,48 @@ void core::push_blocks(const std::string&only) {
     }
     d.ws->send(json{{"type","block"},{"apps",v}}.dump(-1,' ',false,json::error_handler_t::replace));
   }
+}
+
+// ---------- files for the computers ----------
+static std::string size_say(uint64_t n) {
+  char b[40];
+  if (n<1024) std::snprintf(b,sizeof b,"%d bytes",(int)n);
+  else if (n<1024*1024) std::snprintf(b,sizeof b,"%.0f KB",(double)n/1024);
+  else std::snprintf(b,sizeof b,"%.1f MB",(double)n/1024/1024);
+  return b;
+}
+void core::push_files(const std::vector<std::string>&ids) {
+  const std::set<std::string> want(ids.begin(),ids.end());
+  std::vector<std::shared_ptr<ix::WebSocket>> all;
+  if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
+  struct dest {std::shared_ptr<ix::WebSocket> ws; std::string id; int files;};
+  std::vector<dest> to;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    for (const auto&c:all) {
+      auto it=conns_.find(c.get());
+      if (it!=conns_.end()&&it->second.authed&&!it->second.helper&&it->second.files&&want.count(it->second.id)&&!removed_.count(it->second.id)) to.push_back({c,it->second.id,it->second.files});
+    }
+  }
+  for (auto&d:to) {
+    json l=json::array();
+    for (auto&o:out_.offers(d.id)) {
+      if (d.files==2) file_ended(d.id,o.id,"the agent is too old");
+      else l.push_back({{"f",o.id},{"name",o.name},{"size",o.size},{"sha",o.sha}});
+    }
+    if (d.files==1) d.ws->send(json{{"type","files"},{"list",l}}.dump(-1,' ',false,json::error_handler_t::replace));
+  }
+}
+void core::file_ended(const std::string&id,const std::string&f,const std::string&why) {
+  outbox::file r;
+  if (out_.ended(id,f,why,r)) file_result(r);
+}
+void core::file_result(const outbox::file&f) {
+  size_t ok=0; std::string bad;
+  for (auto&[id,t]:f.to) if (t.st==1) ok++; else if (t.st==2&&bad.size()<2000) bad+="; "+id+": "+t.why;
+  const std::string s="file \""+f.name+"\" to "+f.who+": "+std::to_string(ok)+" of "+std::to_string(f.to.size())+" have it"+(f.off?", cancelled":"")+bad;
+  if (auth_) auth_->audit("server",s);
+  log(ok==f.to.size()?lvl::info:lvl::warn,s);
 }
 
 // ---------- blocked websites ----------
@@ -1287,10 +1336,11 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       {
       std::lock_guard<std::mutex> lock(mu_);
       auto cn=conns_.find(&ws);
-      if (cn!=conns_.end()) {cn->second.old=!j.contains("thumb"); cn->second.locks=locks; cn->second.blocks=j.contains("block")&&j["block"]==true;}   // old: from before the card previews
+      if (cn!=conns_.end()) {cn->second.old=!j.contains("thumb"); cn->second.locks=locks; cn->second.blocks=j.contains("block")&&j["block"]==true; cn->second.files=j.contains("files")&&j["files"]==true?1:2;}   // old: from before the card previews
       if (!removed_.count(c.id)) specs_[c.id]={model,static_cast<int16_t>(core_count),ram_mb,j.contains("remote")&&j["remote"]==true,j.contains("input")&&j["input"]==true,j.contains("block")&&j["block"]==true};
       }
       push_blocks(c.id);
+      push_files({c.id});
       if (locks) {
         std::string note,text=clean_message(str("lock_text"),note,MAX_LOCK_TEXT);
         sync_lock(ws,c.id,j["locked"].get<bool>(),true,note.empty()?text:"");
@@ -1397,6 +1447,17 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       log(why.empty()?lvl::info:lvl::warn,"Blocked on "+c.id+": "+app+(why.empty()?"":" could not be closed: "+why));
     }
     else if (type=="event") pc_event(c.id,ip,str("kind"),str("what"),j.contains("at")&&j["at"].is_number_integer()?j["at"].get<int64_t>():0);
+    else if (type=="file_get") {
+      if (!j.contains("at")||!j["at"].is_number_unsigned()) return;
+      {std::lock_guard<std::mutex> lock(mu_); if (removed_.count(c.id)) return;}
+      const std::string p=out_.piece(c.id,str("f"),j["at"].get<uint64_t>(),now_ms());
+      if (!p.empty()) ws.sendBinary(p);
+    }
+    else if (type=="file_done") {
+      std::string why=j.contains("ok")&&j["ok"]==true?"":str("why").empty()?"failed":str("why");
+      if (why.size()>200) why.resize(200);
+      file_ended(c.id,str("f"),why);
+    }
     else if (type=="control_ack") {
       // the answer to a host-control command; only for a number we sent to this same computer
       if (!j.contains("n")||!j["n"].is_number_unsigned()||!j.contains("ok")||!j["ok"].is_boolean()) return;
@@ -1984,10 +2045,11 @@ static std::string clean_message(const std::string&in,std::string&why,size_t mos
 // who may do what: the lowest role for a path. what is not here is for administrators, so
 // something new is never open by accident. the same table is in README "Accounts ..."
 static int role_for(bool post,const std::string&path) {
-  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/layout.json",TEACHER}};
+  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/files",TEACHER},{"/layout.json",TEACHER}};
   static const std::map<std::string,int> POST={
     {"/logout",TEACHER},{"/password",TEACHER},
     {"/watch",TEACHER},{"/unwatch",TEACHER},{"/thumbs",TEACHER},{"/control",TEACHER},{"/programs",TEACHER},
+    {"/file",TEACHER},{"/file/data",TEACHER},{"/file/cancel",TEACHER},
     {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
     {"/blocklist",TEACHER},{"/blocklist/delete",TEACHER},{"/meta",TEACHER},{"/layout.json",TEACHER},
     {"/forget",STAFF},{"/restore",STAFF},{"/revoke",STAFF},{"/webfilter",STAFF}};
@@ -2042,7 +2104,13 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     return reply(200,"OK",{{"sites",web_list(v4)}});
   }
   json j;
-  if (post) {
+  if (post&&u=="/file/data") {
+    // a piece of a file. this type is not sent cross-site without asking first either
+    auto ct=rq->headers.find("Content-Type");
+    if (ct==rq->headers.end()||ct->second!="application/octet-stream") return reply(415,"Unsupported Media Type",{{"error","needs application/octet-stream"}});
+    if (rq->body.size()>outbox::MAX_POST) return reply(413,"Payload Too Large",{{"error","too large"}});
+  }
+  else if (post) {
     // a json body only: a browser will not send that cross-site without asking first (cors)
     auto ct=rq->headers.find("Content-Type");
     if (ct==rq->headers.end()||ct->second.rfind("application/json",0)!=0) return reply(415,"Unsupported Media Type",{{"error","needs application/json"}});
@@ -2306,6 +2374,57 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     if (r.st!=200) return reply(r.st,"Error",{{"error","failed"},{"why",r.why}});
     json list=json::parse(r.data,nullptr,false);
     return reply(200,"OK",{{"ok",true},{"programs",list.is_array()?list:json::array()}});
+  }
+  if (post&&u=="/file") {
+    // a new file for one computer ("id"), a group ("group") or all of them ("all"); its bytes follow
+    const std::string id=str("id"),gid=str("group");
+    const bool all=j.contains("all")&&j["all"]==true;
+    if (!j.contains("size")||!j["size"].is_number_unsigned()||(id.empty()&&gid.empty()&&!all)) return reply(400,"Bad Request",{{"error","needs \"name\", \"size\", and \"id\", \"group\" or \"all\""}});
+    std::vector<std::string> ids; std::string to,f;
+    if (!pick(!id.empty()?"pc":all?"all":"group",!id.empty()?id:gid,ids,to)) return reply(404,"Not Found",{{"error","unknown group"}});
+    if (!id.empty()) {
+      std::lock_guard<std::mutex> lock(mu_);
+      if (!mah_.count(id)||removed_.count(id)) return reply(404,"Not Found",{{"error","unknown id"}});
+    }
+    const uint64_t size=j["size"].get<uint64_t>();
+    const std::string why=out_.make(who.name,str("name"),size,to,ids,now,f);
+    if (!why.empty()) return reply(why=="disk"?507:400,"Error",{{"error",why}});
+    auth_->audit(by,"file \""+fp::safe_name(str("name"))+"\" ("+size_say(size)+") to "+to);
+    if (!size) push_files(ids);
+    return reply(200,"OK",{{"ok",true},{"f",f}});
+  }
+  if (post&&u=="/file/data") {
+    auto h=[&](const char*k){auto i=rq->headers.find(k); return i==rq->headers.end()?std::string():i->second;};
+    const std::string f=h("X-File"),a=h("X-At");
+    if (a.empty()||a.size()>15||a.find_first_not_of("0123456789")!=std::string::npos) return reply(400,"Bad Request",{{"error","needs X-File and X-At"}});
+    uint64_t have=0; bool ready=false;
+    const std::string why=out_.data(f,who.name,std::stoull(a),rq->body,now,have,ready);
+    if (!why.empty()) return reply(why=="unknown"?404:why=="at"?409:why=="disk"?507:400,"Error",{{"error",why},{"have",have}});
+    if (ready) for (auto&x:out_.list()) if (x.id==f) {std::vector<std::string> ids; for (auto&t:x.to) ids.push_back(t.first); push_files(ids);}
+    return reply(200,"OK",{{"ok",true},{"have",have}});
+  }
+  if (post&&u=="/file/cancel") {
+    outbox::file f;
+    if (!out_.cancel(str("f"),who.name,who.role>=STAFF,f)) return reply(404,"Not Found",{{"error","unknown"}});
+    auth_->audit(by,"file \""+f.name+"\" to "+f.who+" cancelled");
+    file_result(f);
+    std::vector<std::string> ids; for (auto&t:f.to) ids.push_back(t.first);
+    push_files(ids);
+    return reply(200,"OK",{{"ok",true}});
+  }
+  if (!post&&u=="/files") {
+    json l=json::array();
+    for (auto&f:out_.list()) {
+      int done=0,run=0; uint64_t got=0; json bad=json::array();
+      for (auto&[id,t]:f.to) {
+        if (t.st==1) {done++; got+=f.size;}
+        else if (t.st==2) {if (bad.size()<100) bad.push_back({{"id",id},{"why",t.why}});}
+        else {got+=t.at; run+=t.last&&now-t.last<10000;}
+      }
+      l.push_back({{"f",f.id},{"name",f.name},{"size",f.size},{"have",f.have},{"by",f.by},{"who",f.who},{"at",f.made},{"all",f.to.size()},{"done",done},
+        {"run",run},{"got",got},{"bad",bad},{"ready",f.ready},{"over",f.over},{"off",f.off},{"mine",f.by==who.name||who.role>=STAFF}});
+    }
+    return reply(200,"OK",{{"files",l}});
   }
   if (post&&(u=="/apps"||u=="/app")) {
     // the programs installed on one computer, to start from; and starting or quitting one

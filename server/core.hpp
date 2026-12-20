@@ -20,6 +20,7 @@
 #include "auth.hpp"
 #include "alerts.hpp"
 #include "webfilter.hpp"
+#include "outbox.hpp"
 #include "common/stream_proto.hpp"
 #include "common/remote_proto.hpp"
 #include "common/helper_proto.hpp"
@@ -185,7 +186,7 @@ private:
   int  may_watch(const std::string&id,bool&started);   // 200, 403, 404 or 429
   void send_stream(const std::string&id,bool on,int fps,int q,int w);  // call without mu_
   // tries: sign-in attempts on this connection; one that has not signed in after 10 s is closed
-  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's
+  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it
   std::map<const void*,conn> conns_;  // agent connections, guarded by mu_
   std::unique_ptr<agent_keys> keys_;  // agents.json; has its own lock
   std::unique_ptr<auth> auth_;        // auth.json, sessions, audit.log; has its own lock
@@ -248,6 +249,10 @@ private:
   // tells the agents what is blocked there: all of them, or only id. call without mu_
   void push_blocks(const std::string&id="");
   std::mutex push_mu_;
+  outbox out_;                               // files for the computers; has its own lock
+  void push_files(const std::vector<std::string>&ids);   // tells their agents which files wait for them. call without mu_
+  void file_ended(const std::string&id,const std::string&f,const std::string&why);
+  void file_result(const outbox::file&f);    // for the log, when the last computer is done
   std::deque<notice> notes_;                 // guarded by mu_, the newest 50
   uint64_t note_n_=0;
   std::map<std::string,bool> notify_;        // guarded by mu_, only what was changed; saved in machines.json

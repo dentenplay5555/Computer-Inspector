@@ -9,7 +9,7 @@ static std::string cat_of(const std::string&w) {
     {"login","login"},{"logout","login"},{"password","login"},{"teacher password","login"},{"account ","login"},{"not allowed","login"},
     {"agent ","agent"},{"helper of ","agent"},{"terminal ","term"},{"key of ","agent"},{"revoked ","agent"},{"new join key","agent"},
     {"watch ","view"},{"card previews","view"},{"full-resolution","view"},{"remote control","view"},{"list of ","view"},
-    {"message to ","control"},{"start of ","control"},{"quit of ","control"},{"forced quit of ","control"},{"lock ","control"},{"unlock ","control"},{"schedule","control"},
+    {"message to ","control"},{"file ","control"},{"start of ","control"},{"quit of ","control"},{"forced quit of ","control"},{"lock ","control"},{"unlock ","control"},{"schedule","control"},
     {"blocked on ","block"},{"website ","block"},{"block list","block"}};
   for (auto&t:T) if (w.rfind(t.start,0)==0) return t.cat;
   return "setup";
