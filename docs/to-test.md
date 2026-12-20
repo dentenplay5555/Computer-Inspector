@@ -94,11 +94,11 @@ a teacher refused, the log.
 
 ## Launch and quit programs
 
-Done (2026-12-20): `tests/programs_test.py` on macOS. Windows 10 VM: Notepad, also with unsaved text,
+Done (2026-12-20): `tests/programs_test.py` on macOS and Arch. Windows 10 VM: Notepad, also with unsaved text,
 Calculator (a Store app), Chrome, a blocked program, one that needs an administrator, an agent that runs
 as administrator. The dashboard in a browser: both languages, light, dark, phone width.
 
-- [ ] Linux: not built or tried yet, `tests/programs_test.py` and a real program from the menu
+- [ ] Linux: a real program from the menu, in a desktop session (the test was run over SSH)
 - [ ] Windows: as a student account without administrator rights, and a game or Steam
 - [ ] macOS: a real app with unsaved work (done with a small test app that refuses to quit)
 - [ ] The administrator's password typed in: the program opens
