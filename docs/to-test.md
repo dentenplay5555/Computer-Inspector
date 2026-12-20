@@ -92,6 +92,14 @@ a teacher refused, the log.
 - [ ] Windows: the lockout after wrong passwords, and deleting an account that is logged in
 - [ ] The dashboard used for a whole day: the logout after 30 minutes without use does not get in the way
 
+## Wake on LAN
+
+Done (2026-12-20): `tests/wake_test.py` on macOS and Arch. The signal sent from macOS, Arch and Windows reaches
+another computer in the network. The addresses agents tell are right on macOS, Arch and Windows 10. The dashboard.
+
+- [ ] Really turn on a PC that is off, by cable: Windows with and without "Fast startup", Linux
+- [ ] The server with cable and Wi-Fi at once, in the school's network
+
 ## Services
 
 Done (2026-12-20): `tests/services_test.py` on macOS and Arch with a user's own services. Windows 10 VM, helper

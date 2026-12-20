@@ -195,6 +195,7 @@ add_executable(agent
   agent/pin.cpp
   agent/keystore.cpp
   agent/receive.cpp
+  agent/netid.cpp
   common/filer.cpp
   common/tlspin.cpp
   common/keys.cpp
@@ -270,6 +271,7 @@ add_executable(server
   server/agentkeys.cpp
   server/auth.cpp
   server/outbox.cpp
+  server/wake.cpp
   server/webfilter.cpp
   server/timeline.cpp
   common/tlspin.cpp
@@ -352,6 +354,7 @@ if (SERVER_GUI)
     server/agentkeys.cpp
     server/auth.cpp
     server/outbox.cpp
+    server/wake.cpp
     server/webfilter.cpp
   server/timeline.cpp
     common/tlspin.cpp

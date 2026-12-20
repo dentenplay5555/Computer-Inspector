@@ -1,4 +1,5 @@
 #include "core.hpp"
+#include "wake.hpp"
 #include "timeline.hpp"
 #include "netinfo.hpp"
 #include "alerts.hpp"
@@ -203,7 +204,7 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
       {"learn",h.learning(m.id,n)},
       {"name",m.name},{"desc",m.desc},
       {"cpu_model",m.cpu_model},{"cores",m.cores},{"ram_tot_mb",m.ram_tot_mb},
-      {"remote",m.remote},{"input",m.input},{"locked",m.locked},{"block",m.block},{"web",m.web},{"helper",m.helper},{"fs",m.fs},{"hfs",m.hfs},{"svc",m.svc},
+      {"remote",m.remote},{"input",m.input},{"locked",m.locked},{"block",m.block},{"web",m.web},{"helper",m.helper},{"fs",m.fs},{"hfs",m.hfs},{"svc",m.svc},{"wake",m.wake},
       {"hit",m.hit_at?json{{"app",m.hit},{"why",m.hit_why},{"at",m.hit_at},{"site",m.hit_site}}:json()}
     });
   }
@@ -524,9 +525,9 @@ void core::loop() {
     std::vector<mah> snp=machines();
     {
       const auto hs=helpers();
-      std::set<std::string> fs,sv;
-      {std::lock_guard<std::mutex> lock(mu_); for (auto&[k,c]:conns_) if (c.authed) {if (c.fs) fs.insert(c.id); if (c.svc) sv.insert(c.id);}}
-      for (auto&m:snp) {m.helper=hs.count(m.id)>0; m.fs=fs.count(m.id)>0; m.hfs=fs.count(hp::key_id(m.id))>0; m.svc=sv.count(hp::key_id(m.id))>0;}
+      std::set<std::string> fs,sv,ma;
+      {std::lock_guard<std::mutex> lock(mu_); for (auto&[k,c]:conns_) if (c.authed) {if (c.fs) fs.insert(c.id); if (c.svc) sv.insert(c.id);} for (auto&[k,v]:macs_) ma.insert(k);}
+      for (auto&m:snp) {m.helper=hs.count(m.id)>0; m.fs=fs.count(m.id)>0; m.hfs=fs.count(hp::key_id(m.id))>0; m.svc=sv.count(hp::key_id(m.id))>0; m.wake=ma.count(m.id)>0;}
     }
     int64_t n=now_ms();
     watch_pcs(snp,n);
@@ -591,7 +592,7 @@ void core::loop() {
       json sn=b_snp(snp,removed(),n,*hist_,al,groups(),schedules(),blocklists(),web());
       json na=json::array();
       for (auto&x:notices()) na.push_back({{"id",x.id},{"at",x.at},{"kind",x.kind},{"pc",x.pc},{"what",x.what}});
-      sn["notices"]=na; sn["notify"]=notify();
+      sn["notices"]=na; sn["notify"]=notify(); sn["asleep"]=asleep();
       std::error_code ec;
       const auto sz=std::filesystem::file_size(exe_dir()+"/audit.log",ec);
       sn["log"]=ec?0:(uint64_t)sz;           // grows: there is something new for the timeline
@@ -1309,6 +1310,19 @@ void core::load_meta() {
     for (auto&[id,at]:j["crash"].items()) if (at.is_number_integer()) crash_[id]=at.get<int64_t>();
   if (j.contains("addr")&&j["addr"].is_object())
     for (auto&[id,a]:j["addr"].items()) if (a.is_string()&&is_ip(a.get<std::string>())) addr_[id]=a.get<std::string>();
+  if (j.contains("macs")&&j["macs"].is_object())
+    for (auto&[id,a]:j["macs"].items()) if (a.is_array())
+      for (auto&x:a) if (x.is_string()&&mac_ok(x.get<std::string>())&&macs_[id].size()<4) macs_[id].push_back(x.get<std::string>());
+}
+std::vector<std::string> core::asleep() const {
+  std::vector<std::string> v;
+  const int64_t n=now_ms();
+  std::lock_guard<std::mutex> lock(mu_);
+  for (auto&[id,a]:macs_) {
+    auto m=mah_.find(id);
+    if (!a.empty()&&!removed_.count(id)&&(m==mah_.end()||!std::strcmp(status_of(m->second,n),"offline"))) v.push_back(id);
+  }
+  return v;
 }
 
 void core::save_meta() {
@@ -1319,7 +1333,7 @@ void core::save_meta() {
     for (auto&[id,m]:meta_) j["machines"][id]={{"name",m.name},{"desc",m.desc}};
     for (auto&id:removed_) j["removed"].push_back(id);
     j["web"]={{"on",web_on_},{"dns",web_dns_}};
-    j["addr"]=addr_;
+    j["addr"]=addr_; j["macs"]=macs_;
     j["notify"]=notify_; j["crash"]=crash_;
     for (auto&g:groups_) j["groups"].push_back({{"id",g.id},{"name",g.name},{"ids",g.ids}});
     for (auto&s:sched_) {
@@ -1390,6 +1404,18 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       auto cn=conns_.find(&ws);
       if (cn!=conns_.end()) {cn->second.old=!j.contains("thumb"); cn->second.locks=locks; cn->second.blocks=j.contains("block")&&j["block"]==true; cn->second.files=j.contains("files")&&j["files"]==true?1:2; cn->second.fs=j.contains("fs")&&j["fs"]==true;}   // old: from before the card previews
       if (!removed_.count(c.id)) specs_[c.id]={model,static_cast<int16_t>(core_count),ram_mb,j.contains("remote")&&j["remote"]==true,j.contains("input")&&j["input"]==true,j.contains("block")&&j["block"]==true};
+      }
+      if (const std::string mac=str("mac");mac_ok(mac)) {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (!removed_.count(c.id)) {
+          auto&v=macs_[c.id];
+          if (v.empty()||v[0]!=mac) {
+            v.erase(std::remove(v.begin(),v.end(),mac),v.end());
+            v.insert(v.begin(),mac);
+            if (v.size()>4) v.resize(4);
+            addr_new_=true;
+          }
+        }
       }
       push_blocks(c.id);
       push_files({c.id});
@@ -2122,7 +2148,7 @@ static int role_for(bool post,const std::string&path) {
   static const std::map<std::string,int> POST={
     {"/logout",TEACHER},{"/password",TEACHER},
     {"/watch",TEACHER},{"/unwatch",TEACHER},{"/thumbs",TEACHER},{"/control",TEACHER},{"/programs",TEACHER},
-    {"/file",TEACHER},{"/file/data",TEACHER},{"/file/cancel",TEACHER},
+    {"/file",TEACHER},{"/file/data",TEACHER},{"/file/cancel",TEACHER},{"/wake",TEACHER},
     {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
     {"/blocklist",TEACHER},{"/blocklist/delete",TEACHER},{"/meta",TEACHER},{"/layout.json",TEACHER},
     {"/forget",STAFF},{"/restore",STAFF},{"/revoke",STAFF},{"/fs",STAFF},{"/fs/read",STAFF},{"/webfilter",STAFF}};
@@ -2555,6 +2581,27 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     }
     got.erase("type"); got.erase("n");
     return reply(200,"OK",got);
+  }
+  if (post&&u=="/wake") {
+    // turns computers on that are off: one ("id"), a group ("group") or all of them ("all")
+    const std::string id=str("id"),gid=str("group");
+    const bool all=j.contains("all")&&j["all"]==true;
+    std::string to=id.empty()?all?"all computers":"":id;
+    std::set<std::string> in;
+    if (id.empty()&&!all) for (auto&g:groups()) if (g.id==gid) {to="group \""+g.name+"\""; in.insert(g.ids.begin(),g.ids.end());}
+    if (to.empty()) return reply(gid.empty()?400:404,"Error",{{"error",gid.empty()?"needs \"id\", \"group\" or \"all\"":"unknown group"}});
+    if (!id.empty()) in={id};
+    std::vector<std::string> ids,macs;
+    for (auto&x:asleep()) if (all||in.count(x)) ids.push_back(x);
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      for (auto&x:ids) for (auto&m:macs_[x]) macs.push_back(m);
+    }
+    if (ids.empty()) return reply(409,"Conflict",{{"error","nothing to wake"}});
+    const int nets=wake_send(macs);
+    auth_->audit(by,"wake-up signal to "+to+" ("+std::to_string(ids.size())+(ids.size()==1?" computer":" computers")+(nets?")":", could not be sent)"));
+    if (!nets) return reply(502,"Error",{{"error","not sent"}});
+    return reply(200,"OK",{{"ok",true},{"ids",ids}});
   }
   if (post&&(u=="/services"||u=="/service")) {
     // the services of one computer, through its helper. administrators only (role_for)

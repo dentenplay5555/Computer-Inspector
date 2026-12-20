@@ -1564,14 +1564,16 @@
     return ms.filter(m => in_.has(m.id));
   }
   const groupName = gid => gid === "*" ? t().allPcs : (groupList().find(x => x.id === gid) || { name: gid }).name;
+  // computers that are off and can be woken, also those the server has not seen since it started
+  const asleep = gid => { const all = lastDt && Array.isArray(lastDt.asleep) ? lastDt.asleep : []; if (gid === "*") return all; const g = groupList().find(x => x.id === gid); return g ? all.filter(x => g.ids.includes(x)) : []; };
   function groupsHTML() {
     const T = t();
-    if (!can || !lastDt || !Array.isArray(lastDt.groups) || !lastDt.machines.length) return "";
+    if (!can || !lastDt || !Array.isArray(lastDt.groups) || !(lastDt.machines.length || asleep("*").length)) return "";
     const row = gid => {
-      const ms = membersOf(gid), on = ms.filter(m => m.status !== "offline").length, lk = ms.filter(m => m.locked).length, k = esc(gid), wait = busy.has("g:" + gid);
+      const ms = membersOf(gid), on = ms.filter(m => m.status !== "offline").length, lk = ms.filter(m => m.locked).length, k = esc(gid), wait = busy.has("g:" + gid), zz = asleep(gid).length;
       const b = (key, text, ok) => `<button type="button" class="btn" data-key="${key}:${k}"${ok && !wait ? "" : " disabled"}>${esc(text)}</button>`;
-      return `<div class="grow"><div class="who"><b>${esc(groupName(gid))}</b><span class="small">${esc(ms.length ? T.gCount(ms.length, on, lk) : T.gEmpty)}</span></div>
-        <div class="acts">${b("gmsg", T.msgBtn, on)}${b("gfile", T.fiBtn, ms.length)}${b("glock", T.lockBtn, on && ms.some(m => !m.locked && m.status !== "offline"))}${b("gunlock", T.unlockBtn, lk)}${schedules() ? b("gsch", T.schBtn, ms.length) : ""}${gid === "*" ? "" :
+      return `<div class="grow"><div class="who"><b>${esc(groupName(gid))}</b><span class="small">${esc([ms.length ? T.gCount(ms.length, on, lk) : zz ? "" : T.gEmpty, zz ? T.wkCount(zz) : ""].filter(Boolean).join(" · "))}</span></div>
+        <div class="acts">${b("gmsg", T.msgBtn, on)}${b("gfile", T.fiBtn, ms.length)}${b("glock", T.lockBtn, on && ms.some(m => !m.locked && m.status !== "offline"))}${b("gunlock", T.unlockBtn, lk)}${zz ? b("gwake", T.wkBtn, true) : ""}${schedules() ? b("gsch", T.schBtn, ms.length) : ""}${gid === "*" ? "" :
           `<button type="button" class="btn edit" data-key="gedit:${k}" aria-label="${esc(T.gEditTitle(groupName(gid)))}" title="${esc(T.gEditTitle(groupName(gid)))}">${ICON.pencil}</button>`}</div></div>`;
     };
     return ["*", ...groupList().map(g => g.id)].map(row).join("") + `<button type="button" class="linkbtn" data-key="gnew">+ ${esc(T.gNew)}</button>` + schedHTML() + blockHTML();
@@ -1653,7 +1655,7 @@
         <button type="button" class="btn" data-key="serv:${esc(m.id)}">${esc(T.svBtn)}</button>` : ""}`}</div>`}
       ${hitHTML(m)}
       ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ""}
-      ${off ? `<div class="offrow small">${esc(T.noData(fmtDur(m.age)))}</div>` : ""}
+      ${off ? `<div class="offrow small">${esc(T.noData(fmtDur(m.age)))}</div>${can && m.wake ? `<div class="watchrow"><button type="button" class="btn" data-key="wake:${esc(m.id)}"${busy.has("wake:" + m.id) ? " disabled" : ""}>${esc(T.wkBtn)}</button></div>` : ""}` : ""}
       <div class="metrics">
         ${meter("CPU", m.cpu, off ? 999 : 80, off ? 999 : 90)}
         ${meter("RAM", m.ram, off ? 999 : 80, off ? 999 : 90)}
@@ -3324,6 +3326,14 @@
     $("noticex").focus();
     return r;
   }
+  async function wake(key, to, lock, n) {
+    if (busy.has(lock)) return;
+    busy.add(lock); render();
+    const r = await post("/wake", to);
+    busy.delete(lock);
+    notice = r.ok ? { key: "wkDone", id: { n: to.id ? n : "", c: r.j.ids.length, g: to.id ? "" : n } } : { key: "wkFail", id: { n, st: r.status }, bad: true };
+    render(); $("noticex").focus();
+  }
   function openMsg(key) {
     const T = t(), [kind, id] = cut(key), lock = kind.endsWith("lock"), one = kind === "msg" || kind === "lock";
     const ms = one ? lastDt.machines.filter(m => m.id === id) : membersOf(id);
@@ -3694,6 +3704,14 @@
     fmClip: (n, c) => `${n} ${n === 1 ? "item" : "items"} ${c ? "cut" : "copied"}. Open the other folder and press Paste`, fmPass: p => `passing it on ${p}%`, fmCame: "Upload done", fmGetting: p => `downloading ${p}%`, fmGot: n => `${n} ${n === 1 ? "file" : "files"} downloaded`,
     fmDelTitle: n => `Delete ${n} ${n === 1 ? "item" : "items"}?`, fmTrash: "It goes to the student's recycle bin.", fmGone: "This is for good and cannot be undone.", fmDeleted: n => `${n} deleted`,
     fmWhy: { "no-control": "this computer refuses control", "too old": "the agent or helper is too old, update it", "offline": "the computer is not connected", "still working": "still working on it, refresh later", "exists": "this name is taken", "system folder": "part of the system", "bad name": "this name cannot be used", "bad path": "not a full path" },
+  });
+  Object.assign(TXT.th, {
+    wkBtn: "ปลุกเครื่อง", wkCount: n => `ปลุกได้ ${n} เครื่อง`, wkDone: x => `ส่งสัญญาณปลุก ${x.n || `${x.g} (${x.c} เครื่อง)`} แล้ว เครื่องใช้เวลาเปิดสักครู่ ถ้าไม่เปิดภายใน 3 นาที ให้ตรวจการตั้งค่า Wake on LAN ของเครื่อง`,
+    wkFail: x => `${x.st === 409 ? "ไม่มีเครื่องที่ต้องปลุก" : "ส่งสัญญาณปลุกไม่สำเร็จ"}: ${x.n}`,
+  });
+  Object.assign(TXT.en, {
+    wkBtn: "Wake", wkCount: n => `${n} can be woken`, wkDone: x => `Wake-up signal sent to ${x.n || `${x.g} (${x.c} ${x.c === 1 ? "computer" : "computers"})`}. Starting takes a moment. If nothing happens within 3 minutes, check Wake on LAN in that computer's settings`,
+    wkFail: x => `${x.st === 409 ? "Nothing to wake" : "The wake-up signal could not be sent"}: ${x.n}`,
   });
   // the file manager. man: what it shows, null: closed. clip: copied or cut, on one computer only
   let man = null, clip = null;
@@ -4144,6 +4162,7 @@
     if (kind === "gmsg") openMsg(b.dataset.key);
     else if (kind === "glock") openMsg(b.dataset.key);
     else if (kind === "gunlock") groupCtl(gid, "unlock");
+    else if (kind === "gwake") wake(b.dataset.key, gid === "*" ? { all: true } : { group: gid }, "g:" + gid, groupName(gid));
     else if (kind === "gedit") openGroup(gid);
     else if (kind === "gsch") openSched(b.dataset.key, gid === "*" ? "all:" : "group:" + gid);
     else if (kind === "bflip") flipBlock(gid);
@@ -4171,6 +4190,8 @@
     if (s) return openSched(s.dataset.key, "pc:" + s.dataset.key.slice(4));
     const f = e.target.closest("button[data-key^='file:']");
     if (f) return openFiles(f.dataset.key, "pc:" + f.dataset.key.slice(5));
+    const k = e.target.closest("button[data-key^='wake:']");
+    if (k) { const id = k.dataset.key.slice(5); return wake(k.dataset.key, { id }, k.dataset.key, labelOf(id)); }
     const v = e.target.closest("button[data-key^='serv:']");
     if (v) return openServ(v.dataset.key.slice(5));
     const d = e.target.closest("button[data-key^='fman:']");

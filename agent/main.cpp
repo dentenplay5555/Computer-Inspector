@@ -17,6 +17,7 @@
 #include "launch.hpp"
 #include "receive.hpp"
 #include "trash.hpp"
+#include "netid.hpp"
 #include "common/filer.hpp"
 #include "events.hpp"
 #include "remote.hpp"
@@ -197,7 +198,7 @@ int main(int argc, char *argv[]) {
   Receiver receiver([&ws](const std::string&f,uint64_t at){ws.send(json{{"type","file_get"},{"f",f},{"at",at}}.dump());},file_done,desk_notify);
   // the file manager, with the student's rights
   Filer filer([&ws](const std::string&s){ws.send(s);},[&ws](const std::string&s){ws.sendBinary(s);},to_trash);
-  auto send_head=[&ws,&id,&remote,&locked,&lock_words,&lm,&no_control] {
+  auto send_head=[&ws,&id,&host,&remote,&locked,&lock_words,&lm,&no_control] {
     json a;
     uint64_t tot=0,av=0;
     if(remem(tot,av)) tot=0;
@@ -216,6 +217,7 @@ int main(int argc, char *argv[]) {
       if (locked) a["lock_text"]=lock_words;
     }
     a["block"]=!no_control;                 // closes blocked programs
+    if (const std::string mac=net_mac(host);!mac.empty()) a["mac"]=mac;   // for Wake on LAN
     a["fs"]=true;                           // has the file manager, or says why not
     a["files"]=true;                        // takes files, or says why not
     try {
