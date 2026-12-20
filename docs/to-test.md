@@ -92,6 +92,16 @@ a teacher refused, the log.
 - [ ] Windows: the lockout after wrong passwords, and deleting an account that is logged in
 - [ ] The dashboard used for a whole day: the logout after 30 minutes without use does not get in the way
 
+## Updates
+
+Done (2026-12-20): `tests/updates_test.py` on macOS and Arch. Windows 10: the agent alone, the agent in Program Files
+through the helper, the helper as a real service, programs that do not start or end at once. The dashboard.
+
+- [ ] The helper as a real service on Linux and macOS (needs sudo)
+- [ ] macOS: what it asks for again after an update of the agent
+- [ ] Windows: a new program that runs but cannot sign in (2 minutes; tested on macOS and Linux)
+- [ ] A whole class at once
+
 ## Wake on LAN
 
 Done (2026-12-20): `tests/wake_test.py` on macOS and Arch. The signal sent from macOS, Arch and Windows reaches

@@ -143,6 +143,7 @@ static void work() {
     });
   if (!updater.start()) {fresh=true; return;}
   now_sha=updater.sha();
+  {std::error_code e; auto old=agent_file(); old+=".old"; std::filesystem::remove(old,e);}   // from its last update, not in use any more
   while (run) {
     const pin_result pr=fetch_pinned_cert(host,std::atoi(port.c_str()),pin,pem,info);
     if (pr==pin_result::ok) break;

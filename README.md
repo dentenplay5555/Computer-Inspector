@@ -46,6 +46,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] File manager: look at, fetch, upload, rename, move and delete files on a computer
 - [x] Send files to one computer, a group or the whole room
 - [x] Launch and quit programs on a computer, for administrators
+- [x] Updates for agents and helpers from the dashboard, with a way back when a new one fails
 - [x] Wake on LAN, for one computer, a group or the whole room
 - [x] Services: list, start, stop, restart, and how they start, for administrators
 - [x] Remote terminal as an account you choose, for administrators
@@ -268,7 +269,7 @@ A new role counts at once, also for someone who is logged in.
 - **Audit log:** `audit.log` next to the server gets one line per event, with the time, the username
   and the address: logins (and failed ones), log outs, accounts and passwords, what an account was
   not allowed to do, renames, removals, revokes,
-  seat-map saves, new join keys, programs launched and quit, files sent and who has them, every change and download in the file manager, services started, stopped and set, wake-up signals, card previews and screen viewing (start and stop), terminals (start and stop), messages, locks and unlocks, groups, schedules, block lists, blocked programs,
+  seat-map saves, new join keys, programs launched and quit, files sent and who has them, every change and download in the file manager, services started, stopped and set, wake-up signals, updates, card previews and screen viewing (start and stop), terminals (start and stop), messages, locks and unlocks, groups, schedules, block lists, blocked programs,
   and agents that joined, rotated their key or were refused.
 
 `python3 tests/accounts_test.py` tries every path with every role.
@@ -636,6 +637,38 @@ too soon, `501` the agent is too old to lock, `502` failed on the computer (`why
 `504` no answer. With `"group": "<group id>"` or `"all": true` instead of `"id"` the answer is
 `200` with `{"done": [ids], "failed": [{"id", "st", "why"}]}`, where `st` is one of the codes above.
 `"notext": [ids]` names computers that were locked but cannot show the message.
+
+### Updates
+
+Administrators can give the computers a newer agent or helper without going to each one: Settings, "Updates".
+
+1. Build the programs on each system that the class uses, and choose them there (`build/agent`, `build/helper`).
+   The server sees for itself what each one is for. It asks for your password again, as these programs will run on
+   every computer, and keeps the newest of each kind in `updates/` next to the server.
+2. "Update" for one computer, or "Update all". Try one computer first. At most 8 are loading at a time. A computer is
+   disconnected for a few seconds, and a locked one has to be unlocked first.
+
+What can go wrong, and what happens then:
+
+| | |
+|---|---|
+| The file arrives damaged, or does not start on that computer | it is not used, the old one goes on |
+| The new program ends before it has signed in | the old one is put back and started |
+| It runs but cannot sign in within 2 minutes | the same |
+
+An agent in a folder that the student cannot change has no right to replace itself either. Put it beside the helper
+(`C:\Program Files\Computer Inspector\agent.exe`, `/opt/computer-inspector/agent`, `/Library/ComputerInspector/agent`)
+and start it from there as the student: then the helper replaces it. In that case there is only the check whether the
+new one starts, not the way back afterwards.
+
+- Agents and helpers from before this feature have to be replaced by hand once.
+- **macOS:** a Mac ties "Screen & System Audio Recording" and "Accessibility" to the exact program. After an update it
+  may ask for them again, at the Mac itself.
+- An agent started with `--no-control` refuses updates.
+
+The dashboard uses `GET /updates`, `POST /updates/new` (`{"size","mine"}`), `POST /updates/data` (like `/file/data`),
+`POST /updates/delete` and `POST /update` with `{"id"}`, `{"group"}` or `{"all": true}`, and perhaps `"kind"`.
+`python3 tests/updates_test.py` tests it on macOS and Linux.
 
 ### Wake on LAN
 
