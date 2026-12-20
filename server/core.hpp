@@ -137,7 +137,7 @@ private:
   std::set<std::string> noview_;             // agents that refused with --no-view
   std::map<std::string,std::deque<std::pair<int64_t,size_t>>> frate_;  // (time, bytes) of the last second
   bool meta_loaded_=false;
-  // limited host control (see server/ctl.cpp). Guarded by ctl_mu_, never held together with mu_
+    // limited host control (see server/ctl.cpp). Guarded by ctl_mu_, never held together with mu_
   struct ctl_pend {std::string token,sid,id,act,text; int64_t exp=0;};
   struct ctl_res {std::string sid,id,act; int64_t t0=0,ttl=0; bool done=false,ok=false; std::string why;};
   int  ctl_route(const std::string&u,bool post,const std::string&body,const ix::WebSocketHttpHeaders&h,
