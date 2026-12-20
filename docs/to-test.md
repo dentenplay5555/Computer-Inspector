@@ -7,14 +7,15 @@ What has not been tried on a real computer yet. Tick it off with the date and th
 Done: restart on a Windows 10 VM (2026-12-20: group schedule, agent without administrator rights,
 warning shown, agent back after signing in).
 
-### Linux (nothing has been compiled or run there yet)
+### Linux
 
-- [ ] Agent and server build
-- [ ] With a fake `systemctl` first in `PATH`: right command, a refusal is shown on the dashboard
-- [ ] Without `systemctl`, `loginctl` is used
+Done (2026-12-20, Arch, nested Hyprland): agent, server and `server_gui` build; with a fake
+`systemctl` the right command is run and a refusal is reported; `loginctl` without it; the warning
+shows with zenity.
+
 - [ ] Real restart and real shutdown from the desktop session, without a password prompt
 - [ ] While another user is signed in: refused, and the dashboard says why
-- [ ] The warning shows (zenity, kdialog, or the notice)
+- [ ] The warning with kdialog, and as a notice
 
 Note: the Windows VM runs on the Arch laptop and goes down with it.
 
@@ -49,8 +50,8 @@ Steam, CapCut. All closed and none came back within 40 seconds.
 
 - [ ] Windows: the student opens a real blocked game again while the list is on
 - [ ] Windows: a program started with another person's administrator password
-- [ ] The agent without a server for 5 minutes: nothing is blocked any more, and it is again afterwards
-- [ ] Linux: build, close a program, a script, a Flatpak; the desktop itself is left alone
+- [ ] The 5 minutes without a server on Windows and macOS (done on Linux)
+- [ ] Linux: a Flatpak (done on Arch: a program and a script closed, the rest left alone)
 - [ ] macOS: a real app from /Applications
 
 ## Classroom lock
@@ -61,5 +62,5 @@ Done: Windows 10 VM, nested Hyprland, X11 through Xwayland, a Mac with two displ
 - [ ] A real X.Org session
 - [ ] A physical Windows PC
 - [ ] A student's real keyboard and mouse (the input was simulated)
-- [ ] The teacher's message on the cover, on Linux: build with and without Pango, Wayland and X11
+- [ ] The teacher's message on X11: looked at (it locked, but another window hid the words; Wayland, and a build without Pango, are done)
 - [ ] The same on macOS with the real lock (only the picture was checked)

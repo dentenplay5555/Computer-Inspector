@@ -68,6 +68,7 @@ std::vector<proc> proc_list(const std::set<std::string>&) {
     std::string s; std::getline(f,s);
     size_t o=s.find('('),c=s.rfind(')');
     if (o==std::string::npos||c==std::string::npos||c+4>=s.size()) continue;
+    if (s[c+2]=='Z') continue;               // ended already, its parent has not noticed
     const std::string comm=s.substr(o+1,c-o-1);
     p.ppid=std::atoi(s.c_str()+c+4);
     p.name=p.path.empty()?comm:base(p.path);
