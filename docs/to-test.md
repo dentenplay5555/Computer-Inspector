@@ -73,15 +73,15 @@ with and without their own secure DNS, the message, groups, an ended agent, the 
 on. The server builds on Linux and Windows, and answers on Windows when asked from the same computer.
 On Linux, in a network namespace: 30 simulated PCs asking at once, with port 53 of 127.0.0.53 taken as
 `systemd-resolved` does, and with port 443 taken.
+The guard on the same VM, as a student account without administrator rights: YouTube stays closed in
+Chrome, Edge and Firefox 162 when they are started in a way that goes around the DNS filter; it is
+running again after a PC restart; ending it, changing the policies and `-Undo` are refused; the block
+goes away after 5 minutes without the server and is back within seconds of its return; an entry of the
+school's own stays.
 
 - [ ] The server on Windows or Linux, asked by a real PC: firewall for ports 53, 80 and 443
 - [ ] Linux: `setcap`, and the real `systemd-resolved`
 - [ ] The dashboard against the real server, in a browser
-- [ ] The guard and **Firefox**: it ignored the list (2026-12-20). Fixed since by an entry named 1,
-      but that version of `guard/main.cpp` has not been compiled or run yet
-- [ ] The guard: 5 minutes without the server, a PC restart, and as a student account. Done
-      (2026-12-20, Windows 10 Home, an account without its administrator rights): install, wrong pin,
-      Chrome and Edge with `--host-resolver-rules`, ending it, changing the policies, `-Undo`
 - [ ] A whole class of real PCs, and how often pages in the background cause the message
 - [ ] A page that is already open when a list is turned on
 - [ ] The server's address changes, or it sleeps
