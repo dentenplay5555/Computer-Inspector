@@ -44,6 +44,7 @@ struct mah {
   bool hit_site=false;     // it was a website
   bool web=false;          // it looks up names through the website filter
   bool helper=false;       // its helper is connected (remote terminal)
+  bool wake=false;         // its hardware address is known (Wake on LAN)
   bool svc=false;          // its helper can manage services
   bool fs=false,hfs=false; // the file manager works there, through the agent and through the helper
   double cpu=0,ram=0,disk=0,rx=0,tx=0;
@@ -281,6 +282,8 @@ private:
   std::string web_err_;                      // guarded by web_mu_: why it does not run
   bool web_on_=false; std::string web_dns_;  // guarded by mu_, saved in machines.json
   std::map<std::string,std::string> addr_;   // computer id -> its last address; guarded by mu_, saved in machines.json
+  std::map<std::string,std::vector<std::string>> macs_;   // computer id -> hardware addresses, the last one used first, at most 4; guarded by mu_, saved too
+  std::vector<std::string> asleep() const;   // ids that could be woken: not online, also those not seen since the start
   bool addr_new_=false;                      // guarded by mu_: to be saved
   std::map<std::string,int64_t> web_seen_;   // address -> its last lookup; guarded by mu_
   struct web_hit {std::string id,ip,site;};
