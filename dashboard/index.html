@@ -467,6 +467,13 @@
       overflow-wrap: anywhere;
       user-select: all;
     }
+    .pv { margin-top: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; overflow-wrap: anywhere; }
+    .pv:empty { display: none; }
+    .ask .pv p { font-size: 14px; margin: 0 0 4px; }
+    .ask .pv p.head { color: var(--text); font-weight: 600; }
+    .pv summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--accent); font-weight: 600; }
+    .pv dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 8px 0 0; }
+    .pv dt { color: var(--muted); } .pv dd { margin: 0; }
     .ask .cmdh { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; color: var(--text); }
     .ask .cmdh + code { margin-top: 6px; }
     /* computers removed on the dashboard*/
@@ -948,6 +955,7 @@
         <p class="small" id="pwn"></p>
         <fieldset><legend id="pwactl"></legend><div id="pwacts"></div></fieldset>
         <fieldset><legend id="pwwhenl"></legend><div id="pwwhen"></div></fieldset>
+        <div class="pv" id="pwv"></div>
         <p class="err" id="pwerr" role="alert"></p>
         <div class="acts">
           <button type="button" class="btn" id="pwcancel"></button>
@@ -1029,6 +1037,7 @@
         <textarea id="fosites" rows="3" spellcheck="false" autocapitalize="off" inputmode="url" aria-describedby="foshint"></textarea>
         <p class="small" id="foshint"></p>
         <label for="fomins" id="fominsl"></label><select id="fomins"></select>
+        <div class="pv" id="fov"></div>
         <p class="err" id="foerr" role="alert"></p>
         <div class="acts">
           <button type="button" class="btn danger" id="fodel"></button>
@@ -1159,6 +1168,7 @@
       <h2 id="askq"></h2>
       <p id="askp"></p>
       <code id="askc" hidden></code>
+      <div class="pv" id="askv"></div>
       <div class="acts">
         <button type="button" class="btn" id="ask-no"></button>
         <button type="button" class="btn danger" id="ask-yes"></button>
@@ -1199,6 +1209,7 @@
         </div>
         <ul class="plist" id="fnew"></ul>
         <p class="small" id="fhint"></p>
+        <div class="pv" id="fv"></div>
         <p class="err" id="ferr" role="alert"></p>
         <div class="acts"><button type="submit" class="btn primary" id="fsend"></button></div>
       </form>
@@ -1284,6 +1295,7 @@
         <label for="ctext" id="ctextl"></label>
         <textarea id="ctext" maxlength="500" rows="4"></textarea>
         <p class="small" id="chint"></p>
+        <div class="pv" id="cv"></div>
         <p class="err" id="cerr" role="alert"></p>
         <div class="acts">
           <button type="button" class="btn" id="ccancel"></button>
@@ -1357,6 +1369,7 @@
         <label for="bsites" id="bsitesl"></label>
         <textarea id="bsites" rows="3" spellcheck="false" autocapitalize="off" inputmode="url" aria-describedby="bshint"></textarea>
         <p class="small" id="bshint"></p>
+        <div class="pv" id="bv"></div>
         <p class="err" id="berr" role="alert"></p>
         <div class="acts">
           <button type="button" class="btn danger" id="bdel"></button>
@@ -1377,6 +1390,7 @@
         <div id="sdatebox"><label for="sdate" id="sdatel"></label><input type="date" id="sdate"></div>
         <div id="sdaybox"><label id="sdaysl"></label><div id="sdays" role="group" aria-labelledby="sdaysl"></div></div>
         <p class="small" id="shint"></p>
+        <div class="pv" id="sv2"></div>
         <p class="err" id="serr" role="alert"></p>
         <div class="acts">
           <button type="button" class="btn danger" id="sdel"></button>
@@ -1692,7 +1706,7 @@
     setupTitle: "กำหนดรหัสผ่านผู้ดูแลระบบ", setupHint: "ดำเนินการเพียงครั้งเดียว รหัสผ่านนี้เป็นของบัญชี admin ซึ่งสามารถเพิ่มบัญชีให้ครูผู้สอนและเจ้าหน้าที่ได้ ต้องมีความยาวอย่างน้อย 8 ตัวอักษร",
     setupRemote: "ยังไม่ได้กำหนดรหัสผ่านผู้ดูแลระบบ กรุณากำหนดที่เครื่องเซิร์ฟเวอร์ ในหน้าต่างเซิร์ฟเวอร์ หรือเปิดหน้านี้บนเครื่องดังกล่าว",
     role: { teacher: "ครูผู้สอน", staff: "เจ้าหน้าที่ไอที", admin: "ผู้ดูแลระบบ" },
-    roleHint: { teacher: "รับชมหน้าจอ ควบคุม ส่งข้อความ ล็อก กำหนดเวลา และจำกัดการเข้าถึง โดยไม่แสดงข้อมูลทางเทคนิค", staff: "สิทธิเช่นเดียวกับครูผู้สอน พร้อมเพิ่มหรือนำเครื่องออก ตั้งค่าตัวกรองเว็บไซต์ และเข้าถึงไทม์ไลน์ทั้งหมด", admin: "เข้าถึงได้ทุกส่วน รวมถึงการจัดการบัญชีและการแจ้งเตือน" },
+    roleHint: { teacher: "รับชมหน้าจอ ควบคุม ส่งข้อความ ล็อก ใช้โหมดโฟกัส และเปิดหรือปิดรายการจำกัดการเข้าถึงที่มีอยู่ โดยไม่แสดงข้อมูลและการตั้งค่าทางเทคนิค", staff: "สิทธิเช่นเดียวกับครูผู้สอน พร้อมสร้างรายการจำกัดการเข้าถึง กำหนดเวลาล่วงหน้า เพิ่มหรือนำเครื่องออก ตั้งค่าตัวกรองเว็บไซต์ และเข้าถึงไทม์ไลน์ทั้งหมด", admin: "เข้าถึงได้ทุกส่วน รวมถึงการจัดการบัญชีและการแจ้งเตือน" },
     uWho: (n, r) => `เข้าสู่ระบบในชื่อ ${n} (${r})`, uBtn: "จัดการบัญชี", uTitle: "บัญชี", uHint: "แนะนำให้ผู้ใช้แต่ละคนมีบัญชีของตนเอง ไทม์ไลน์จะระบุว่าผู้ใดเป็นผู้ดำเนินการ", uNew: "เพิ่มบัญชี", uEdit: n => `แก้ไขบัญชี ${n}`,
     uYou: "บัญชีของท่าน", uOff: "ปิดใช้งานอยู่", uIn: "กำลังใช้งาน", uNameHint: "a-z 0-9 . _ - ไม่เกิน 32 ตัวอักษร ไม่สามารถเปลี่ยนภายหลังได้", uRole: "บทบาท", uOn: "อนุญาตให้เข้าสู่ระบบ", uPw: "รหัสผ่าน (อย่างน้อย 8 ตัวอักษร)", uPwNew: "รหัสผ่านใหม่ (เว้นว่างไว้หากไม่ต้องการเปลี่ยน)",
     uMine: "รหัสผ่านของท่าน", uMineHint: "เพื่อยืนยันตัวตนของท่าน", uSave: "บันทึก", uDel: "ลบบัญชี", uDelQ: n => `ยืนยันการลบบัญชี ${n}`, uDelBody: "บัญชีนี้จะออกจากระบบทันทีและไม่สามารถเข้าใช้งานได้อีก ประวัติในไทม์ไลน์จะยังคงอยู่",
@@ -1704,7 +1718,7 @@
     setupTitle: "Set the administrator password", setupHint: "This is required only once. The password belongs to the account named admin, which can add accounts for teachers and IT staff. At least 8 characters.",
     setupRemote: "No administrator password yet. Set it on the server computer: in the server window, or by opening this page there.",
     role: { teacher: "Teacher", staff: "IT staff", admin: "Administrator" },
-    roleHint: { teacher: "Viewing, control, messages, locks, schedules and access restrictions. Technical information is not shown.", staff: "The same rights as a teacher; may also add or remove computers, set up the website filter, and see the entire timeline.", admin: "Everything, including accounts and notifications." },
+    roleHint: { teacher: "Viewing, control, messages, locks, focus mode, and turning existing restriction lists on or off. Technical information and settings are not shown.", staff: "The same rights as a teacher; may also create restriction lists, plan shutdowns, add or remove computers, set up the website filter, and see the entire timeline.", admin: "Everything, including accounts and notifications." },
     uWho: (n, r) => `Logged in as ${n} (${r})`, uBtn: "Manage accounts", uTitle: "Accounts", uHint: "Give everyone their own account. The timeline then says who did what.", uNew: "Add an account", uEdit: n => `Edit the account ${n}`,
     uYou: "you", uOff: "turned off", uIn: "logged in now", uNameHint: "a-z 0-9 . _ - and at most 32. It cannot be changed later.", uRole: "Role", uOn: "Can log in", uPw: "Password (at least 8 characters)", uPwNew: "New password (empty: no change)",
     uMine: "Your password", uMineHint: "To confirm your identity.", uSave: "Save", uDel: "Delete", uDelQ: n => `Delete the account ${n}?`, uDelBody: "It will be logged out at once and cannot log in again. Its history in the timeline stays.",
@@ -1829,6 +1843,17 @@
     navMenu: "เมนู", navLabel: "เมนูหลัก",
     hello: (h, n) => `${h < 12 ? "สวัสดีตอนเช้า" : h < 17 ? "สวัสดีตอนบ่าย" : "สวัสดีตอนเย็น"}${n ? ` ${n}` : ""}`,
     hmOn: (a, b) => [`<b>${a}</b> จาก ${b} เครื่องเชื่อมต่ออยู่`], hmNow: "ขณะนี้ในชั้นเรียน", hmQuiet: "ยังไม่มีกิจกรรมในชั้นเรียนขณะนี้",
+    // what an action on several computers will do, before it is done
+    pv: { n: (k, all) => k === all ? `จะดำเนินการกับ ${k} เครื่อง` : `จะดำเนินการกับ ${k} จาก ${all} เครื่อง`, none: "ไม่มีเครื่องที่ดำเนินการได้ในขณะนี้", all: "แสดงรายชื่อทั้งหมด", what: "ผลที่เกิดขึ้น", undo: "การยกเลิก",
+      skip: { off: "ข้าม เนื่องจากออฟไลน์", not: "ข้าม เนื่องจากไม่ได้ล็อกอยู่", own: "ข้าม เนื่องจากเป็นเครื่องเซิร์ฟเวอร์", later: "ดำเนินการเมื่อกลับมาออนไลน์" },
+      act: {
+        message: ["ข้อความจะแสดงบนหน้าจอของนักเรียน", "ยกเลิกไม่ได้เมื่อส่งแล้ว"], file: ["ไฟล์จะถูกบันทึกลงในเครื่องของนักเรียน", "หยุดได้เฉพาะเครื่องที่ยังไม่ได้รับไฟล์"],
+        lock: ["นักเรียนจะใช้หน้าจอ เมาส์ และคีย์บอร์ดไม่ได้", "ยกเลิกได้โดยการปลดล็อก"], unlock: ["นักเรียนจะใช้เครื่องได้ตามปกติ", "ยกเลิกได้โดยการล็อกอีกครั้ง"],
+        shutdown: ["เครื่องจะปิด งานที่ยังไม่ได้บันทึกอาจสูญหาย", "ยกเลิกไม่ได้ และบางเครื่องต้องเปิดด้วยตนเอง"], reboot: ["เครื่องจะรีสตาร์ต งานที่ยังไม่ได้บันทึกอาจสูญหาย", "ยกเลิกไม่ได้"],
+        sched: ["เครื่องจะปิดหรือรีสตาร์ตตามเวลา โดยแจ้งเตือนนักเรียนก่อน", "ยกเลิกได้ก่อนถึงเวลา"], wake: ["ส่งสัญญาณเปิดเครื่อง", "ไม่ทราบผล เครื่องอาจไม่ตอบสนอง ปิดเครื่องได้ภายหลัง"],
+        block: ["แอปและเว็บไซต์ในรายการจะถูกจำกัด แอปที่เปิดอยู่จะถูกปิด", "ยกเลิกได้โดยการปิดรายการ แต่งานที่ไม่ได้บันทึกในแอปที่ถูกปิดจะไม่กลับมา"], focus: ["นักเรียนจะใช้ได้เฉพาะแอปและเว็บไซต์ในรายการ", "ยกเลิกได้โดยการปิดโหมดโฟกัส"] },
+    },
+    blAsk: n => `ยืนยันการเปิดใช้ ${n}`, unAsk: n => `ยืนยันการปลดล็อก ${n}`, wkAsk: n => `ยืนยันการเปิดเครื่อง ${n}`, pvGo: "ดำเนินการ", blStaff: "เจ้าหน้าที่ไอทีและผู้ดูแลระบบเป็นผู้สร้างและแก้ไขรายการ", schStaff: "เจ้าหน้าที่ไอทีและผู้ดูแลระบบเป็นผู้กำหนดเวลาล่วงหน้า",
     hmHands: n => `นักเรียนยกมือ ${n} คน`, hmHand1: n => `${n} ยกมือ`, hmMsg1: (n, k) => `${n}: ข้อความใหม่ ${k} ข้อความ`,
     hmMsgs: n => `ข้อความใหม่จากนักเรียน ${n} ข้อความ`, hmLocked: n => `ล็อกอยู่ ${n} เครื่อง`, hmFocus: (n, u) => `โหมดโฟกัส ${n}${u ? ` ถึง ${u}` : ""}`, hmPoll: (n, k) => `แบบสำรวจเปิดอยู่ ตอบแล้ว ${n} จาก ${k}`, hmLimit: n => `ใช้รายการจำกัดการเข้าถึงอยู่ ${n} รายการ`, hmSched: (a, w) => `${a} ${w}`,
     hmAct: "คำสั่งสำหรับทุกเครื่อง", hmCare: "สิ่งที่ควรตรวจสอบ", hmFine: "ไม่มีเครื่องที่ต้องตรวจสอบ", hmRec: "เหตุการณ์ล่าสุด", hmAll: "เปิดไทม์ไลน์", hmMore: n => `และอีก ${n} เครื่อง`,
@@ -1839,7 +1864,7 @@
     toWho: n => `คำสั่งมีผลกับ: ${n}`, selN: n => `เครื่องที่เลือก ${n} เครื่อง`, openPc: n => `เปิดรายละเอียดของ ${n}`, details: "รายละเอียด",
     pnClass: "ในชั้นเรียน", pnTech: "ดูแลเครื่อง", pnPower: "การเปิดและปิดเครื่อง", pnLoad: "การใช้งานเครื่อง", pnHist: "ชั่วโมงที่ผ่านมา", pnSpec: "ข้อมูลเครื่อง", pnClose: "ปิดรายละเอียด", pnView: "ดูและควบคุมหน้าจอ", pnId: "รหัส", pnIp: "หมายเลข IP", pnOs: "ระบบปฏิบัติการ",
     swOn: "เปิด", swOff: "ปิด", swWait: v => v ? "กำลังเปิด..." : "กำลังปิด...", wfStart: "กำลังเปิดตัวกรองเว็บไซต์...",
-    pwOff: "ปิดเครื่อง", pwRe: "รีสตาร์ต", pwTitle: n => `ปิดเครื่องหรือรีสตาร์ต: ${n}`, pwN: (a, b) => `ออนไลน์อยู่ ${a} จาก ${b} เครื่อง เครื่องที่ออฟไลน์จะถูกข้าม`, pwWhat: "การดำเนินการ", pwWhen: "เวลา",
+    pwOff: "ปิดเครื่อง", pwRe: "รีสตาร์ต", pwTitle: n => `ปิดเครื่องหรือรีสตาร์ต: ${n}`, pwWhat: "การดำเนินการ", pwWhen: "เวลา",
     pwNow: "ทันที", pwNowH: "โปรแกรมทั้งหมดจะถูกปิด งานที่ยังไม่ได้บันทึกอาจสูญหาย", pwSoon: "ภายใน 1 ถึง 2 นาที", pwSoonH: "นักเรียนจะได้รับการแจ้งเตือนให้บันทึกงานก่อน 1 นาที และยกเลิกได้ที่หน้าการเปิดและปิดเครื่อง", pwLater: "กำหนดเวลาเอง", pwLaterH: "ครั้งเดียวหรือทุกสัปดาห์",
     pwGo: { shutdown: "ปิดเครื่องทันที", reboot: "รีสตาร์ตทันที" }, pwSet: "ตั้งเวลา", pwNext: "ดำเนินการต่อ", pwOwn: "เซิร์ฟเวอร์ทำงานอยู่บนเครื่องนี้ แดชบอร์ดจะใช้งานไม่ได้จนกว่าเครื่องจะเปิดอีกครั้ง",
     pwDone: x => `ส่งคำสั่ง${x.act === "reboot" ? "รีสตาร์ต" : "ปิดเครื่อง"}ถึง ${x.n} เรียบร้อยแล้ว`, pwAt: x => `${x.n} จะ${x.act === "reboot" ? "รีสตาร์ต" : "ปิดเครื่อง"}เวลา ${x.at} ยกเลิกได้ที่หน้าการเปิดและปิดเครื่อง`,
@@ -1854,6 +1879,17 @@
     navMenu: "Menu", navLabel: "Main menu",
     hello: (h, n) => `${h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"}${n ? `, ${n}` : ""}`,
     hmOn: (a, b) => [`<b>${a}</b> of ${b} computer${b === 1 ? "" : "s"} connected`], hmNow: "In class now", hmQuiet: "No class activity at the moment",
+    // what an action on several computers will do, before it is done
+    pv: { n: (k, all) => k === all ? `This applies to ${k} computer${k === 1 ? "" : "s"}` : `This applies to ${k} of ${all} computers`, none: "No computer can do this at the moment", all: "Show all names", what: "What happens", undo: "Undo",
+      skip: { off: "Skipped, offline", not: "Skipped, not locked", own: "Skipped, this is the server's computer", later: "Applied when back online" },
+      act: {
+        message: ["The message is shown on the students' screens", "Not possible once it is sent"], file: ["The files are saved on the students' computers", "Only for computers that have not received them yet"],
+        lock: ["Students cannot use the screen, mouse or keyboard", "Yes, by unlocking"], unlock: ["Students can use the computers again", "Yes, by locking again"],
+        shutdown: ["The computers turn off. Unsaved work may be lost", "Not possible. Some computers must be turned on by hand"], reboot: ["The computers restart. Unsaved work may be lost", "Not possible"],
+        sched: ["The computers turn off or restart at that time. Students are warned first", "Yes, until that time"], wake: ["A signal to turn on is sent", "Unknown: a computer may not react. It can be shut down later"],
+        block: ["The apps and websites on the list are restricted. Apps that are open are closed", "Yes, by turning the list off. Unsaved work in closed apps does not come back"], focus: ["Students can use only the apps and websites on the list", "Yes, by ending focus mode"] },
+    },
+    blAsk: n => `Turn on ${n}?`, unAsk: n => `Unlock ${n}?`, wkAsk: n => `Turn on ${n}?`, pvGo: "Continue", blStaff: "IT staff and administrators create and edit the lists", schStaff: "IT staff and administrators plan shutdowns in advance",
     hmHands: n => `${n} raised hand${n === 1 ? "" : "s"}`, hmHand1: n => `${n} raised a hand`, hmMsg1: (n, k) => `${n}: ${k} new message${k === 1 ? "" : "s"}`,
     hmMsgs: n => `${n} new message${n === 1 ? "" : "s"} from students`, hmLocked: n => `${n} computer${n === 1 ? "" : "s"} locked`, hmFocus: (n, u) => `Focus mode ${n}${u ? ` until ${u}` : ""}`, hmPoll: (n, k) => `Poll open, ${n} of ${k} answered`, hmLimit: n => `${n} restriction list${n === 1 ? "" : "s"} in use`, hmSched: (a, w) => `${a}, ${w}`,
     hmAct: "For all computers", hmCare: "Needs attention", hmFine: "No computer needs attention", hmRec: "Recent activity", hmAll: "Open the timeline", hmMore: n => `and ${n} more`,
@@ -1864,7 +1900,7 @@
     toWho: n => `Actions apply to: ${n}`, selN: n => `${n} selected computer${n === 1 ? "" : "s"}`, openPc: n => `Open the details of ${n}`, details: "Details",
     pnClass: "In class", pnTech: "Maintenance", pnPower: "Power", pnLoad: "Usage", pnHist: "Last hour", pnSpec: "About this computer", pnClose: "Close the details", pnView: "View and control the screen", pnId: "ID", pnIp: "IP address", pnOs: "System",
     swOn: "On", swOff: "Off", swWait: v => v ? "Turning on..." : "Turning off...", wfStart: "The website filter is starting...",
-    pwOff: "Shut down", pwRe: "Restart", pwTitle: n => `Shut down or restart: ${n}`, pwN: (a, b) => `${a} of ${b} computers are online. Computers that are offline are skipped.`, pwWhat: "Action", pwWhen: "When",
+    pwOff: "Shut down", pwRe: "Restart", pwTitle: n => `Shut down or restart: ${n}`, pwWhat: "Action", pwWhen: "When",
     pwNow: "Immediately", pwNowH: "All programs are closed, and unsaved work may be lost", pwSoon: "In 1 to 2 minutes", pwSoonH: "Students are asked to save their work one minute before. It can be cancelled on the Power page", pwLater: "At a time of your choice", pwLaterH: "Once or every week",
     pwGo: { shutdown: "Shut down now", reboot: "Restart now" }, pwSet: "Set", pwNext: "Continue", pwOwn: "The server runs on this computer. The dashboard is unavailable until the computer is on again.",
     pwDone: x => `${x.n}: the command to ${x.act === "reboot" ? "restart" : "shut down"} was received`, pwAt: x => `${x.n}: ${x.act === "reboot" ? "restart" : "shutdown"} at ${x.at}. It can be cancelled under Power`,
@@ -2227,7 +2263,7 @@
       ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ""}${off ? "" : picBtn(m)}${hitHTML(m)}
       ${!can ? "" : `<h3>${esc(T.pnClass)}</h3><div class="acts">${off ? "" : b("msg", "message", T.msgBtn) + b("file", "file", T.fiBtn)}${chats() && (c.all || (chats().on && !off)) ? b("chat", "class", c.fresh ? `${T.chBtn} (${c.fresh})` : T.chBtn) : ""}${off && !m.locked ? "" : b("lock", m.locked ? "unlock" : "lock", m.locked ? T.unlockBtn : T.lockBtn, W.has("lock:" + id))}${c.hand && !off ? b("hlow", "hand", T.chLow) : ""}</div>
       ${off || !(admin || (staff && m.fs)) ? "" : `<h3>${esc(T.pnTech)}</h3><div class="acts">${staff && (m.fs || (admin && m.hfs)) ? b("fman", "folder", T.fmBtn) : ""}${admin ? b("apps", "apps", T.paBtn) + b("term", "term", T.tmBtn) + (m.svc ? b("serv", "serv", T.svBtn) : "") : ""}</div>`}
-      ${off && !m.wake ? "" : `<h3>${esc(T.pnPower)}</h3><div class="acts">${off ? b("wake", "wake", T.wkBtn, W.has("wake:" + id)) : b("pwoff", "power", T.pwOff) + b("pwre", "restart", T.pwRe) + (schedules() ? b("sch", "clock", T.schBtn) : "")}</div>`}`}
+      ${off && !m.wake ? "" : `<h3>${esc(T.pnPower)}</h3><div class="acts">${off ? b("wake", "wake", T.wkBtn, W.has("wake:" + id)) : b("pwoff", "power", T.pwOff) + b("pwre", "restart", T.pwRe) + (schedules() && staff ? b("sch", "clock", T.schBtn) : "")}</div>`}`}
       ${off ? "" : `<h3>${esc(T.pnLoad)}</h3>${meter("CPU", m.cpu, 80, 90)}${meter("RAM", m.ram, 80, 90)}${meter(T.thDisk, m.disk, 85, 95)}<p class="small">${esc(T.down)} ${Number(m.rx).toFixed(1)} KB/s · ${esc(T.up)} ${Number(m.tx).toFixed(1)} KB/s</p>
       <h3>${esc(T.pnHist)}</h3>${histBlock(m)}`}
       <h3>${esc(T.pnSpec)}</h3><dl>${spec.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`);
@@ -2299,9 +2335,9 @@
       const ws = b.sites || [], w = lastDt.web, dead = b.on && ws.length && !(w && (w.running || w.wait)), off = b.on && ws.length && !dead ? ms.filter(m => !m.web && m.ws !== "own").map(nm) : [], no = b.on && b.apps.length ? ms.filter(m => !m.block).map(nm) : [];
       const bad = [dead ? T.blNoWeb : "", off.length ? T.wfCannot(off.join(", ")) : "", no.length ? T.blCannot(no.join(", ")) : ""].filter(Boolean);
       return `<div class="grow"><div class="who"><b>${esc(b.name)}</b><span class="small">${esc(schWhoText(b))}<br>${esc([...b.apps, ...ws].join(", "))}${bad.map(x => `<br><span class="gbad">${esc(x)}</span>`).join("")}</span></div>
-        <div class="acts">${swBtn("bflip:" + b.id, b.on, b.name)}${editBtn("bedit:" + b.id, T.blEditTitle(b.name))}</div></div>`;
+        <div class="acts">${swBtn("bflip:" + b.id, b.on, b.name)}${staff ? editBtn("bedit:" + b.id, T.blEditTitle(b.name)) : ""}</div></div>`;
     };
-    return `<section class="panel">${secHead(T.blTitle, "", newBtn("bnew", T.blNew))}${list.map(row).join("") || noRow(T.lsNone)}</section>${webHTML()}`;
+    return `<section class="panel">${secHead(T.blTitle, staff ? "" : T.blStaff, staff ? newBtn("bnew", T.blNew) : "")}${list.map(row).join("") || noRow(T.lsNone)}</section>${staff ? webHTML() : ""}`;
   }
   function webHTML() {
     const T = t(), w = lastDt.web;
@@ -2392,10 +2428,10 @@
       const info = [when, s.next ? T.schNext(srvTime(s.next)) : T.schOver,
         !s.last ? "" : s.missed ? T.schMissed(srvTime(s.last)) : T.schLast(srvTime(s.last), s.done, s.done + s.bad.length)].filter(Boolean).join(" · ");
       return `<div class="grow"><div class="who"><b>${esc(schWhat(s))}</b><span class="small">${esc(info)}${bad.length ? `<br>${esc(bad.join(", "))}` : ""}</span></div>
-        <div class="acts">${editBtn("sedit:" + s.id, `${T.schEditTitle}: ${schWhat(s)}`)}${icoBtn("sdrop:" + s.id, "close", `${T.schDel}: ${schWhat(s)}`)}</div></div>`;
+        <div class="acts">${staff ? editBtn("sedit:" + s.id, `${T.schEditTitle}: ${schWhat(s)}`) : ""}${staff || !s.days.length ? icoBtn("sdrop:" + s.id, "close", `${T.schDel}: ${schWhat(s)}`) : ""}</div></div>`;
     };
     const order = [...list].sort((a, b) => (a.next || Infinity) - (b.next || Infinity) || 0);
-    return secHead(T.schTitle, "", newBtn("snew", T.schNew)) + (order.map(row).join("") || noRow(T.schNone));
+    return secHead(T.schTitle, staff ? "" : T.schStaff, staff ? newBtn("snew", T.schNew) : "") + (order.map(row).join("") || noRow(T.schNone));
   }
   // the power page: choose the computers, then what to do
   function powerShow() {
@@ -2419,14 +2455,15 @@
     pw = { key, kind, id, n: kind === "pc" ? labelOf(id) : groupName(kind === "all" ? "*" : kind === "some" ? "=" : id) };
     const radio = (name, v, text, more, on) => `<label><input type="radio" name="${name}" value="${v}"${on ? " checked" : ""}><span><b>${esc(text)}</b>${more ? `<span class="small">${esc(more)}</span>` : ""}</span></label>`;
     $("pwq").textContent = T.pwTitle(pw.n); $("pwactl").textContent = T.pwWhat; $("pwwhenl").textContent = T.pwWhen; $("pwcancel").textContent = T.mCancel; $("pwerr").textContent = ""; $("pwgo").disabled = false;
-    $("pwn").textContent = kind === "pc" ? (ms[0].ws === "own" ? T.pwOwn : "") : T.pwN(ms.filter(online).length, ms.length);
+    $("pwn").textContent = kind === "pc" ? (ms[0].ws === "own" ? T.pwOwn : "") : "";
     $("pwacts").innerHTML = radio("pwa", "shutdown", T.pwOff, "", action !== "reboot") + radio("pwa", "reboot", T.pwRe, "", action === "reboot");
-    $("pwwhen").innerHTML = radio("pww", "now", T.pwNow, T.pwNowH, true) + (schedules() && kind !== "some" ? radio("pww", "soon", T.pwSoon, T.pwSoonH) + radio("pww", "later", T.pwLater, T.pwLaterH) : "");
+    $("pwwhen").innerHTML = radio("pww", "now", T.pwNow, T.pwNowH, true) + (schedules() && kind !== "some" ? radio("pww", "soon", T.pwSoon, T.pwSoonH) + (staff ? radio("pww", "later", T.pwLater, T.pwLaterH) : "") : "");
     pwShow(); $("pwdlg").showModal(); $("pwcancel").focus();
   }
   const pwVal = n => $("pwform").querySelector(`[name="${n}"]:checked`).value;
   function pwShow() {
     const w = pwVal("pww"), b = $("pwgo");
+    pvPut("pwv", w === "later" ? "" : w === "soon" ? "sched" : pwVal("pwa"), pw.kind === "some" ? membersOf("=") : pvFor(`${pw.kind}:${pw.id}`));
     b.className = w === "now" ? "btn danger full" : "btn primary";
     b.textContent = w === "now" ? t().pwGo[pwVal("pwa")] : w === "soon" ? t().pwSet : t().pwNext;
   }
@@ -2958,7 +2995,29 @@
   // not confirm(): some browsers block or auto-answer it. resolves true only for "yes"
   // esc, the backdrop and "no" all mean no. "no" has focus first
   let askDone = null;
-  function ask({ title, body, code, yes, no, back }) {
+  // ---- a preview for more than one computer: which ones, which not, what happens, whether it can be undone
+  const PV_LATER = ["file", "unlock", "block", "focus", "sched"];      // also reaches computers that are off now
+  function pvHTML(act, ms) {
+    const P = t().pv, go = [], no = {};
+    if (ms.length < 2) return "";
+    for (const m of ms) {
+      const why = typeof m === "string" ? "" : (act === "shutdown" || act === "reboot" || act === "sched") && (m.ws === "own" || m.as === "own") ? "own" : act === "unlock" && !m.locked ? "not" : online(m) ? "" : PV_LATER.includes(act) ? "later" : "off";
+      const n = typeof m === "string" ? labelOf(m) : nm(m);
+      if (!why || why === "later") go.push(n);
+      if (why) (no[why] = no[why] || []).push(n);
+    }
+    const names = l => l.length <= 10 ? `<p>${esc(l.join(", "))}</p>` : `<p>${esc(l.slice(0, 8).join(", "))} ...</p><details><summary>${esc(P.all)}</summary><p>${esc(l.join(", "))}</p></details>`;
+    return `<p class="head">${esc(go.length ? P.n(go.length, ms.length) : P.none)}</p>${go.length ? names(go) : ""}
+      ${Object.entries(no).map(([k, l]) => `<p>${esc(`${P.skip[k]} (${l.length}): ${l.slice(0, 8).join(", ")}${l.length > 8 ? " ..." : ""}`)}</p>`).join("")}
+      <dl><dt>${esc(P.what)}</dt><dd>${esc(P.act[act][0])}</dd><dt>${esc(P.undo)}</dt><dd>${esc(P.act[act][1])}</dd></dl>`;
+  }
+  const pvFor = x => { const [kind, id] = typeof x === "string" ? cut(x) : [x.kind, x.target]; return kind === "pc" ? lastDt.machines.filter(m => m.id === id) : membersOf(kind === "all" ? "*" : id); };
+  const pvPut = (el, act, ms) => { $(el).innerHTML = act ? pvHTML(act, ms) : ""; };
+  // true: go on. one computer needs no question
+  const pvAsk = (title, act, ms, back) => ms.length < 2 ? Promise.resolve(true) : ask({ title, more: pvHTML(act, ms), yes: t().pvGo, no: t().mCancel, back });
+  function ask({ title, body, code, more, yes, no, back }) {
+    $("askv").innerHTML = more || "";
+    $("ask-yes").className = more ? "btn primary" : "btn danger";
     $("askq").textContent = title;
     $("askp").textContent = body || "";
     $("askc").textContent = code || "";
@@ -3231,7 +3290,7 @@
     pwoff: (id, key) => openPower(key, "pc", id, "shutdown"), pwre: (id, key) => openPower(key, "pc", id, "reboot"),
     wake: (id, key) => wake(key, { id }, key, labelOf(id)),
     hlow: lowerHand, hlowall: () => lowerHand(""),
-    gmsg: (id, key) => openMsg(key), glock: (id, key) => openMsg(key), gunlock: id => groupCtl(id, "unlock"), gedit: openGroup, gnew: () => openGroup(""),
+    gmsg: (id, key) => openMsg(key), glock: (id, key) => openMsg(key), gunlock: async (id, key) => { if (await pvAsk(t().unAsk(groupName(id)), "unlock", membersOf(id), () => keyBtn(key))) groupCtl(id, "unlock"); }, gedit: openGroup, gnew: () => openGroup(""),
     gfile: (id, key) => openFiles(key, id === "*" ? "all:" : "group:" + id),
     gpwoff: (id, key) => groupPower(id, key, "shutdown"), gpwre: (id, key) => groupPower(id, key, "reboot"),
     gwake: (id, key) => wake(key, toBody(id), "g:" + id, groupName(id)),
@@ -3409,6 +3468,8 @@
   $("edopen").addEventListener("click", edStart);
   $("ask-yes").addEventListener("click", () => answer(true));
   $("ask-no").addEventListener("click", () => answer(false));
+  for (const [sel, box, act] of [["fwho", "fv", "file"], ["fowho", "fov", "focus"], ["swho", "sv2", "sched"]]) $(sel).addEventListener("change", () => pvPut(box, act, pvFor($(sel).value)));
+  $("bwho").addEventListener("change", () => { const b = (blocklists() || []).find(x => x.id === bEdit); pvPut("bv", b && !b.on ? "" : "block", pvFor($("bwho").value)); });
   $("askdlg").addEventListener("click", e => {
     const r = $("askdlg").getBoundingClientRect();     // a click on the dialog's own padding also targets it
     if (e.target === $("askdlg") && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) answer(false);
@@ -4286,6 +4347,7 @@
   }
   async function wake(key, to, lock, n) {
     if (busy.has(lock)) return;
+    if (!to.id && !await pvAsk(t().wkAsk(n), "wake", asleep(to.all ? "*" : to.ids ? "=" : to.group), () => keyBtn(key))) return;
     busy.add(lock); render();
     const r = await post("/wake", to);
     busy.delete(lock);
@@ -4302,6 +4364,7 @@
     $("chint").textContent = lock ? `${T.gLockBody} ${T.lkHint}` : T.msgHint + (ms.some(m => m.locked) ? " " + T.msgLocked : "");
     $("ccancel").textContent = T.mCancel;
     $("csend").textContent = !lock ? T.msgSend : one ? T.lockBtn : T.gLockYes;
+    pvPut("cv", lock ? "lock" : "message", ms);
     $("cerr").textContent = "";
     $("ctext").value = "";
     $("csend").disabled = false;
@@ -4420,7 +4483,7 @@
     $("bname").value = b ? b.name : "";
     $("bapps").value = b ? b.apps.join("\n") : "";
     $("bsites").value = b && b.sites ? b.sites.join("\n") : "";
-    whoOptions($("bwho"), b ? `${b.kind}:${b.target}` : "all:");
+    whoOptions($("bwho"), b ? `${b.kind}:${b.target}` : "all:"); pvPut("bv", b && !b.on ? "" : "block", pvFor($("bwho").value));
     $("bfrom").innerHTML = lastDt.machines.filter(m => m.status !== "offline" && m.block).map(m => opt(m.id, nm(m))).join("");
     $("bshow").disabled = !$("bfrom").value;
     $("bdlg").showModal();
@@ -4455,9 +4518,10 @@
     render();
     closeBlock(true);
   }
-  function flipBlock(id) {
+  async function flipBlock(id) {
     const of = dt => dt && Array.isArray(dt.blocklists) ? dt.blocklists.find(x => x.id === id) : null, b = of(lastDt);
-    if (b) toggle("bflip:" + id, dt => !!(of(dt) || b).on, (dt, v) => { const x = of(dt); if (x) x.on = v; }, v => post("/blocklist", { ...(of(lastDt) || b), on: v }), b.name);
+    if (b && !b.on && !await pvAsk(t().blAsk(b.name), "block", pvFor(b), () => keyBtn("bflip:" + id))) return;
+    if (b) toggle("bflip:" + id, dt => !!(of(dt) || b).on, (dt, v) => { const x = of(dt); if (x) x.on = v; }, v => post("/blocklist/run", { id, on: v }), b.name);
   }
   async function dropBlock() {
     const T = t(), id = bEdit, b = blocklists() && blocklists().find(x => x.id === id);
@@ -4579,7 +4643,7 @@
     fFrom = key; fNew = [];
     $("fq").textContent = T.fiTitle; $("fclose").textContent = T.paClose; $("fwhol").textContent = T.fiTo; $("fdropt").textContent = T.fiDrop; $("fchoose").textContent = T.fiChoose;
     $("fhint").textContent = T.fiHint; $("fsend").textContent = T.msgSend; $("fsenth").textContent = T.fiSent; $("ferr").textContent = $("fstat").textContent = "";
-    whoOptions($("fwho"), who);
+    whoOptions($("fwho"), who); pvPut("fv", "file", pvFor($("fwho").value));
     fAdd(files || []);
     if (!$("fdlg").open) $("fdlg").showModal();
     (fNew.length ? $("fsend") : $("fchoose")).focus();
@@ -5096,7 +5160,7 @@
     $("serr").textContent = "";
     $("sact").innerHTML = opt("shutdown", T.schAct.shutdown) + opt("reboot", T.schAct.reboot);
     $("srep").innerHTML = opt("once", T.schOnce) + opt("week", T.schWeek);
-    whoOptions($("swho"), want);
+    whoOptions($("swho"), want); pvPut("sv2", "sched", pvFor($("swho").value));
     $("sact").value = s ? s.action : "shutdown";
     $("srep").value = s && s.days.length ? "week" : "once";
     $("stime").value = s ? s.time : "";
@@ -5462,7 +5526,7 @@
     $("fodel").textContent = T.blDel; $("fodel").hidden = !f; $("focancel").textContent = T.mCancel; $("fosave").textContent = T.mSave; $("fogo").textContent = T.foStart; $("fogo").hidden = !!f && f.on;
     $("foerr").textContent = $("folist").textContent = "";
     $("foname").value = f ? f.name : ""; $("foapps").value = f ? f.apps.join("\n") : ""; $("fosites").value = f ? f.sites.join("\n") : "";
-    whoOptions($("fowho"), f ? `${f.kind}:${f.target}` : "all:");
+    whoOptions($("fowho"), f ? `${f.kind}:${f.target}` : "all:"); pvPut("fov", "focus", pvFor($("fowho").value));
     const mins = f ? f.mins : 45, all = [...new Set([5, 10, 15, 30, 45, 50, 60, 90, 120, 180, mins])].filter(Boolean).sort((a, b) => a - b);
     $("fomins").innerHTML = [...all, 0].map(n => opt(String(n), focusMins(n))).join(""); $("fomins").value = String(mins);
     $("fofrom").innerHTML = lastDt.machines.filter(m => m.status !== "offline" && m.block).map(m => opt(m.id, nm(m))).join("");
@@ -5486,8 +5550,9 @@
     }
     render(); $("fodlg").close();
   }
-  function flipFocus(id) {
+  async function flipFocus(id) {
     const f = focusOf(id), of = dt => dt && Array.isArray(dt.focus) ? dt.focus.find(x => x.id === id) : null;
+    if (f && !f.on && !await pvAsk(t().blAsk(f.name), "focus", pvFor(f), () => keyBtn("foflip:" + id))) return;
     if (f) toggle("foflip:" + id, dt => !!(of(dt) || f).on, (dt, v) => { const x = of(dt); if (x && x.on !== v) { x.on = v; x.until = v && x.mins ? Date.now() + x.mins * 6e4 : 0; } },
       v => post("/focus/run", { id, on: v, mins: f.mins }), f.name);
   }
