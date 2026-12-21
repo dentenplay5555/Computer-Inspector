@@ -60,6 +60,22 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Remote mouse and keyboard (Windows, Linux)
 - [x] Full-resolution view, mouse and keyboard on macOS (13+)
 - [x] Several monitors: all in the previews, one at a time in the full-resolution view
+- [ ] Chat with the teacher from an icon in the notification area, with an icon of its own
+- [ ] The teacher's screen shown to the students in a window, which asks before it is closed
+- [ ] Class sessions: start, pause, resume, end, and a saved report (attendance, disconnections, raised hands, files, polls, actions)
+- [ ] A student's message in the overview opens the chat with that student
+- [ ] Processes: the most memory, processor and network use, with name, path, start time and whether they respond
+- [ ] Network diagnostics: latency, packet loss, quality, gateway, DNS, interfaces; failures at the same time shown as one
+- [ ] Processor temperature, battery health, uptime and system crashes
+- [ ] Software: install, uninstall, schedule, and find computers of a group where a program is missing
+- [ ] Bookmarks: programs and commands that are set once and run with one click
+- [ ] Inventory of hardware and software
+- [ ] Maintenance mode with a text of its own
+- [ ] Class templates
+- [ ] Search across everything, with filters
+- [ ] Simple controls for teachers, all of them for IT staff and administrators
+- [ ] A preview before an action on several computers: which ones, what happens, whether it can be undone
+
 ## How it works
  
 ```
