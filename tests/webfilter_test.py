@@ -135,6 +135,43 @@ try:
     try: ssl.create_default_context().wrap_socket(socket.create_connection((LAN, 443), 3), server_hostname="youtube.com"); ok = False
     except OSError: ok = True
     check("https is closed at once", ok and time.time() - t < 1, time.time() - t)
+    # the page over https, with a certificate of the server's own
+    pem = os.path.join(tmp, "webca.pem"); web = lambda: api("/snapshot")[1]["web"]["cert"]
+    def glist(q="?ca=x"):
+        g = http.client.HTTPSConnection(LAN, PORT + 1, context=TLS, timeout=5); g.request("GET", "/weblist" + q); r = g.getresponse(); return json.loads(r.read())
+    def page(name, ca, ver=None):
+        c = ssl.create_default_context(cadata=ca)
+        if ver: c.maximum_version = ver
+        try:
+            with c.wrap_socket(socket.create_connection((LAN, 443), 3), server_hostname=name) as s:
+                s.sendall(f"GET / HTTP/1.1\r\nHost: {name}\r\n\r\n".encode()); b = b""
+                while x := s.recv(65535): b += x
+                return b.decode()
+        except OSError as e: return type(e).__name__
+    check("no certificate by itself", not os.path.exists(pem) and "ca" not in glist() and api("/webcert", {"on": False})[0] == 200)
+    st, j = api("/webcert", {"on": True}); ca1 = glist().get("ca", "")
+    check("a certificate is made", st == 200 and j["web"]["cert"]["on"] and "BEGIN CERTIFICATE" in ca1, j)
+    check("only this account can read its key", os.stat(pem).st_mode & 0o777 == 0o600 and "PRIVATE" in open(pem).read())
+    check("the key is never sent", "PRIVATE" not in ca1 + json.dumps(j) + json.dumps(api("/snapshot")[1]))
+    for v in (ssl.TLSVersion.TLSv1_2, None):
+        check(f"the page over https, {v or 'newest tls'}", "403" in page("www.youtube.com", ca1, v) and "restricted by your teacher" in page("youtube.com", ca1, v), page("youtube.com", ca1, v))
+    check("not for a website that is open", "restricted" not in page("python.org", ca1) and "restricted" not in page("bad name", ca1))
+    check("not trusted without it", page("youtube.com", open(os.path.join(tmp, "server.crt")).read()) == "SSLCertVerificationError")
+    ts = []; got = []
+    for i in range(40): ts.append(threading.Thread(target=lambda i=i: got.append(page(f"n{i}.youtube.com", ca1))))
+    for x in ts: x.start()
+    for x in ts: x.join()
+    check("40 browsers at once", sum("restricted" in g for g in got) == 40, [g[:40] for g in got if "restricted" not in g])
+    idle = [socket.create_connection((LAN, 443), 2) for _ in range(20)]; check("still answers with 20 idle ones", "restricted" in page("youtube.com", ca1))
+    for s in idle: s.close()
+    api("/webcert", {"on": True}); ca2 = glist()["ca"]
+    check("a new key: the old certificate is worth nothing", ca2 != ca1 and page("youtube.com", ca1) == "SSLCertVerificationError" and "restricted" in page("youtube.com", ca2))
+    check("the old key is gone", ca1 not in open(pem).read() and len([f for f in os.listdir(tmp) if "webca" in f]) == 1)
+    open1 = parse(udp(LAN, query("example.org")))[2]; api("/blocklist", {**L, "kind": "pc", "target": "WEB-1", "sites": L["sites"] + ["example.org"]})
+    check("addresses to end connections to", set(open1) <= set(glist()["cut"]) and open1, (open1, glist()["cut"]))
+    api("/blocklist", {**L, "kind": "pc", "target": "WEB-1"}); check("not when it is open", not set(open1) & set(glist()["cut"]))
+    check("a plain list as before", glist("") == {"sites": ["example.com", "youtube.com"]}, glist(""))
+    check("removed", api("/webcert", {"on": False})[0] == 200 and not os.path.exists(pem) and "ca" not in glist() and "restricted" not in page("youtube.com", ca2) and not web()["on"])
     time.sleep(3)
     m = next(x for x in api("/snapshot")[1]["machines"] if x["id"] == "WEB-1")
     check("the card says so", m["hit"] and m["hit"]["site"] and m["web"], m)
@@ -175,11 +212,13 @@ try:
 
     api("/webfilter", {"on": False, "dns": "1.1.1.1"}); check("filter off: the guard's list is empty", guard() == (200, {"sites": []}), guard())
     api("/webfilter", {"on": True, "dns": "1.1.1.1"})
+    api("/webcert", {"on": True}); ca3 = glist()["ca"]
     srv.send_signal(2); srv.wait(15); check("stops", srv.returncode == 0, srv.returncode)
     start(); time.sleep(1)
     w = api("/snapshot")[1]
     check("after a restart: on, same dns", (w.get("web") or {}).get("running") and w["web"]["dns"] == "1.1.1.1", w.get("web"))
     check("after a restart: blocked although the agent is gone", parse(udp(LAN, query("youtube.com")))[2] == [LAN])
+    check("after a restart: the same certificate", glist().get("ca") == ca3 and "restricted" in page("youtube.com", ca3))
     api("/webfilter", {"on": False, "dns": ""}); check("off", udp(LAN, query("example.com"), 1) is None)
     # port 53 in use
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(("0.0.0.0", 53))

@@ -1010,26 +1010,52 @@ to the real DNS server.
 
 - **What the student sees:** a message from the agent, at most once in 10 minutes for a website. A
   page says so too for `http://`; with `https://` (nearly every website) the browser only says that
-  it cannot connect.
+  it cannot connect, unless the **blocked page for https** is on, see below.
 - **Who it applies to** goes by the PC's address. The card shows the last blocked website, and
-  `audit.log` gets a line. Only blocked lookups are written down, never what else is visited.
+  `audit.log` gets a line. Only blocked lookups are written down, never what else is visited. Which
+  addresses a PC got is kept in memory for two hours, to end open connections when a website is blocked.
 - **A PC the server does not know** gets the lists for all computers. The server's own computer is
   left out of groups and "all computers".
 - **While the server is off**, PCs use the router instead and nothing is blocked. `-Fallback none`
   turns that around: without the server no website opens.
-- **An open page** may keep working until it is closed, and a list takes up to a minute to act.
+- **An open page** keeps working for up to a minute: the guard ends its connections (IPv4, not HTTP/3),
+  but browsers remember addresses for that long. The same goes for a list that is turned off.
 - **The guard** is a Windows service. Every 10 seconds it asks the server (its dashboard port, 8081)
   what is blocked on this PC and writes it into the browsers' own site policies, so that a browser
   started with options that go around the DNS filter does not open the websites either. Edge and
-  Chrome follow a change while they run, Firefox when it starts. Entries of the school's own stay.
+  Chrome follow a change while they run, Firefox only when it starts (see "Blocked page for https"). Entries of the school's own stay.
   After 5 minutes without the server it takes its entries out.
 - **Ways around it that remain:** a portable browser other than these three or a VPN that needs no
   installation (block those as programs), and a phone's hotspot for the DNS filter. Without the
   guard, also a browser started with special options.
 - Only computers on the local network get an answer.
 
+**Blocked page for https.** Without it, a Firefox that was open when a list was turned on shows
+`PR_END_OF_FILE_ERROR`. An administrator can turn it on under the website filter: the server makes a
+certificate authority of its own, the guard makes the student PCs (Windows) trust it, and the blocked
+page then also opens for `https://`, in Firefox too while it runs. Close and reopen Firefox once
+afterwards; the dashboard names the PCs where that is still to do. Edge and Chrome go on showing their
+own "blocked" page for the website itself.
+
+> **Warning:** whoever gets the key can pretend to be any website to these PCs, banks included, and
+> read what is sent. It is in `webca.pem` beside the server, readable only by the account that runs
+> the server (and by administrators). Never copy, share or upload it. Ask the school's IT first.
+
+- The server signs only names that are blocked for the PC that asks, and looks into no other traffic.
+  The certificate is good for websites only (not for programs or mail) and for two years.
+- **Replace key** makes a new key and deletes the old one. PCs that are on follow within about 10
+  seconds, others when they next reach the server; an open Firefox trusts the old one until it is
+  reopened. Do this when the key may have leaked, and before it expires (the dashboard reminds you).
+- **Turn off**, `web-filter.ps1 -Undo` and removing the guard take the certificate off the PC. A PC
+  that never reaches the server again keeps it: run `-Undo` there.
+- Firefox gets no list from the guard while this is on, as it could not follow changes. A student who
+  changes Firefox's own proxy or DNS settings may then get around the filter.
+- It needs the guard of this version: place the new `guard.exe` beside `agent.exe` and start the agent
+  once as administrator.
+
 The dashboard uses `POST /webfilter` with `{"on": true, "dns": ""}` and `POST /websetup` with
-`{"id": "..."}` or `{"all": true}`.
+`{"id": "..."}` or `{"all": true}`, and for administrators `POST /webcert` with `{"on": true}` (a new
+key each time) or `{"on": false}`.
 
 ## Seat map
 

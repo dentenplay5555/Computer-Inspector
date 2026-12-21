@@ -2,14 +2,21 @@
 // websites are blocked on this pc and writes them into the policies of edge, chrome and
 // firefox. they then stay closed even when a browser is started in a way that goes around the
 // dns filter. it runs as the system, so a student can neither end it nor change the policies.
+// when the server has a certificate for its "blocked" page, this pc is made to trust that one, and
+// no older one, and firefox gets no list: it would only read it when it starts.
 //   guard --host 192.168.1.20 --pin 3fa2-...            as a service (setup/web-filter.ps1)
 //   guard --once --host 192.168.1.20 --pin 3fa2-...     asks and writes once, says what it did
 //   guard --clear                                       takes its entries out again
 #include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
+#include <iphlpapi.h>
+#include <tlhelp32.h>
+#include <wincrypt.h>
 #include <algorithm>
 #include <cstdlib>
 #include <iostream>
+#include <set>
 #include <string>
 #include <vector>
 #include "agent/json.hpp"
@@ -35,7 +42,7 @@ static const place PLACES[]={
   {L"SOFTWARE\\Policies\\Google\\Chrome\\URLAllowlist",false,true},
   {L"SOFTWARE\\Policies\\Mozilla\\Firefox\\WebsiteFilter\\Exceptions",true,true}};
 // focus: nothing but "only" opens, and the student's page of the agent
-struct wish {std::vector<std::string> sites,only; bool focus=false;};
+struct wish {std::vector<std::string> sites,only; bool focus=false; std::string ca; std::vector<std::string> cut;};   // ca: pem. cut: addresses to end connections to
 
 static std::string host,pin;
 static int port=8081;
@@ -50,6 +57,7 @@ static std::wstring read_text(HKEY k,const std::wstring&name) {
 }
 static std::vector<std::wstring> texts(const place&p,const wish&w) {
   std::vector<std::wstring> v;
+  if (p.firefox&&!w.ca.empty()) return v;    // it shows the server's page instead
   auto add=[&](const std::string&s){v.push_back(p.firefox?L"*://*."+wide(s)+L"/*":wide(s));};
   if (p.open) {
     if (!w.focus) return v;
@@ -111,12 +119,151 @@ static bool put(const wish&w) {
   }
   return ok;
 }
+
+// ---------- the certificate for the "blocked" page ----------
+static const wchar_t CA_NAME[]=L"Computer Inspector blocked page";     // what the server calls it (server/webca.cpp)
+static const wchar_t OURS[]=L"SOFTWARE\\Computer Inspector";           // Cert: its fingerprint, CertTime: since when, Roots: the policy is ours
+static const wchar_t FF_CERTS[]=L"SOFTWARE\\Policies\\Mozilla\\Firefox\\Certificates";
+static std::string print_of(PCCERT_CONTEXT c) {return fp_sha256(c->pbCertEncoded,c->cbCertEncoded);}
+static bool named_ours(PCCERT_CONTEXT c) {
+  wchar_t n[300]=L"";
+  CertGetNameStringW(c,CERT_NAME_SIMPLE_DISPLAY_TYPE,0,nullptr,n,300);
+  return std::wstring(n).rfind(CA_NAME,0)==0;
+}
+static PCCERT_CONTEXT cert_of(const std::string&pem) {
+  std::vector<BYTE> b(pem.size()+1); DWORD n=(DWORD)b.size();
+  if (pem.empty()||!CryptStringToBinaryA(pem.c_str(),0,CRYPT_STRING_BASE64HEADER,b.data(),&n,nullptr,nullptr)) return nullptr;
+  return CertCreateCertificateContext(X509_ASN_ENCODING,b.data(),n);
+}
+static HCERTSTORE roots(bool change) {
+  return CertOpenStore(CERT_STORE_PROV_SYSTEM_W,0,0,CERT_SYSTEM_STORE_LOCAL_MACHINE|(change?0:CERT_STORE_READONLY_FLAG),L"ROOT");
+}
+// "" or the fingerprint of the one this pc trusts
+static std::string trusted() {
+  std::string fp;
+  if (HCERTSTORE s=roots(false)) {
+    for (PCCERT_CONTEXT c=nullptr;(c=CertEnumCertificatesInStore(s,c));) if (named_ours(c)) fp=print_of(c);
+    CertCloseStore(s,0);
+  }
+  return fp;
+}
+static bool ours(const wchar_t*name,DWORD type,void*b,DWORD n) {return RegGetValueW(HKEY_LOCAL_MACHINE,OURS,name,type|RRF_SUBKEY_WOW6464KEY,nullptr,b,&n)==ERROR_SUCCESS;}
+static ULONGLONG file_time() {FILETIME f; GetSystemTimeAsFileTime(&f); return (ULONGLONG)f.dwHighDateTime<<32|f.dwLowDateTime;}
+// firefox takes this pc's certificates only when told to, and when it starts
+static void firefox_roots(bool on) {
+  DWORD v=0,n=sizeof v,mine=0;
+  const bool has=RegGetValueW(HKEY_LOCAL_MACHINE,FF_CERTS,L"ImportEnterpriseRoots",RRF_RT_REG_DWORD|RRF_SUBKEY_WOW6464KEY,nullptr,&v,&n)==ERROR_SUCCESS;
+  ours(L"Roots",RRF_RT_REG_DWORD,&mine,sizeof mine);
+  HKEY k;
+  if (on) {
+    if (has) return;                         // the school's own choice stays
+    if (RegCreateKeyExW(HKEY_LOCAL_MACHINE,FF_CERTS,0,nullptr,0,KEY_WRITE|KEY_WOW64_64KEY,nullptr,&k,nullptr)!=ERROR_SUCCESS) return;
+    v=1; RegSetValueExW(k,L"ImportEnterpriseRoots",0,REG_DWORD,(const BYTE*)&v,sizeof v); RegCloseKey(k);
+    if (RegCreateKeyExW(HKEY_LOCAL_MACHINE,OURS,0,nullptr,0,KEY_WRITE|KEY_WOW64_64KEY,nullptr,&k,nullptr)==ERROR_SUCCESS) {
+      RegSetValueExW(k,L"Roots",0,REG_DWORD,(const BYTE*)&v,sizeof v); RegCloseKey(k);
+    }
+    return;
+  }
+  if (!mine) return;
+  if (RegOpenKeyExW(HKEY_LOCAL_MACHINE,FF_CERTS,0,KEY_WRITE|KEY_WOW64_64KEY,&k)==ERROR_SUCCESS) {RegDeleteValueW(k,L"ImportEnterpriseRoots"); RegCloseKey(k);}
+  // only what is empty now
+  for (const wchar_t*key:{FF_CERTS,L"SOFTWARE\\Policies\\Mozilla\\Firefox",L"SOFTWARE\\Policies\\Mozilla"}) {
+    DWORD subs=1,vals=1;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE,key,0,KEY_READ|KEY_WOW64_64KEY,&k)!=ERROR_SUCCESS) break;
+    RegQueryInfoKeyW(k,nullptr,nullptr,nullptr,&subs,nullptr,nullptr,&vals,nullptr,nullptr,nullptr,nullptr);
+    RegCloseKey(k);
+    if (subs||vals||RegDeleteKeyExW(HKEY_LOCAL_MACHINE,key,KEY_WOW64_64KEY,0)!=ERROR_SUCCESS) break;
+  }
+  RegDeleteKeyValueW(HKEY_LOCAL_MACHINE,OURS,L"Roots");
+}
+// makes this pc trust exactly that one of ours. "": none
+static bool trust(const std::string&pem) {
+  PCCERT_CONTEXT want=cert_of(pem);
+  if (want&&!named_ours(want)) {CertFreeCertificateContext(want); want=nullptr;}    // nothing else is ever let in
+  if (!pem.empty()&&!want) return false;
+  const std::string fp=want?print_of(want):"";
+  bool ok=true,there=false,other=false;
+  if (HCERTSTORE s=roots(false)) {
+    for (PCCERT_CONTEXT c=nullptr;(c=CertEnumCertificatesInStore(s,c));) if (named_ours(c)) (print_of(c)==fp?there:other)=true;
+    CertCloseStore(s,0);
+  }
+  if (other||(want&&!there)) {
+    HCERTSTORE s=roots(true);
+    if (!s) ok=false;
+    else {
+      if (want&&!there&&!CertAddCertificateContextToStore(s,want,CERT_STORE_ADD_REPLACE_EXISTING,nullptr)) ok=false;
+      std::vector<PCCERT_CONTEXT> old;
+      for (PCCERT_CONTEXT c=nullptr;(c=CertEnumCertificatesInStore(s,c));) if (named_ours(c)&&print_of(c)!=fp) old.push_back(CertDuplicateCertificateContext(c));
+      for (auto c:old) if (!CertDeleteCertificateFromStore(c)) ok=false;
+      CertCloseStore(s,0);
+    }
+  }
+  firefox_roots(want!=nullptr);
+  if (want&&ok) {
+    char was[80]="";
+    DWORD n=sizeof was;
+    if (RegGetValueA(HKEY_LOCAL_MACHINE,"SOFTWARE\\Computer Inspector","Cert",RRF_RT_REG_SZ|RRF_SUBKEY_WOW6464KEY,nullptr,was,&n)!=ERROR_SUCCESS||fp!=was) {
+      const ULONGLONG now=file_time(); HKEY k;
+      if (RegCreateKeyExW(HKEY_LOCAL_MACHINE,OURS,0,nullptr,0,KEY_WRITE|KEY_WOW64_64KEY,nullptr,&k,nullptr)==ERROR_SUCCESS) {
+        RegSetValueExA(k,"Cert",0,REG_SZ,(const BYTE*)fp.c_str(),(DWORD)fp.size()+1);
+        RegSetValueExW(k,L"CertTime",0,REG_QWORD,(const BYTE*)&now,sizeof now); RegCloseKey(k);
+      }
+    }
+  }
+  if (want) CertFreeCertificateContext(want);
+  return ok;
+}
+// is a firefox open that started before this pc got the certificate
+static bool old_firefox() {
+  ULONGLONG since=0;
+  if (!ours(L"CertTime",RRF_RT_REG_QWORD,&since,sizeof since)) return false;
+  HANDLE s=CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);
+  if (s==INVALID_HANDLE_VALUE) return false;
+  PROCESSENTRY32W e{}; e.dwSize=sizeof e; bool old=false;
+  for (BOOL on=Process32FirstW(s,&e);on&&!old;on=Process32NextW(s,&e)) {
+    if (_wcsicmp(e.szExeFile,L"firefox.exe")) continue;
+    if (HANDLE p=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,FALSE,e.th32ProcessID)) {
+      FILETIME a,b,c,d;
+      if (GetProcessTimes(p,&a,&b,&c,&d)) old=((ULONGLONG)a.dwHighDateTime<<32|a.dwLowDateTime)<since;
+      CloseHandle(p);
+    }
+  }
+  CloseHandle(s);
+  return old;
+}
+// ends the open connections to these addresses (ipv4), so that a page that was open does not go on
+static int cut(const std::vector<std::string>&at) {
+  std::set<DWORD> to; int n=0;
+  for (auto&a:at) {in_addr x; if (inet_pton(AF_INET,a.c_str(),&x)==1) to.insert(x.s_addr);}
+  if (to.empty()) return 0;
+  std::vector<char> b(1<<16); DWORD len=(DWORD)b.size(); DWORD r;
+  while ((r=GetTcpTable((MIB_TCPTABLE*)b.data(),&len,FALSE))==ERROR_INSUFFICIENT_BUFFER) b.resize(len+=4096);
+  if (r!=NO_ERROR) return 0;
+  auto*t=(MIB_TCPTABLE*)b.data();
+  for (DWORD i=0;i<t->dwNumEntries;i++) {
+    MIB_TCPROW row=t->table[i];
+    if (!to.count(row.dwRemoteAddr)||row.dwState!=MIB_TCP_STATE_ESTAB) continue;
+    row.dwState=MIB_TCP_STATE_DELETE_TCB;
+    if (SetTcpEntry(&row)==NO_ERROR) n++;
+  }
+  return n;
+}
+static void forget_names() {
+  if (HMODULE d=LoadLibraryExW(L"dnsapi.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32)) {
+    if (auto f=(BOOL(WINAPI*)())(void*)GetProcAddress(d,"DnsFlushResolverCache")) f();
+    FreeLibrary(d);
+  }
+}
+
 static bool ask(wish&w,std::string&info) {
   std::string body;
-  if (pinned_get(host,port,pin,"/weblist",body,info)!=pin_result::ok) return false;
+  if (pinned_get(host,port,pin,"/weblist?ca="+trusted()+(old_firefox()?"&ff":""),body,info)!=pin_result::ok&&
+      pinned_get(host,port,pin,"/weblist",body,info)!=pin_result::ok) return false;      // an older server
   const json j=json::parse(body,nullptr,false);
   if (!j.is_object()||!j.contains("sites")||!j["sites"].is_array()) {info="not a list"; return false;}
   w={};
+  if (j.contains("ca")&&j["ca"].is_string()) w.ca=j["ca"].get<std::string>();
+  if (j.contains("cut")&&j["cut"].is_array()) for (auto&a:j["cut"]) if (a.is_string()) w.cut.push_back(a.get<std::string>());
   w.focus=j.contains("only")&&j["only"].is_array();
   for (auto&[k,v]:{std::pair<const char*,std::vector<std::string>*>{"sites",&w.sites},{"only",&w.only}})
     if (j.contains(k)&&j[k].is_array()) for (auto&s:j[k]) if (s.is_string()) {
@@ -142,13 +289,20 @@ static void WINAPI service(DWORD,wchar_t**) {
   if (!sh) return;
   say(SERVICE_RUNNING);
   // what was blocked when the pc went off stays until the server answers or does not for a while
-  ULONGLONG good=GetTickCount64();
+  ULONGLONG good=GetTickCount64(),changed=0; wish last; bool first=true;
   do {
     wish v; std::string info;
-    if (ask(v,info)) {good=GetTickCount64(); put(v);}
-    else if (GetTickCount64()-good>KEEP_MS) put({});
+    if (ask(v,info)) {
+      good=GetTickCount64();
+      if (!trust(v.ca)) v.ca.clear();        // then firefox gets the list after all
+      put(v);
+      if (!first&&(v.sites!=last.sites||v.only!=last.only||v.focus!=last.focus)) {changed=good; forget_names();}
+      // browsers know the old address for up to a minute more, and connect to it again
+      if (changed&&good-changed<120000) cut(v.cut);
+      last=v; first=false;
+    } else if (GetTickCount64()-good>KEEP_MS) {last.sites.clear(); last.only.clear(); last.focus=false; put(last);}
   } while (WaitForSingleObject(stop_ev,EVERY_MS)==WAIT_TIMEOUT);
-  put({});                                   // only an administrator can stop it
+  put({}); trust("");                        // only an administrator can stop it
   say(SERVICE_STOPPED);
 }
 
@@ -163,7 +317,8 @@ int main(int argc,char**argv) {
     else if (a=="--clear") clear=true;
   }
   if (clear) {
-    if (put({})) return 0;
+    const bool a=put({}),b=trust("");
+    if (a&&b) return 0;
     std::cerr<<"Not allowed. Run this as administrator.\n";
     return 1;
   }
@@ -172,7 +327,7 @@ int main(int argc,char**argv) {
   if (once) {
     wish v; std::string info;
     if (!ask(v,info)) {std::cerr<<"Error: "<<info<<'\n'; return 1;}
-    if (!put(v)) {std::cerr<<"The policies cannot be written. Run this as administrator.\n"; return 1;}
+    if (!trust(v.ca)||!put(v)) {std::cerr<<"The policies cannot be written. Run this as administrator.\n"; return 1;}
     std::cout<<v.sites.size()<<" blocked";
     for (auto&s:v.sites) std::cout<<' '<<s;
     if (v.focus) {std::cout<<", only"; for (auto&s:v.only) std::cout<<' '<<s;}
