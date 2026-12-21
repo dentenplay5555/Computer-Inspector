@@ -8,9 +8,9 @@
 #include <mutex>
 #include <string>
 namespace ix {class HttpServer; struct HttpRequest; struct HttpResponse;}
-// the student's page (README "Student messages"): writing to the teacher, sending files, raising a
-// hand. a small web page that only this computer can open, as http://127.0.0.1:8083, with a
-// shortcut on the desktop. there while the teacher allows it
+// the student's page (README "Student messages", "Polls"): writing to the teacher, sending files,
+// raising a hand, answering a poll. a small web page that only this computer can open, as
+// http://127.0.0.1:8083, with a shortcut on the desktop. there while the teacher allows it or asks
 class Page {
 public:
   Page(std::function<void(const std::string&)> text,std::function<void(const std::string&)> bin);   // to the server
@@ -24,6 +24,7 @@ private:
   void open();
   void close();
   void shortcut(bool on);
+  std::string asked_;                        // the last poll that was shown
   std::function<void(const std::string&)> text_,bin_;
   std::mutex life_;                          // opening and closing
   std::unique_ptr<ix::HttpServer> srv_; int port_=0;

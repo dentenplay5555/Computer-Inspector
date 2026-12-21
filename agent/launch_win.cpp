@@ -121,6 +121,17 @@ std::string launch_app(const std::string&key,std::string&name,bool&waits) {
   return waits?"":f.get();
 }
 
+bool open_url(const std::string&url) {
+  if (elevated()) return false;              // the browser would run as administrator
+  std::thread([url]{
+    com c;
+    const std::wstring w=wide(url);
+    SHELLEXECUTEINFOW x{}; x.cbSize=sizeof x;
+    x.fMask=SEE_MASK_NOASYNC|SEE_MASK_FLAG_NO_UI; x.lpFile=w.c_str(); x.nShow=SW_SHOWNORMAL;
+    ShellExecuteExW(&x);
+  }).detach();
+  return true;
+}
 std::string ask_close(const std::vector<proc>&v) {
   closing c;
   for (auto&p:v) c.pids.insert((DWORD)p.pid);

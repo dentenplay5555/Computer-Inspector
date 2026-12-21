@@ -12,6 +12,8 @@ std::vector<inst_app> installed_apps();
 // name is set to that program's. runs as the student, at most 3 s. waits: not started after that,
 // it may be slow or want an administrator's password
 std::string launch_app(const std::string&key,std::string&name,bool&waits);
+// a page of this computer in the student's browser. returns at once; false: not with these rights
+bool open_url(const std::string&url);
 // name as in open_apps(). asks it to close, so it can still ask about unsaved work; force: ends it.
 // returns at once: app_open says whether it worked
 std::string quit_app(const std::string&name,bool force);

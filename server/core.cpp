@@ -414,6 +414,7 @@ bool core::start(std::string&err) {
   out_.open(exe_dir()+"/shared-files");
   ups_.open(exe_dir()+"/updates");
   chat_.open(exe_dir()+"/student-messages");
+  polls_.open(exe_dir()+"/polls.json");
   http_=std::make_unique<ix::HttpServer>(http_port,"0.0.0.0",128);
   http_->setTLSOptions(tlso);
   http_->setOnConnectionCallback(
@@ -475,7 +476,7 @@ bool core::start(std::string&err) {
 }
 
 void core::loop() {
-  int tick=0;
+  int tick=0; bool poll_up=false;
   astate alert_st;
   std::set<std::string> alerts_on;   // kind|group of the alerts already logged
   while (run_) {
@@ -563,6 +564,11 @@ void core::loop() {
     thumb_tick(tick);
     upd_tick();
     if (tick%60==0) chat_.tick(now_ms());
+    {
+      question p; const bool up=polls_.last(p)&&p.live(now_ms());
+      if (poll_up&&!up) push_desk("");       // the result has been on the screens for long enough
+      poll_up=up;
+    }
     for (auto&f:out_.tick(now_ms())) {
       file_result(f);
       std::vector<std::string> ids; for (auto&t:f.to) ids.push_back(t.first);
@@ -603,6 +609,8 @@ void core::loop() {
         for (auto&[id,x]:chat_.sums()) c[id]={{"fresh",x.fresh},{"all",x.all},{"hand",x.hand}};
         bool on; {std::lock_guard<std::mutex> lock(mu_); on=chat_on_;}
         sn["chat"]={{"on",on},{"pcs",c}};
+        const auto v=polls_.list();
+        sn["polls"]={{"n",v.size()},{"last",v.empty()?json():poll_json(v[0])}};
       }
       std::error_code ec;
       const auto sz=std::filesystem::file_size(exe_dir()+"/audit.log",ec);
@@ -869,19 +877,26 @@ void core::file_result(const outbox::file&f) {
 void core::push_desk(const std::string&only) {
   std::vector<std::shared_ptr<ix::WebSocket>> all;
   if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
-  std::vector<std::pair<std::shared_ptr<ix::WebSocket>,std::string>> to;
+  struct one {std::shared_ptr<ix::WebSocket> ws; std::string id; bool asked;};
+  std::vector<one> to;
   bool on;
+  question p; const bool up=polls_.last(p)&&p.live(now_ms());
   {
     std::lock_guard<std::mutex> lock(mu_);
     on=chat_on_;
     for (const auto&c:all) {
       auto it=conns_.find(c.get());
-      if (it!=conns_.end()&&it->second.authed&&it->second.desk&&(only.empty()||it->second.id==only)&&!removed_.count(it->second.id)) to.push_back({c,it->second.id});
+      if (it!=conns_.end()&&it->second.authed&&it->second.desk&&(only.empty()||it->second.id==only)&&!removed_.count(it->second.id)) to.push_back({c,it->second.id,up&&it->second.poll&&in_poll(p,it->second.id)});
     }
   }
   const auto sums=on?chat_.sums():std::map<std::string,chat::info>();
-  for (auto&[ws,id]:to) {
-    json m={{"type","desk"},{"on",on}};
+  for (auto&[ws,id,asked]:to) {
+    json m={{"type","desk"},{"on",on||asked},{"chat",on}};
+    if (asked) {
+      auto mine=p.votes.find(id);
+      m["poll"]={{"id",p.id},{"q",p.q},{"opts",p.opts},{"open",!p.ended},{"mine",mine==p.votes.end()?-1:mine->second}};
+      if (p.ended) m["poll"]["sums"]=p.sums();
+    }
     if (on) {
       auto s=sums.find(id);
       const auto v=chat_.get(id);
@@ -930,6 +945,40 @@ void core::chat_msg(ix::WebSocket&ws,const std::string&ip,const std::string&type
   if (!why.empty()) a["why"]=why;
   ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));
   if (why.empty()&&type!="ask_file") push_desk(id);
+}
+bool core::in_poll(const question&p,const std::string&id) const {
+  if (p.kind=="all") return true;
+  if (p.kind=="pc") return p.target==id;
+  for (auto&g:groups_) if (g.id==p.target) return std::find(g.ids.begin(),g.ids.end(),id)!=g.ids.end();
+  return false;
+}
+json core::poll_json(const question&p) {
+  json w=json::array(),o=json::array();
+  if (!p.ended) {
+    std::lock_guard<std::mutex> lock(mu_);
+    for (auto&[c,x]:conns_) if (x.authed&&!x.helper&&!removed_.count(x.id)&&!p.votes.count(x.id)&&in_poll(p,x.id)) (x.poll?w:o).push_back(x.id);
+  }
+  // wait: no answer yet. old: cannot be asked, their agent is from before this or runs with --no-control
+  return {{"id",p.id},{"q",p.q},{"opts",p.opts},{"kind",p.kind},{"target",p.target},{"to",p.to},{"by",p.by},{"at",p.at},{"ended",p.ended},{"show",p.show},{"sums",p.sums()},{"votes",p.votes},{"wait",w},{"old",o}};
+}
+void core::poll_vote(ix::WebSocket&ws,const json&j) {
+  if (!j.contains("n")||!j["n"].is_number_unsigned()) return;
+  std::string id,why; const int64_t n=now_ms();
+  question p; const bool any=polls_.last(p);
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto it=conns_.find(&ws);
+    if (it==conns_.end()||!it->second.authed||it->second.helper) return;
+    conn&c=it->second; id=c.id;
+    if (n-c.ask_at>60000) {c.ask_at=n; c.asks=0;}
+    if (!any||removed_.count(id)||!in_poll(p,id)) why="closed";
+    else if (++c.asks>20) why="too many";
+  }
+  if (why.empty()) why=polls_.vote(j.contains("p")&&j["p"].is_string()?j["p"].get<std::string>():"",id,j.contains("i")&&j["i"].is_number_unsigned()?(int)std::min<uint64_t>(j["i"].get<uint64_t>(),99):-1);
+  json a={{"type","ask_ack"},{"n",j["n"]},{"ok",why.empty()}};
+  if (!why.empty()) a["why"]=why;
+  ws.send(a.dump());
+  if (why.empty()) push_desk(id);
 }
 void core::chat_piece(ix::WebSocket&ws,const std::string&b) {
   if (b.size()<34||b.size()>33+1024*1024) return;
@@ -1699,7 +1748,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
         }
       }
       upd_head(ws,j);
-      {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()) it->second.desk=j.contains("desk")&&j["desk"]==true;}
+      {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()) {it->second.desk=j.contains("desk")&&j["desk"]==true; it->second.poll=j.contains("poll")&&j["poll"]==true;}}
       push_desk(c.id);
       push_blocks(c.id);
       push_files({c.id});
@@ -1811,6 +1860,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
     else if (type=="event") pc_event(c.id,ip,str("kind"),str("what"),j.contains("at")&&j["at"].is_number_integer()?j["at"].get<int64_t>():0);
     else if (type=="update_get"||type=="update_done") upd_msg(ws,type,j);
     else if (type=="ask"||type=="ask_file"||type=="hand") chat_msg(ws,ip,type,j);
+    else if (type=="vote") poll_vote(ws,j);
     else if (type=="file_get") {
       if (!j.contains("at")||!j["at"].is_number_unsigned()) return;
       {std::lock_guard<std::mutex> lock(mu_); if (removed_.count(c.id)) return;}
@@ -2452,12 +2502,13 @@ static std::string clean_message(const std::string&in,std::string&why,size_t mos
 // who may do what: the lowest role for a path. what is not here is for administrators, so
 // something new is never open by accident. the same table is in README "Accounts ..."
 static int role_for(bool post,const std::string&path) {
-  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/files",TEACHER},{"/layout.json",TEACHER}};
+  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/files",TEACHER},{"/polls",TEACHER},{"/layout.json",TEACHER}};
   static const std::map<std::string,int> POST={
     {"/logout",TEACHER},{"/password",TEACHER},
     {"/watch",TEACHER},{"/unwatch",TEACHER},{"/thumbs",TEACHER},{"/control",TEACHER},{"/programs",TEACHER},
     {"/file",TEACHER},{"/file/data",TEACHER},{"/file/cancel",TEACHER},{"/wake",TEACHER},
     {"/chat/get",TEACHER},{"/chat/say",TEACHER},{"/chat/file",TEACHER},{"/chat/clear",TEACHER},{"/chat/on",TEACHER},{"/chat/hand",TEACHER},
+    {"/poll",TEACHER},{"/poll/end",TEACHER},{"/poll/delete",TEACHER},
     {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
     {"/blocklist",TEACHER},{"/blocklist/delete",TEACHER},{"/meta",TEACHER},{"/layout.json",TEACHER},
     {"/forget",STAFF},{"/restore",STAFF},{"/revoke",STAFF},{"/fs",STAFF},{"/fs/read",STAFF},{"/webfilter",STAFF}};
@@ -2501,7 +2552,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     json me={{"local",is_local(ip)},{"logged_in",in},{"setup_needed",!auth_->has_password()}};
     me["need_name"]=auth_->accounts().size()>1;
     if (in) {me["user"]=who.name; me["role"]=role_name(who.role);}
-    if (who.role>=STAFF) {me["pin"]=pin(); me["join_key"]=join_key(); me["ip"]=ipvfour().net_ip;}
+    if (who.role>=STAFF) {me["pin"]=pin(); me["join_key"]=join_key(); me["ip"]=ipvfour().net_ip; me["port"]=ws_port;}
     return reply(200,"OK",me);
   }
   if (!post&&u=="/weblist") {
@@ -2715,6 +2766,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     if (why=="unknown") return reply(404,"Not Found",{{"error","unknown group"}});
     if (!why.empty()) return reply(400,"Bad Request",{{"error",why}});
     auth_->audit(by,u=="/group"?"group \""+name+"\" saved":"group \""+name+"\" deleted");
+    push_desk("");                           // a poll for this group
     return reply(200,"OK",{{"ok",true},{"id",id}});
   }
   if (post&&u=="/schedule") {
@@ -2892,6 +2944,44 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     return reply(200,"OK",got);
   }
   if (post?(u=="/update"||u=="/updates/new"||u=="/updates/data"||u=="/updates/delete"):u=="/updates") return upd_http(u,post,rq,j,ip,by,who.name,reply);
+  if (!post&&u=="/polls") {
+    json a=json::array();
+    for (auto&p:polls_.list()) a.push_back(poll_json(p));
+    return reply(200,"OK",{{"ok",true},{"polls",a}});
+  }
+  if (post&&u=="/poll") {
+    // for one computer ("id"), a group ("group") or all of them ("all")
+    const std::string id=str("id"),gid=str("group");
+    const bool all=j.contains("all")&&j["all"]==true;
+    if (id.empty()&&gid.empty()&&!all) return reply(400,"Bad Request",{{"error","needs \"q\", \"opts\", and \"id\", \"group\" or \"all\""}});
+    question p; std::string why; std::vector<std::string> ids;
+    p.kind=!id.empty()?"pc":all?"all":"group"; p.target=!id.empty()?id:all?"":gid;
+    if (!pick(p.kind,p.target,ids,p.to)) return reply(404,"Not Found",{{"error","unknown group"}});
+    if (!id.empty()) {std::lock_guard<std::mutex> lock(mu_); if (!mah_.count(id)||removed_.count(id)) return reply(404,"Not Found",{{"error","unknown id"}});}
+    p.q=clean_message(str("q"),why,300);
+    if (!why.empty()) return reply(400,"Bad Request",{{"error",why=="empty message"?"no question":"too long"}});
+    if (j.contains("opts")&&j["opts"].is_array()) for (auto&x:j["opts"]) {
+      std::string o=clean_message(x.is_string()?x.get<std::string>():"",why,100);
+      std::replace(o.begin(),o.end(),'\n',' ');
+      if (!why.empty()) return reply(400,"Bad Request",{{"error",why=="empty message"?"answers":"too long"}});
+      if (std::find(p.opts.begin(),p.opts.end(),o)!=p.opts.end()) return reply(400,"Bad Request",{{"error","same"}});
+      p.opts.push_back(o);
+      if (p.opts.size()>polls::MOST) break;
+    }
+    if (p.opts.size()<polls::MIN||p.opts.size()>polls::MOST) return reply(400,"Bad Request",{{"error","answers"}});
+    p.id=rand_hex(8); p.by=who.name; p.at=now; p.show=j.contains("show")&&j["show"]==true;
+    if (!polls_.start(p).empty()) return reply(409,"Conflict",{{"error","open"}});
+    auth_->audit(by,"poll for "+p.to+": "+p.q);
+    push_desk("");
+    return reply(200,"OK",{{"ok",true},{"id",p.id}});
+  }
+  if (post&&(u=="/poll/end"||u=="/poll/delete")) {
+    question p;
+    if (!(u=="/poll/end"?polls_.end(str("id"),now,p):polls_.drop(str("id"),p))) return reply(404,"Not Found",{{"error","unknown"}});
+    auth_->audit(by,"poll "+std::string(u=="/poll/end"?"ended":"deleted")+", "+std::to_string(p.votes.size())+(p.votes.size()==1?" answer: ":" answers: ")+p.q);
+    push_desk("");
+    return reply(200,"OK",{{"ok",true}});
+  }
   if (post&&u=="/chat/on") {
     if (!j.contains("on")||!j["on"].is_boolean()) return reply(400,"Bad Request",{{"error","needs \"on\""}});
     const bool on=j["on"].get<bool>();

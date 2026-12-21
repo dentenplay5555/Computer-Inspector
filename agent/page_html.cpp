@@ -32,6 +32,17 @@ const char*const PAGE_HTML=R"HTML(<!DOCTYPE html>
   #list li { max-width: 85%; padding: 8px 12px; border-radius: 8px; background: var(--bg); align-self: flex-start; white-space: pre-wrap; overflow-wrap: anywhere; }
   #list li.me { align-self: flex-end; background: var(--accent-soft); }
   #list li.none { align-self: center; background: none; color: var(--muted); text-align: center; }
+  #poll { padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  #poll h2 { margin: 0 0 12px; font-size: 20px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #opts { display: flex; flex-direction: column; gap: 8px; }
+  #opts .btn { width: 100%; min-height: 52px; text-align: start; overflow-wrap: anywhere; }
+  #opts .btn[aria-pressed="true"]::before { content: "✓ "; }
+  #opts .btn:disabled[aria-pressed="true"] { opacity: 1; }
+  #opts .bar { height: 10px; margin: 4px 0 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+  #opts .bar i { display: block; height: 100%; background: var(--accent); }
+  #opts p { margin: 0; overflow-wrap: anywhere; }
+  #pstat { margin: 12px 0 0; }
+  #pstat.bad { color: var(--crit); }
   .small { display: block; font-size: 14px; color: var(--muted); }
   label { font-weight: 600; }
   textarea { width: 100%; min-height: 84px; margin-top: 4px; padding: 10px 12px; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; resize: vertical; }
@@ -44,6 +55,11 @@ const char*const PAGE_HTML=R"HTML(<!DOCTYPE html>
 <body>
 <main>
   <header><h1 id="h"></h1><button type="button" class="btn" id="lang"></button></header>
+  <section id="poll" aria-labelledby="pq" hidden>
+    <h2 id="pq"></h2>
+    <div id="opts" role="group" aria-labelledby="pq"></div>
+    <p id="pstat" role="status"></p>
+  </section>
   <button type="button" class="btn" id="hand" aria-pressed="false"></button>
   <ul id="list" tabindex="0" aria-live="polite"></ul>
   <form id="form">
@@ -63,25 +79,53 @@ const char*const PAGE_HTML=R"HTML(<!DOCTYPE html>
 R"HTML(<script>
 "use strict";
 const TXT = {
-  th: { title: "ถามครู", lang: "EN", langL: "Change to English", up: "ยกมือ", down: "กำลังยกมืออยู่ กดเพื่อเอามือลง", write: "เขียนถึงครู", send: "ส่ง", file: "ส่งไฟล์", teacher: "ครู", you: "คุณ", none: "ยังไม่มีข้อความ",
+  th: { title: "ถามครู", ask: "คำถามจากครู", pick: "เลือกหนึ่งคำตอบ ครูเห็นว่าเครื่องนี้ตอบอะไร", got: "ครูได้รับคำตอบแล้ว เปลี่ยนได้จนกว่าครูจะปิดคำถาม", over: "ปิดคำถามแล้ว", res: (n, p) => `${n} คน (${p}%)`, mine: "คำตอบของคุณ", lang: "EN", langL: "Change to English", up: "ยกมือ", down: "กำลังยกมืออยู่ กดเพื่อเอามือลง", write: "เขียนถึงครู", send: "ส่ง", file: "ส่งไฟล์", teacher: "ครู", you: "คุณ", none: "ยังไม่มีข้อความ",
     hint: "ครูทุกคนที่ดูแลห้องนี้อ่านได้ และเห็นว่ามาจากเครื่องนี้ ข้อความยังอยู่ให้คนที่ใช้เครื่องนี้ต่อเห็น อย่าเขียนรหัสผ่าน", offline: "ไม่ได้เชื่อมต่อกับครู", gone: "ครูปิดหน้านี้แล้ว หรือโปรแกรมหยุดทำงาน", sending: (n, p) => `กำลังส่ง ${n} ${p}%`, sent: "ส่งแล้ว", sentFile: n => `ส่ง ${n} แล้ว`,
-    why: { offline: "ไม่ได้เชื่อมต่อกับครู", "no answer": "ครูไม่ได้รับ ลองอีกครั้ง", off: "ครูปิดการรับข้อความแล้ว", "too many": "ส่งบ่อยเกินไป รอสักครู่", "empty message": "ยังไม่ได้เขียนข้อความ", size: "ไฟล์ว่างหรือใหญ่เกิน 200 MB", name: "ชื่อไฟล์ใช้ไม่ได้", disk: "เครื่องของครูเต็ม", read: "อ่านไฟล์ไม่ได้", "": "ส่งไม่สำเร็จ" } },
-  en: { title: "Ask the teacher", lang: "ไทย", langL: "เปลี่ยนเป็นภาษาไทย", up: "Raise hand", down: "Your hand is up. Press to lower it", write: "Write to your teacher", send: "Send", file: "Send a file", teacher: "Teacher", you: "You", none: "No messages yet",
+    why: { offline: "ไม่ได้เชื่อมต่อกับครู", "no answer": "ครูไม่ได้รับ ลองอีกครั้ง", closed: "ปิดคำถามแล้ว", off: "ครูปิดการรับข้อความแล้ว", "too many": "ส่งบ่อยเกินไป รอสักครู่", "empty message": "ยังไม่ได้เขียนข้อความ", size: "ไฟล์ว่างหรือใหญ่เกิน 200 MB", name: "ชื่อไฟล์ใช้ไม่ได้", disk: "เครื่องของครูเต็ม", read: "อ่านไฟล์ไม่ได้", "": "ส่งไม่สำเร็จ" } },
+  en: { title: "Ask the teacher", ask: "A question from your teacher", pick: "Choose one answer. The teacher sees what this computer answered.", got: "The teacher has your answer. You can change it until the question is closed.", over: "The question is closed", res: (n, p) => `${n} (${p}%)`, mine: "your answer", lang: "ไทย", langL: "เปลี่ยนเป็นภาษาไทย", up: "Raise hand", down: "Your hand is up. Press to lower it", write: "Write to your teacher", send: "Send", file: "Send a file", teacher: "Teacher", you: "You", none: "No messages yet",
     hint: "Every teacher of this room can read this, and sees that it comes from this computer. The next person at this computer sees the messages too. Never write a password.", offline: "Not connected to the teacher", gone: "The teacher has closed this page, or the program has stopped", sending: (n, p) => `Sending ${n} ${p}%`, sent: "Sent", sentFile: n => `${n} was sent`,
-    why: { offline: "not connected to the teacher", "no answer": "the teacher did not get it, try again", off: "the teacher does not take messages any more", "too many": "too many at once, wait a moment", "empty message": "nothing is written yet", size: "the file is empty or larger than 200 MB", name: "this file name cannot be used", disk: "the teacher's computer is full", read: "the file cannot be read", "": "it was not sent" } },
+    why: { offline: "not connected to the teacher", "no answer": "the teacher did not get it, try again", closed: "the question is closed", off: "the teacher does not take messages any more", "too many": "too many at once, wait a moment", "empty message": "nothing is written yet", size: "the file is empty or larger than 200 MB", name: "this file name cannot be used", disk: "the teacher's computer is full", read: "the file cannot be read", "": "it was not sent" } },
 };
 const $ = id => document.getElementById(id);
-let lang = "th", state = null, busy = false, shown = "";
+let lang = "th", state = null, busy = false, shown = "", asked = "", pbad = "";
 try { lang = localStorage.getItem("ci-lang") || (navigator.language.startsWith("th") ? "th" : "en"); } catch (e) {}
 const t = () => TXT[lang];
 function say(text, bad) { $("say").textContent = text; $("say").className = bad ? "bad" : ""; }
 const why = w => { const s = t().why[w] || t().why[""]; return s[0].toUpperCase() + s.slice(1); };
+function drawPoll(on) {
+  const T = t(), p = state && state.poll;
+  $("poll").hidden = !p;
+  if (!p) { asked = ""; pbad = ""; return; }
+  const bad = pbad ? why(pbad) : "", say = bad || (p.open ? (p.mine < 0 ? T.pick : T.got) : T.over);
+  if ($("pstat").textContent !== say) $("pstat").textContent = say;
+  $("pstat").className = bad ? "bad" : "";
+  const key = lang + on + busy + JSON.stringify(p);
+  if (key === asked) return;
+  asked = key;
+  $("pq").textContent = p.q;
+  const back = document.activeElement && document.activeElement.dataset.i, all = p.sums ? p.sums.reduce((a, b) => a + b, 0) : 0;
+  $("opts").replaceChildren(...p.opts.map((o, i) => {
+    if (p.sums) {
+      const d = document.createElement("div"), n = document.createElement("p"), b = document.createElement("div"), f = document.createElement("i"), pc = all ? Math.round(p.sums[i] / all * 100) : 0;
+      n.textContent = `${o} · ${T.res(p.sums[i], pc)}${i === p.mine ? ` · ${T.mine}` : ""}`;
+      b.className = "bar"; b.setAttribute("aria-hidden", "true"); f.style.width = pc + "%"; b.append(f); d.append(n, b);
+      return d;
+    }
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "btn"; b.dataset.i = i; b.textContent = o;
+    b.setAttribute("aria-pressed", String(i === p.mine)); b.disabled = !p.open || !on || busy;
+    return b;
+  }));
+  if (back !== undefined) { const b = $("opts").querySelector(`[data-i="${back}"]`); if (b) b.focus(); }
+}
 function draw() {
-  const T = t(), on = !!state && state.online;
-  document.documentElement.lang = lang; document.title = T.title;
-  $("h").textContent = T.title; $("lang").textContent = T.lang; $("lang").setAttribute("aria-label", T.langL);
+  const T = t(), on = !!state && state.online, chat = !state || state.chat, title = !chat || (state && state.poll) ? T.ask : T.title;
+  document.documentElement.lang = lang; document.title = title;
+  drawPoll(on);
+  for (const id of ["hand", "list", "form"]) $(id).hidden = !chat || !state;
+  $("h").textContent = title; $("lang").textContent = T.lang; $("lang").setAttribute("aria-label", T.langL);
   $("textl").textContent = T.write; $("send").textContent = T.send; $("file").textContent = T.file;
-  $("hint").textContent = !state ? T.gone : on ? T.hint : T.offline;
+  $("hint").textContent = !state ? T.gone : !on ? T.offline : chat ? T.hint : "";
   const up = !!state && state.hand;
   $("hand").textContent = up ? T.down : T.up; $("hand").setAttribute("aria-pressed", String(up));
   for (const id of ["hand", "send", "file"]) $(id).disabled = !on || busy;
@@ -110,6 +154,15 @@ async function load() {
 }
 async function loop() { await load(); setTimeout(loop, 1500); }
 $("lang").addEventListener("click", () => { lang = lang === "th" ? "en" : "th"; try { localStorage.setItem("ci-lang", lang); } catch (e) {} say(""); draw(); });
+$("opts").addEventListener("click", async e => {
+  const b = e.target.closest("button"), p = state && state.poll;
+  if (!b || !p || busy) return;
+  busy = true;
+  const r = await post("/vote", { p: p.id, i: +b.dataset.i });
+  busy = false; pbad = r.why || "";
+  if (!r.why) p.mine = +b.dataset.i;
+  draw(); load();
+});
 $("hand").addEventListener("click", async () => {
   const r = await post("/hand", { on: !state.hand });
   if (r.why) say(why(r.why), true); else say("");

@@ -237,6 +237,7 @@ int main(int argc, char *argv[]) {
     a["fs"]=true;                           // has the file manager, or says why not
     a["files"]=true;                        // takes files, or says why not
     a["desk"]=!no_control;                  // has the student's page
+    a["poll"]=!no_control;                  // which shows polls too
     a["build"]={{"sha",updater.sha()},{"os",CI_OS},{"arch",CI_ARCH},{"why",no_control?"no-control":updater.cannot()}};
     if (!updater.failed().empty()) {a["update_failed"]=updater.failed(); updater.told();}
     try {
