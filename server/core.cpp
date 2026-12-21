@@ -207,7 +207,7 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
       {"learn",h.learning(m.id,n)},
       {"name",m.name},{"desc",m.desc},
       {"cpu_model",m.cpu_model},{"cores",m.cores},{"ram_tot_mb",m.ram_tot_mb},
-      {"remote",m.remote},{"input",m.input},{"draw",m.draw},{"locked",m.locked},{"block",m.block},{"focus",m.focus},{"web",m.web},{"ws",m.ws},{"ws_why",m.ws_why},{"ws_guard",m.ws_guard},{"ws_ca",m.ws_ca},{"helper",m.helper},{"fs",m.fs},{"hfs",m.hfs},{"svc",m.svc},{"wake",m.wake},
+      {"remote",m.remote},{"input",m.input},{"draw",m.draw},{"locked",m.locked},{"block",m.block},{"focus",m.focus},{"web",m.web},{"ws",m.ws},{"ws_why",m.ws_why},{"ws_guard",m.ws_guard},{"ws_ca",m.ws_ca},{"as",m.as},{"as_why",m.as_why},{"helper",m.helper},{"fs",m.fs},{"hfs",m.hfs},{"svc",m.svc},{"wake",m.wake},
       {"hit",m.hit_at?json{{"app",m.hit},{"why",m.hit_why},{"at",m.hit_at},{"site",m.hit_site}}:json()}
     });
   }
@@ -621,7 +621,7 @@ void core::loop() {
       json sn=b_snp(snp,removed(),n,*hist_,al,groups(),schedules(),blocklists(),web());
       json na=json::array();
       for (auto&x:notices()) na.push_back({{"id",x.id},{"at",x.at},{"kind",x.kind},{"pc",x.pc},{"what",x.what}});
-      sn["notices"]=na; sn["notify"]=notify(); sn["asleep"]=asleep();
+      sn["notices"]=na; sn["autostart"]=autostart_.load(); sn["notify"]=notify(); sn["asleep"]=asleep();
       {
         json c=json::object();
         for (auto&[id,x]:chat_.sums()) c[id]={{"fresh",x.fresh},{"all",x.all},{"hand",x.hand}};
@@ -994,6 +994,20 @@ int core::push_webset(const std::vector<std::string>&ids,bool again,bool retry) 
     n++;
   }
   return n;
+}
+
+void core::push_autostart(const std::string&only) {
+  const std::string m=json{{"type","autostart"},{"on",autostart_.load()}}.dump();
+  std::vector<std::shared_ptr<ix::WebSocket>> all,to;
+  if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    for (const auto&c:all) {
+      auto it=conns_.find(c.get());
+      if (it!=conns_.end()&&it->second.authed&&!it->second.helper&&it->second.autostart&&(only.empty()||it->second.id==only)&&!removed_.count(it->second.id)) to.push_back(c);
+    }
+  }
+  for (auto&c:to) c->send(m);
 }
 
 // ---------- files for the computers ----------
@@ -1841,6 +1855,7 @@ void core::load_meta() {
   if (j.contains("addr")&&j["addr"].is_object())
     for (auto&[id,a]:j["addr"].items()) if (a.is_string()&&is_ip(a.get<std::string>())) addr_[id]=a.get<std::string>();
   chat_on_=j.contains("chat")&&j["chat"]==true;
+  autostart_=!(j.contains("autostart")&&j["autostart"]==false);   // on unless it was turned off
   if (j.contains("macs")&&j["macs"].is_object())
     for (auto&[id,a]:j["macs"].items()) if (a.is_array())
       for (auto&x:a) if (x.is_string()&&mac_ok(x.get<std::string>())&&macs_[id].size()<4) macs_[id].push_back(x.get<std::string>());
@@ -1866,7 +1881,7 @@ void core::save_meta() {
     for (auto&[id,m]:meta_) j["machines"][id]={{"name",m.name},{"desc",m.desc}};
     for (auto&id:removed_) j["removed"].push_back(id);
     j["web"]={{"on",web_on_},{"dns",web_dns_}};
-    j["chat"]=chat_on_; j["addr"]=addr_; j["macs"]=macs_;
+    j["chat"]=chat_on_; j["autostart"]=autostart_.load(); j["addr"]=addr_; j["macs"]=macs_;
     j["notify"]=notify_; j["crash"]=crash_;
     for (auto&g:groups_) j["groups"].push_back({{"id",g.id},{"name",g.name},{"ids",g.ids}});
     for (auto&s:sched_) {
@@ -1951,10 +1966,14 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
         }
       }
       upd_head(ws,j);
-      {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()) {it->second.desk=j.contains("desk")&&j["desk"]==true; it->second.poll=j.contains("poll")&&j["poll"]==true;}}
+      {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()) {it->second.desk=j.contains("desk")&&j["desk"]==true; it->second.poll=j.contains("poll")&&j["poll"]==true;
+        const bool can=j.contains("autostart")&&j["autostart"]==true;
+        if (it!=conns_.end()) it->second.autostart=can;
+        if (can) {if (starts_[c.id].old) starts_.erase(c.id);} else {starts_[c.id]={}; starts_[c.id].old=true;}}}
       push_desk(c.id);
       push_blocks(c.id);
       push_focus(c.id);
+      push_autostart(c.id);
       web_head(c.id,j.contains("web_setup")?j["web_setup"]:json());
       push_webset({c.id},false);
       push_files({c.id});
@@ -2080,6 +2099,21 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
     else if (type=="update_get"||type=="update_done") upd_msg(ws,type,j);
     else if (type=="ask"||type=="ask_file"||type=="hand") chat_msg(ws,ip,type,j);
     else if (type=="vote") poll_vote(ws,j);
+    else if (type=="autostart") {
+      std::string note,why=clean_message(str("why"),note);
+      if (why.size()>300) why.resize(300);
+      std::replace(why.begin(),why.end(),'\n',' ');
+      const bool on=j.contains("on")&&j["on"]==true;
+      bool tell;
+      {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (removed_.count(c.id)) return;
+        auto&s=starts_[c.id];
+        tell=!why.empty()&&s.why!=why&&why!="own";
+        s={false,on,why};
+      }
+      if (tell) log(lvl::warn,"The agent of "+c.id+(autostart_?" does not start by itself: ":" still starts by itself: ")+why);
+    }
     else if (type=="web_setup_done") {
       std::string note,why=j.contains("ok")&&j["ok"]==true?"":clean_message(str("failed"),note);
       if (why.empty()&&!(j.contains("ok")&&j["ok"]==true)) why="failed";
@@ -2741,7 +2775,7 @@ static int role_for(bool post,const std::string&path) {
     {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
     {"/focus",TEACHER},{"/focus/run",TEACHER},{"/focus/delete",TEACHER},
     {"/blocklist",TEACHER},{"/blocklist/delete",TEACHER},{"/meta",TEACHER},{"/layout.json",TEACHER},
-    {"/forget",STAFF},{"/restore",STAFF},{"/revoke",STAFF},{"/fs",STAFF},{"/fs/read",STAFF},{"/webfilter",STAFF},{"/websetup",STAFF}};
+    {"/forget",STAFF},{"/restore",STAFF},{"/revoke",STAFF},{"/fs",STAFF},{"/fs/read",STAFF},{"/webfilter",STAFF},{"/autostart",STAFF},{"/websetup",STAFF}};
   const auto&m=post?POST:GET;
   auto it=m.find(path);
   return it==m.end()?ADMIN:it->second;
@@ -3114,6 +3148,14 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     auth_->audit(by,std::string("website filter ")+(on?"on":"off")+(dns.empty()?"":", real dns "+dns));
     const web_state w=web();
     return reply(200,"OK",{{"ok",true},{"web",web_json(w)}});
+  }
+  if (post&&u=="/autostart") {
+    if (!j.contains("on")||!j["on"].is_boolean()) return reply(400,"Bad Request",{{"error","needs \"on\""}});
+    autostart_=j["on"].get<bool>();
+    save_meta();
+    auth_->audit(by,std::string("agents start by themselves: ")+(autostart_?"on":"off"));
+    push_autostart("");
+    return reply(200,"OK",{{"ok",true},{"autostart",autostart_.load()}});
   }
   if (post&&u=="/webcert") {                 // administrators: a new key for the blocked page, or none
     if (!j.contains("on")||!j["on"].is_boolean()) return reply(400,"Bad Request",{{"error","on is missing"}});
@@ -3608,6 +3650,7 @@ std::vector<mah> core::machines() const {
     auto a=addr_.find(id);
     auto w=a==addr_.end()?web_seen_.end():web_seen_.find(a->second);
     v.back().web=w!=web_seen_.end()&&now_ms()-w->second<3600000;
+    if (auto s=starts_.find(id);s!=starts_.end()) {v.back().as=s->second.old?"old":s->second.why=="own"?"own":s->second.on?"on":"off"; v.back().as_why=s->second.why;}
     if (m.os=="windows") {
       auto s=websets_.find(id); auto&x=v.back();
       const bool own=a!=addr_.end()&&(is_loopback(a->second)||(!net_.net_ip.empty()&&a->second==net_.net_ip));

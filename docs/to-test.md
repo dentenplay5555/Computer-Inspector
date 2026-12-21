@@ -147,6 +147,16 @@ The dashboard and the student's page in a browser, both languages, light, dark a
 - [ ] macOS: whether it asks for access to the Desktop folder for the shortcut
 - [ ] Two students signed in at the same Windows computer
 
+## Agents that start by themselves
+
+Done (2026-12-21): `tests/autostart_test.py` on macOS and Arch. Windows 10 as a student: entered, the entered command
+connects without a window, removed again. The switch in the dashboard.
+
+- [ ] A real sign-in after a restart, on Windows, macOS and Linux
+- [ ] Windows 11, where the Terminal is the usual console window
+- [ ] An agent started with an administrator's password in a student's session: entered for the student, `agent.key` usable
+- [ ] macOS: which permissions it asks for again
+
 ## Updates
 
 Done (2026-12-20): `tests/updates_test.py` on macOS and Arch. Windows 10: the agent alone, the agent in Program Files

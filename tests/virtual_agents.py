@@ -107,7 +107,7 @@ class Pc(Agent):
         self.put({"type": "head", "id": self.aid, "os": self.os, "cpu_model": "Virtual CPU", "core": 4, "ram_tot_mb": 8192,
                   "thumb": True, "remote": False, "input": False, "draw": False,
                   "locked": self.locked, **({"lock_text": self.words} if self.locked else {}),
-                  "block": True, "focus": "", "fs": True, "files": True, "desk": True, "poll": True,
+                  "block": True, "focus": "", "fs": True, "files": True, "desk": True, "poll": True, "autostart": True,
                   "build": {"sha": hashlib.sha256(b"virtual agent").hexdigest(), "os": self.os, "arch": "x64", "why": "a virtual agent"},
                   **({"web_setup": self.web} if self.os == "windows" else {})})
 
@@ -148,6 +148,7 @@ class Pc(Agent):
         elif t == "files":
             for f in m["list"]:
                 self.later(self.rnd.uniform(1, 4), lambda f=f: self.put({"type": "file_done", "f": f["f"], "ok": True, "why": "", "name": f["name"]}))
+        elif t == "autostart": self.put({"type": "autostart", "on": m.get("on") is True, "why": ""})
         elif t == "web_setup":
             self.web.update(on=True, guard=True)
             self.later(self.rnd.uniform(2, 5), lambda: self.put({"type": "web_setup_done", "ok": True, **self.web}))

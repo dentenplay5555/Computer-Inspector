@@ -50,6 +50,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Drawing on a student's screen
 - [x] Polls: a question to the students, with the answers counted live
 - [x] Focus mode: for a while, only the chosen programs and websites can be used
+- [x] Agents start by themselves when a student signs in, with one switch for all computers
 - [x] Updates for agents and helpers from the dashboard, with a way back when a new one fails
 - [x] Wake on LAN, for one computer, a group or the whole room
 - [x] Services: list, start, stop, restart, and how they start, for administrators
@@ -241,6 +242,7 @@ accounts**. As long as there is only one account, logging in asks for the passwo
 | Technical details (address, system, hardware) of a computer | no | yes | yes |
 | Add a computer (pin and join key), remove, add back, revoke a key | no | yes | yes |
 | Turn the website filter on, its DNS servers | no | yes | yes |
+| Whether agents start by themselves | no | yes | yes |
 | Which notifications there are, for everyone | no | no | yes |
 | Launch and quit programs, remote terminal, services | no | no | yes |
 | File manager with the student's rights | no | yes | yes |
@@ -723,6 +725,30 @@ The dashboard uses `POST /chat/on`, `/chat/get`, `/chat/say`, `/chat/file`, `/ch
 
 The dashboard uses `GET /polls` and `POST /poll`, `/poll/end` and `/poll/delete`. All roles may use them.
 `python3 tests/poll_test.py` tests it on macOS and Linux, with `CI_PORT=8280` beside a running server.
+
+### Starting by itself
+
+The agent starts by itself when the student signs in to the computer. This is on for all computers; **Settings**,
+**Start agents automatically** turns it off (IT staff and administrators). Computers that are off learn of a change when they
+connect. An agent has to connect once after it was updated or installed: then it enters itself, with the options it was started with.
+
+| System | Where it is entered, for the account that is signed in | Notes |
+|---|---|---|
+| Windows | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, `ComputerInspectorAgent` | runs without a window; end it in the Task Manager |
+| macOS | `~/Library/LaunchAgents/com.computer-inspector.agent.plist` | macOS asks again for screen recording and accessibility, as it is then not the Terminal that starts it |
+| Linux | `~/.config/autostart/computer-inspector-agent.desktop` | GNOME, KDE, Xfce and others. Hyprland, Sway, i3 and the like start nothing from there unless systemd runs the session: the dashboard says so. Put the command after `Exec=` into their configuration, for Hyprland as `exec-once = ...` |
+
+- **No administrator rights are needed**, and none are used: a student who knows where to look can remove the entry or turn it off
+  in the Task Manager. Settings shows where it did not work, and why.
+- **It begins at sign-in**, not when the computer is switched on: before that there is no screen to see or lock.
+- **Only one agent runs** for each `agent.key`. Another one that is started says so and ends (exit code 4). To change its options, end
+  the first one and start it again with the new ones.
+- **When an administrator's account started the agent** in a student's session, it is entered for the student, who also gets the
+  right to use `agent.key`: otherwise the agent could not sign in the next time.
+- Left out: the server's own computer, when its agent connects to `127.0.0.1`, agents that run as root, and those with
+  `--no-autostart` or `--no-control`.
+
+The dashboard uses `POST /autostart` with `{"on": true}`. Test: `tests/autostart_test.py`.
 
 ### Updates
 
