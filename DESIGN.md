@@ -52,8 +52,8 @@ Page heading 25 px, section heading 17 to 18 px, body 15 px, buttons 14 px, seco
 
 ## Layout
 
-- Sidebar on the left with icons **and** words, grouped General, Classroom, Management, System. The connection and the
-  account are at its bottom. Below 860 px it opens with a menu button.
+- Sidebar on the left with icons **and** words, grouped General, Classroom, Management, System. The account is
+  at its bottom. A lost connection is a red bar above the page; a working one is not mentioned. Below 860 px it opens with a menu button.
 - A page has a title, one line of explanation, then sections. Corners 6 to 8 px, spacing in steps of 4 px, borders before
   shadows (only what floats has one).
 - **Classroom pulse** on the overview: one bar for the state of all computers, and what is going on in class beside it.
