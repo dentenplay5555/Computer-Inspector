@@ -1374,6 +1374,7 @@
     blApps: "โปรแกรม (ระบุบรรทัดละหนึ่งชื่อ)", blHint: "กรุณาระบุชื่อไฟล์ของโปรแกรม เช่น RobloxPlayerBeta.exe หรือใช้ * แทนส่วนที่เหลือ เช่น roblox* โปรแกรมที่ตรงกับรายการจะถูกปิดทันที งานที่ยังไม่ได้บันทึกในโปรแกรมดังกล่าวจะสูญหาย และระบบจะแจ้งให้นักเรียนทราบ",
     blSites: "เว็บไซต์ (ระบุบรรทัดละหนึ่งชื่อ)", blSitesHint: "เช่น youtube.com โดยครอบคลุมทุกชื่อที่อยู่ภายใต้ชื่อดังกล่าว ใช้งานได้เมื่อเปิดตัวกรองเว็บไซต์และตั้งค่าเครื่องของนักเรียนแล้ว", blHitSite: (a, w) => `จำกัดการเข้าถึงเว็บไซต์ ${a} เวลา ${w}`,
     blNoWeb: "เว็บไซต์ในรายการนี้ยังไม่ถูกจำกัดการเข้าถึง: กรุณาเปิดใช้งานตัวกรองเว็บไซต์ด้านล่าง",
+    wsSet: "ไม่จำเป็นต้องใช้สิทธิผู้ดูแลระบบอีก หากต้องการตั้งค่าใหม่ กรุณาเปิด agent ด้วยสิทธิผู้ดูแลระบบ",
     wsBtn: "ตั้งค่าเครื่อง", wsQ: "การตั้งค่าเครื่องสำหรับตัวกรองเว็บไซต์", wsHint: "เครื่อง Windows จะได้รับการตั้งค่าโดยอัตโนมัติเมื่อ agent ทำงานด้วยสิทธิผู้ดูแลระบบ หากต้องการตั้งค่าใหม่ กรุณากดปุ่มด้านล่าง และเปิดเบราว์เซอร์บนเครื่องดังกล่าวใหม่เมื่อเสร็จสิ้น", wsOff: "กรุณาเปิดใช้งานตัวกรองเว็บไซต์ก่อนตั้งค่าเครื่อง", wsNone: "ยังไม่มีเครื่อง", wsAll: "ตั้งค่าใหม่ทุกเครื่อง",
     wsSt: { ok: "ตั้งค่าเรียบร้อยแล้ว", run: "กำลังตั้งค่า", todo: "ยังไม่ได้ตั้งค่า", bad: "ตั้งค่าไม่สำเร็จ", no: "ไม่สามารถตั้งค่าได้", own: "เครื่องของเซิร์ฟเวอร์ ไม่ต้องตั้งค่า", old: "agent รุ่นเก่า กรุณาอัปเดต", off: "ออฟไลน์", "": "ระบบนี้ยังไม่รองรับการตั้งค่าอัตโนมัติ" }, wsGuard: "guard ทำงานอยู่", wsNoGuard: "ไม่มี guard (กรุณาวาง guard.exe ไว้ข้าง agent.exe)", wsDo: "ตั้งค่า", wsAgain: "ตั้งค่าใหม่", wsSum: (a, b) => `ตั้งค่าแล้ว ${a} จาก ${b} เครื่อง`, wsFail: "ไม่สามารถเริ่มการตั้งค่าได้ กรุณาลองใหม่",
     wsWhys: [["not admin", "agent ไม่ได้ทำงานด้วยสิทธิผู้ดูแลระบบ"], ["no-control", "agent เปิดด้วย --no-control"], ["no-web-setup", "agent เปิดด้วย --no-web-setup"], ["No answer from", "เครื่องไม่ได้รับคำตอบจากตัวกรอง กรุณาตรวจสอบว่าไฟร์วอลล์ของเซิร์ฟเวอร์อนุญาตพอร์ต 53"], ["This PC already has a DNS rule", "เครื่องมีกฎ DNS อื่นอยู่แล้ว ซึ่งอาจเป็นของโรงเรียน"], ["The guard was not installed", "ไม่สามารถติดตั้ง guard ได้"], ["no answer", "เครื่องไม่ตอบสนอง"], ["it took too long", "ใช้เวลานานเกินไป"]],
@@ -1427,6 +1428,7 @@
     blApps: "Programs (one on each line)", blHint: "Enter the file name of the program, such as RobloxPlayerBeta.exe, or use * for the rest of a name, such as roblox*. Matching programs are closed immediately, unsaved work in them is lost, and the student is notified.",
     blSites: "Websites (one on each line)", blSitesHint: "For example youtube.com, which covers every name under it. Requires the website filter, on computers that have been set up for it.", blHitSite: (a, w) => `Access to ${a} was restricted at ${w}`,
     blNoWeb: "The websites on this list are not restricted yet: please turn on the website filter below",
+    wsSet: "No administrator rights needed any more. To repeat the setup, start the agent as administrator.",
     wsBtn: "PC setup", wsQ: "PC setup for the website filter", wsHint: "Windows computers are set up automatically when their agent runs as administrator. To repeat the setup, use the buttons below, and restart the browsers on that computer afterwards.", wsOff: "Please turn on the website filter before setting up computers.", wsNone: "No computers yet", wsAll: "Set up all again",
     wsSt: { ok: "Set up", run: "Setting up", todo: "Not set up yet", bad: "The setup failed", no: "Cannot be set up", own: "The server's own computer, no setup needed", old: "Older agent, please update it", off: "Offline", "": "No automatic setup for this system yet" }, wsGuard: "guard running", wsNoGuard: "no guard (please place guard.exe beside agent.exe)", wsDo: "Set up", wsAgain: "Set up again", wsSum: (a, b) => `${a} of ${b} computers set up`, wsFail: "The setup could not be started, please try again",
     wsWhys: [["not admin", "the agent is not running as administrator"], ["no-control", "the agent was started with --no-control"], ["no-web-setup", "the agent was started with --no-web-setup"], ["No answer from", "the computer received no answer from the filter, please check that the server's firewall permits port 53"], ["This PC already has a DNS rule", "the computer already has another DNS rule, probably from the school"], ["The guard was not installed", "the guard could not be installed"], ["no answer", "the computer did not answer"], ["it took too long", "it took too long"]],
@@ -1823,15 +1825,16 @@
   }
   function wsShow() {
     if (!$("wsdlg").open || !lastDt) return;
-    const T = t(), up = !!(lastDt.web && lastDt.web.running), can1 = m => up && ["ok", "todo", "bad"].includes(wsOf(m));
+    const T = t(), up = !!(lastDt.web && lastDt.web.running), can1 = m => up && ["ok", "todo", "bad"].includes(wsOf(m)) && !["not admin", "no-control", "no-web-setup"].includes(m.ws_why);
     $("wsq").textContent = T.wsQ; $("wsh").textContent = T.wsHint; $("wsall").textContent = T.wsAll; $("wsclose").textContent = T.close;
     $("wsoff").textContent = up ? "" : T.wsOff; $("wsoff").hidden = up;
     $("wsall").disabled = !lastDt.machines.some(can1) || busy.has("ws");
     const act = document.activeElement, key = act && $("wslist").contains(act) ? act.dataset.key : "";
     setHTML($("wslist"), lastDt.machines.map(m => {
-      const st = wsOf(m), bad = m.ws_why && (st === "bad" || st === "no" || st === "ok");
-      return `<div class="grow"><div class="who"><b>${esc(nm(m))}</b><span class="small">${esc(T.wsSt[st] || st)}${st === "ok" ? ` · ${esc(m.ws_guard ? T.wsGuard : T.wsNoGuard)}` : ""}${bad ? `<br><span class="gbad">${esc(wsWhy(m))}</span>` : ""}</span></div>
-        <div class="acts">${["ok", "todo", "bad"].includes(st) ? `<button type="button" class="btn" data-key="ws:${esc(m.id)}"${can1(m) && !busy.has("ws") ? "" : " disabled"} aria-label="${esc(`${st === "ok" ? T.wsAgain : T.wsDo}: ${nm(m)}`)}">${esc(st === "ok" ? T.wsAgain : T.wsDo)}</button>` : ""}</div></div>`;
+      const st = wsOf(m), set = st === "ok" && ["not admin", "no-control", "no-web-setup"].includes(m.ws_why);   // set up already: works without the rights
+      const bad = !set && m.ws_why && (st === "bad" || st === "no" || st === "ok");
+      return `<div class="grow"><div class="who"><b>${esc(nm(m))}</b><span class="small">${esc(T.wsSt[st] || st)}${st === "ok" ? ` · ${esc(m.ws_guard ? T.wsGuard : T.wsNoGuard)}` : ""}${set ? `<br>${esc(T.wsSet)}` : ""}${bad ? `<br><span class="gbad">${esc(wsWhy(m))}</span>` : ""}</span></div>
+        <div class="acts">${!set && ["ok", "todo", "bad"].includes(st) ? `<button type="button" class="btn" data-key="ws:${esc(m.id)}"${can1(m) && !busy.has("ws") ? "" : " disabled"} aria-label="${esc(`${st === "ok" ? T.wsAgain : T.wsDo}: ${nm(m)}`)}">${esc(st === "ok" ? T.wsAgain : T.wsDo)}</button>` : ""}</div></div>`;
     }).join("") || `<p class="small">${esc(T.wsNone)}</p>`);
     if (key && !$("wslist").contains(document.activeElement)) $("wsclose").focus({ preventScroll: true });
   }
@@ -1840,7 +1843,7 @@
     $("wserr").textContent = ""; busy.add("ws"); wsShow();
     const r = await post("/websetup", m);
     busy.delete("ws");
-    if (r.ok) for (const x of lastDt.machines) if (["ok", "todo", "bad"].includes(wsOf(x)) && (m.all || x.id === m.id)) wsAt.set(x.id, Date.now());
+    if (r.ok) for (const x of lastDt.machines) if (["ok", "todo", "bad"].includes(wsOf(x)) && x.ws_why !== "not admin" && (m.all || x.id === m.id)) wsAt.set(x.id, Date.now());
     if (!r.ok) $("wserr").textContent = r.error === "off" ? t().wsOff : t().wsFail;
     wsShow();
   }

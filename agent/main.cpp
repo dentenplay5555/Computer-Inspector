@@ -156,6 +156,16 @@ int main(int argc, char *argv[]) {
     host=c==std::string::npos?rest:rest.substr(0,c);
     port=c==std::string::npos?"443":rest.substr(c+1);
   }
+#ifdef _WIN32
+  if (const std::string why=no_control||no_web_setup?"":web_needs_admin(host);!why.empty()) {
+    // after an update from the server it goes on: nobody is there to start it again
+    std::cerr<<(updater.updated()?"Warning: ":"Error: ")<<why<<".\n"
+               "       Start the agent once as administrator (right-click, Run as administrator) while the\n"
+               "       website filter is on. After that it needs no administrator rights.\n"
+               "       --no-web-setup starts it without the website filter.\n";
+    if (!updater.updated()) {ix::uninitNetSystem(); return 3;}   // 3: a start script can ask for the rights
+  }
+#endif
   std::string pem,info;
   while (r) {
     pin_result pr=fetch_pinned_cert(host,std::atoi(port.c_str()),pin,pem,info);
