@@ -3334,7 +3334,11 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     std::string to=id.empty()?all?"all computers":"":id;
     std::set<std::string> in;
     if (id.empty()&&!all) for (auto&g:groups()) if (g.id==gid) {to="group \""+g.name+"\""; in.insert(g.ids.begin(),g.ids.end());}
-    if (to.empty()) return reply(gid.empty()?400:404,"Error",{{"error",gid.empty()?"needs \"id\", \"group\" or \"all\"":"unknown group"}});
+    if (to.empty()&&gid.empty()&&j.contains("ids")&&j["ids"].is_array()) {
+      for (auto&x:j["ids"]) if (x.is_string()&&in.size()<1000) in.insert(x.get<std::string>());
+      if (!in.empty()) to="chosen computers";
+    }
+    if (to.empty()) return reply(gid.empty()?400:404,"Error",{{"error",gid.empty()?"needs \"id\", \"ids\", \"group\" or \"all\"":"unknown group"}});
     if (!id.empty()) in={id};
     std::vector<std::string> ids,macs;
     for (auto&x:asleep()) if (all||in.count(x)) ids.push_back(x);
@@ -3404,11 +3408,14 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     return reply(200,"OK",{{"ok",true}});
   }
   if (post&&u=="/control") {
-    // one computer ("id"), a group ("group") or every computer ("all")
+    // one computer ("id"), some of them ("ids"), a group ("group") or every computer ("all")
     const std::string id=str("id"), gid=str("group"), action=str("action");
-    const bool all=j.contains("all")&&j["all"]==true;
-    if ((id.empty()&&gid.empty()&&!all)||(action!="message"&&action!="lock"&&action!="unlock"))
-      return reply(400,"Bad Request",{{"error","needs \"id\", \"group\" or \"all\", and \"action\": \"message\", \"lock\" or \"unlock\""}});
+    const bool all=j.contains("all")&&j["all"]==true,power=action=="shutdown"||action=="reboot";
+    std::vector<std::string> some;
+    if (j.contains("ids")&&j["ids"].is_array()&&j["ids"].size()<=1000)
+      for (auto&x:j["ids"]) if (x.is_string()) some.push_back(x.get<std::string>());
+    if ((id.empty()&&gid.empty()&&!all&&some.empty())||(action!="message"&&action!="lock"&&action!="unlock"&&!power))
+      return reply(400,"Bad Request",{{"error","needs \"id\", \"ids\", \"group\" or \"all\", and \"action\": \"message\", \"lock\", \"unlock\", \"shutdown\" or \"reboot\""}});
     std::string text,shown;
     if (action=="message") {
       std::string why;
@@ -3427,14 +3434,27 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     }
     std::vector<std::string> ids;
     std::string who;
-    if (!pick(!id.empty()?"pc":all?"all":"group",!id.empty()?id:gid,ids,who)) return reply(404,"Not Found",{{"error","unknown group"}});
-    const std::vector<ctl_res> res=control(ids,action,text);
+    if (id.empty()&&!all&&gid.empty()) {
+      std::vector<std::string> every; std::string x;
+      pick("all","",every,x);                  // only ones that are there
+      for (auto&i:every) if (std::find(some.begin(),some.end(),i)!=some.end()) {
+        ids.push_back(i);
+        if (ids.size()<=20) who+=(who.empty()?"":", ")+i;
+      }
+      if (ids.empty()) return reply(404,"Not Found",{{"error","unknown id"}});
+      if (ids.size()>20) who+=" and "+std::to_string(ids.size()-20)+" more";
+    }
+    else if (!pick(!id.empty()?"pc":all?"all":"group",!id.empty()?id:gid,ids,who)) return reply(404,"Not Found",{{"error","unknown group"}});
+    std::vector<std::string> own;
+    if (power&&id.empty()) {schedule s; s.kind="all"; own=own_out(s,ids);}   // as in a schedule: not the server with them
+    std::vector<ctl_res> res=control(ids,action,text);
+    for (auto&x:own) res.push_back({x,423,""});
     const std::string what=action=="message"?"message to "+who+": \""+shown+"\"":action+" "+who+(shown.empty()?"":": \""+shown+"\"");
     if (!id.empty()) {
       const ctl_res r=res.empty()?ctl_res{id,404,""}:res[0];
       if (r.st!=404&&r.st!=429) auth_->audit(by,what+" ("+ctl_say(r)+")");
       if (r.st==200) {
-        log(lvl::info,(action=="message"?"Message sent to ":action=="lock"?"Locked ":"Unlocked ")+id);
+        log(lvl::info,(action=="message"?"Message sent to ":action=="lock"?"Locked ":action=="unlock"?"Unlocked ":action=="reboot"?"Restart of ":"Shutdown of ")+id);
         return reply(200,"OK",r.why.empty()?json{{"ok",true}}:json{{"ok",true},{"notext",json::array({id})}});
       }
       if (r.st==404) return reply(404,"Not Found",{{"error","unknown id"}});
@@ -3457,7 +3477,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
       bad+="; "+r.id+": "+ctl_say(r);
     }
     auth_->audit(by,what+" ("+std::to_string(done.size())+" of "+std::to_string(res.size())+" done"+bad+")");
-    log(lvl::info,(action=="message"?"Message to ":action=="lock"?"Lock ":"Unlock ")+who+": "+std::to_string(done.size())+" of "+std::to_string(res.size())+" done");
+    log(lvl::info,(action=="message"?"Message to ":action=="lock"?"Lock ":action=="unlock"?"Unlock ":action=="reboot"?"Restart of ":"Shutdown of ")+who+": "+std::to_string(done.size())+" of "+std::to_string(res.size())+" done");
     return reply(200,"OK",{{"ok",true},{"done",done},{"failed",failed},{"notext",notext}});
   }
   if (!post&&u=="/snapshot") {

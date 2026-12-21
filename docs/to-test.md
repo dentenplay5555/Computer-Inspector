@@ -7,6 +7,14 @@ What has not been tried on a real computer yet. Tick it off with the date and th
 Done: restart on a Windows 10 VM (2026-12-20: group schedule, agent without administrator rights,
 warning shown, agent back after signing in).
 
+### At once (2026-12-21)
+
+Done: virtual agents on another computer than the server: restart and shutdown of one, of chosen ones, of a
+group and of all; the server's own computer left out; every window of the new dashboard in both languages and themes.
+
+- [ ] Shut down and Restart, "Immediately", on a real Windows, Linux and macOS computer
+- [ ] "In 1 to 2 minutes": the warning is shown, and cancelling on the page Power is told to the students
+
 ### Linux
 
 Done (2026-12-20, Arch, nested Hyprland): agent, server and `server_gui` build; with a fake
@@ -272,3 +280,12 @@ on the VM with the certificate installed by the guard; key replaced, removed, co
 - [ ] The server's address changes, or it sleeps
 - [ ] Windows 11, and a school domain with its own DNS rules
 - [ ] Student PCs with macOS or Linux (there is no setup script for them)
+
+## Dashboard redesign
+
+Done (2026-12-21) in a Chromium browser with virtual agents: all pages at 375, 768 and 1400 px, Thai and English, light
+and dark, with a keyboard, without a connection. Locking does not move the page; switches do not go back.
+
+- [ ] Safari and Firefox, a real phone and a tablet
+- [ ] 30 to 40 real computers: the list, the screens, dropping files on a row
+- [ ] A screen reader

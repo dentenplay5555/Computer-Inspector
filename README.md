@@ -32,7 +32,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Read CPU / RAM / network statistics (Windows)
 - [x] Read CPU / RAM / network statistics (macOS)
 - [x] Send statistics to a central server over WebSocket
-- [x] Teacher dashboard: one card per computer (ok / warning / critical / offline), Thai / English, light / dark
+- [x] Teacher dashboard: list, screens and room map (ok / warning / critical / offline), Thai / English, light / dark
 - [x] Server window (`server_gui`): server status, connect addresses, live machine table, log (Thai / English, light / dark)
 - [x] Classroom seat map
 - [x] Stat history and per-machine baseline, to flag abnormal usage
@@ -54,7 +54,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Wake on LAN, for one computer, a group or the whole room
 - [x] Services: list, start, stop, restart, and how they start, for administrators
 - [x] Remote terminal as an account you choose, for administrators
-- [x] Scheduled shutdown and restart, once or every week, for one computer, a group or the whole room
+- [x] Shutdown and restart, at once or scheduled once or every week, for one computer, a group or the whole room
 - [x] Full-resolution view with low delay (Windows, Linux)
 - [x] Remote mouse and keyboard (Windows, Linux)
 - [x] Full-resolution view, mouse and keyboard on macOS (13+)
@@ -190,7 +190,7 @@ Only PCs that joined may send data. The server keeps who may join and each PC's 
    ./agent --host 192.168.1.10 --pin 40d9-… --join-key 5Y7X-J9FB-…
    ```
 
-   **Add a computer** at the top of the dashboard has this command ready to copy, for macOS /
+   **Add a computer** on the page Computers has this command ready to copy, for macOS /
    Linux and for Windows, with the server's address, pin and current join key filled in.
 
    The PC then gets **its own key**, saved in `agent.key` next to the agent (owner-only on
@@ -230,7 +230,7 @@ still record the specific reason.
 ## Accounts, logins and the audit log
 
 Everyone who uses the dashboard has their own username, password and role. The first account is
-`admin`, an administrator; the others are made in the dashboard, under the person icon, **Manage
+`admin`, an administrator; the others are made in the dashboard, under Settings, **Manage
 accounts**. As long as there is only one account, logging in asks for the password alone.
 
 | | Teacher | IT staff | Administrator |
@@ -238,7 +238,7 @@ accounts**. As long as there is only one account, logging in asks for the passwo
 | See the computers, their screens and history; full-resolution view with mouse and keyboard | yes | yes | yes |
 | Messages, files, locks, waking, groups, schedules, block lists, names, seat map | yes | yes | yes |
 | Timeline | without logins, agents, terminals, settings and addresses | all | all |
-| Technical details (address, system, hardware) on the cards | no | yes | yes |
+| Technical details (address, system, hardware) of a computer | no | yes | yes |
 | Add a computer (pin and join key), remove, add back, revoke a key | no | yes | yes |
 | Turn the website filter on, its DNS servers | no | yes | yes |
 | Which notifications there are, for everyone | no | no | yes |
@@ -346,15 +346,36 @@ With other ports, the agents need `--port` too ("Add a computer" shows the whole
 The guard of the website filter always asks port 8081, so that filter needs the default.
 
 Test: `tests/baseline_test.py` (see the docstring); results are in `docs/`.
+## The dashboard
+
+The menu on the left has seven pages:
+
+| Page | What is there |
+|---|---|
+| **Overview** | how many computers are connected, what is going on in class, what needs attention, the newest events, and the actions for all computers |
+| **Computers** | every computer as a list, as screens or on the room map; groups; one computer's details |
+| **Class activities** | messages from students and raised hands, focus mode, polls |
+| **Access restrictions** | restricted programs and websites, the website filter |
+| **Power** | shut down, restart or wake, now or at a set time |
+| **Timeline** | everything that happened and who did it |
+| **Settings** | theme, language, password, notifications, log out; adding computers, accounts and updates for those who may |
+
+- **One computer:** click its row, its tile or its seat. A panel on the right has its screen and everything that can be
+  done with it. Esc closes it.
+- **Several:** tick them in the list. The bar above the list says whom its buttons apply to: the ticked computers, else
+  the group whose tab is open, else all computers.
+- **Icons** say what they are when they are pointed at or reached with the keyboard.
+- The result of an action appears at the bottom right. The page stays where it is.
+
 ## Managing computers
 
-A computer is offline when it has sent nothing for 30 seconds. Its card says how long:
+A computer is offline when it has sent nothing for 30 seconds. The list says how long:
 "No data for 45 s", "12 min", "3 h 5 min", "2 days 4 h" (the server window's Last
 update column counts the same way).
 
-On the server computer, every card has an edit button (pencil) that opens:
+The details of a computer have an edit button (pencil) that opens:
 
-- **Display name:** shown instead of the computer ID on the cards, the seat map and the
+- **Display name:** shown instead of the computer ID in the list, the seat map and the
   server window (hover the name there to see the ID). Leave it empty to show the ID again.
   The ID itself belongs to the agent (`--id`, or the hostname) and is what the seat map
   and the agent command use; it cannot be changed from the dashboard.
@@ -366,8 +387,8 @@ On the server computer, every card has an edit button (pencil) that opens:
 
 ### Groups
 
-The box above the cards has a row for **all computers** and one for each group you make, with
-**Message**, **Lock** and **Unlock** for everything in it (see "Host control"). **New group**
+The tabs above the list are **all computers** and one for each group you make, each with
+**Message**, **Lock**, **Shut down** and more for everything in it (see "Host control"). **New group**
 asks for a name and the computers; the pencil changes or deletes a group. A computer can be in
 several groups. Offline computers in a group are skipped, and the notice says how many. At most
 50 groups.
@@ -384,14 +405,14 @@ All of this needs the teacher login (see below). The dashboard uses `GET /me` an
 
 ## Screen viewing
 
-Every online card shows a **small picture of the screen**, renewed every 2 seconds (every
+Under **Screens**, and in the details of a computer, there is a **small picture of the screen**, renewed every 2 seconds (every
 5 seconds with more than 15 computers online). Clicking it opens the screen large: the
 full-resolution view where the computer supports it, else a live view of up to 3 frames a
 second. The agent captures only while a logged-in teacher's dashboard asks for it.
 
-**The pictures on the cards**
+**The small pictures**
 
-- They are collected only while a dashboard shows its cards. With the room map open, the tab
+- They are collected only while a dashboard shows them. On other pages, with the tab
   in the background, or the dashboard closed or logged out, they stop within about 10 seconds.
 - A notice on the student's computer says that the teacher can see a small preview ("คุณครูสามารถดู
   ภาพย่อของหน้าจอนี้ได้ / Your teacher can see a small preview of this screen"). It shows when
@@ -399,7 +420,7 @@ second. The agent captures only while a logged-in teacher's dashboard asks for i
 - JPEG at most 640 px wide, in our test 12 to 28 KB each. An unchanged screen sends nothing.
 - The server keeps the newest picture of each computer in memory only. `audit.log` has one
   "card previews start" and "stop" line for the whole room, not one per computer.
-- Agents from before this feature keep working, but their card says that the agent is an older
+- Agents from before this feature keep working, but their picture says that the agent is an older
   version: update and restart it. The same goes for a server that has not been restarted since
   the update.
 
@@ -436,13 +457,13 @@ second monitor stays out of sight. Several side by side look small; the full-res
 shows them one at a time.
 
 The dashboard uses `POST /watch` (start or renew, every 5 s), `POST /unwatch` and
-`GET /frame?id=...` (the newest JPEG, `204` while there is none yet). For the cards it uses
+`GET /frame?id=...` (the newest JPEG, `204` while there is none yet). For the small pictures it uses
 `POST /thumbs` (keeps the previews coming; answers with a version number per computer) and
 `GET /thumb?id=...`.
 
 ## Full-resolution view
 
-Clicking the picture on a card ("Click to view") opens the computer's screen at its real size
+Clicking a small picture ("Click to view") opens the computer's screen at its real size
 as H.264 video, up to 60 frames a second, with the mouse pointer, on computers whose agent can
 do it: Windows, macOS 13 or newer, and Linux as described below.
 
@@ -548,8 +569,8 @@ mouse and keyboard keep working too.
   computer decides the letter. The browser or the teacher's own
   system keeps some shortcuts for itself (Alt+Tab, Ctrl+W); in full screen, Chrome and Edge
   pass most of them on.
-- **Windows key:** the switch "Send the Windows key while controlling" under the account button
-  (top right) decides whether the teacher's own key goes to the student's computer. Off, the
+- **Windows key:** the switch "Send the Windows key while controlling" under Settings
+  decides whether the teacher's own key goes to the student's computer. Off, the
   key stays with the teacher's computer. On a Mac the key is Cmd: on, it is the Windows key;
   off (as it starts), it is Ctrl; from a Mac to a Mac it is always Cmd. The browser remembers the choice. The teacher's system often
   takes the key first; full screen in Chrome or Edge works best. The **Windows key** button in
@@ -572,7 +593,7 @@ teacher login like everything else; the messages are described in `common/remote
 
 ## Host control
 
-For a logged-in teacher, on each online card, and for a group or the whole room at once (see
+For a logged-in teacher, for each online computer, and for ticked ones, a group or the whole room at once (see
 "Groups"):
 
 - **Message:** a window on the student's computer that stays until they close it, titled
@@ -586,7 +607,7 @@ For a logged-in teacher, on each online card, and for a group or the whole room 
   of up to 200 characters, shown under the padlock ("Eyes on the board, please"); without one,
   just press Enter.
 
-- **Schedule:** shuts down or restarts at a set time (see "Scheduled shutdown and restart").
+- **Shut down**, **Restart**, **Schedule:** now or at a set time (see "Shutdown and restart").
 
 There is no file access. Mouse and keyboard are part of the full-resolution view
 (see "Mouse and keyboard").
@@ -661,11 +682,11 @@ As with screen viewing, the agent must run in the student's desktop session: a s
 (Windows session 0) or an SSH session cannot show windows or lock the computer.
 
 The dashboard uses `POST /control` with `{"id": "...", "action": "message", "text": "..."}`, or
-`"action": "lock"` (`"text"` may be left out) / `"unlock"`. Answers: `200` done, `400` bad request (empty or too
+`"action": "lock"` (`"text"` may be left out) / `"unlock"` / `"shutdown"` / `"reboot"`. Answers: `200` done, `400` bad request (empty or too
 long text), `403` refused (`--no-control`), `404` unknown computer, `409` offline, `429`
-too soon, `501` the agent is too old to lock, `502` failed on the computer (`why` says how),
-`504` no answer. With `"group": "<group id>"` or `"all": true` instead of `"id"` the answer is
-`200` with `{"done": [ids], "failed": [{"id", "st", "why"}]}`, where `st` is one of the codes above.
+too soon, `501` the agent is too old, `502` failed on the computer (`why` says how),
+`504` no answer. With `"ids": [...]`, `"group": "<group id>"` or `"all": true` instead of `"id"` the answer is
+`200` with `{"done": [ids], "failed": [{"id", "st", "why"}]}`, where `st` is one of the codes above, or `423` for the server's own computer, which is not shut down along with others.
 `"notext": [ids]` names computers that were locked but cannot show the message.
 
 ### Student messages
@@ -675,8 +696,8 @@ It is off until a teacher turns it on under "Messages from students".
 
 - The agent then opens a small page on the student's computer, `http://127.0.0.1:8083` (or the next free port up to
   8092). Only that computer can open it. "Ask the teacher" on the desktop leads there, on Linux in the program menu.
-- A computer's card gets "Chat" with the number of new messages. Raised hands are listed in order, and also shown on
-  the card and the seat map. The bell tells about both.
+- The computer gets "Chat" with the number of new messages. Raised hands are listed in order, and also shown on
+  the list and the seat map. The menu and the bell tell about both.
 - Messages belong to the computer, not to a person: the next student there sees them too. "Delete all" removes them
   with their files. The server keeps at most 200 for each computer, for 30 days, in `student-messages/`.
 - Look at files from students with the same care as any download: the server does not check them for viruses.
@@ -703,7 +724,7 @@ The dashboard uses `GET /polls` and `POST /poll`, `/poll/end` and `/poll/delete`
 
 ### Updates
 
-Administrators can give the computers a newer agent or helper without going to each one: Settings, "Updates".
+Administrators can give the computers a newer agent or helper without going to each one: Settings, "Agent updates".
 
 1. Build the programs on each system that the class uses, and choose them there (`build/agent`, `build/helper`).
    The server sees for itself what each one is for. It asks for your password again, as these programs will run on
@@ -735,7 +756,7 @@ The dashboard uses `GET /updates`, `POST /updates/new` (`{"size","mine"}`), `POS
 
 ### Wake on LAN
 
-**Wake** turns on computers that are off: on an offline computer's card, on a group or on "All computers".
+**Wake** turns on computers that are off: in the details of an offline computer, for a group or for all computers, also on the page **Power**.
 A computer can be woken once its agent has been connected: the agent tells the address of its network card,
 and the server keeps it in `machines.json`. So after a restart of the server "Wake" also reaches computers that
 it has not seen yet.
@@ -750,12 +771,12 @@ The server can only send the signal. Whether a computer reacts is up to its sett
 - **By cable:** over Wi-Fi it hardly ever works. The server must be in the same network as the computers, as
   routers do not pass the signal on.
 
-The dashboard uses `POST /wake` with `{"id"}`, `{"group"}` or `{"all": true}`. `python3 tests/wake_test.py` tests it
+The dashboard uses `POST /wake` with `{"id"}`, `{"ids"}`, `{"group"}` or `{"all": true}`. `python3 tests/wake_test.py` tests it
 on macOS and Linux with made-up addresses.
 
 ### Services
 
-**Services** on a computer's card lists its services. Choose one to start, stop or restart it, or to set how
+**Services** in a computer's details lists its services. Choose one to start, stop or restart it, or to set how
 it starts: by itself, when needed, or not at all. Administrators only, and the computer needs the
 **helper** (see "Remote terminal").
 
@@ -772,7 +793,7 @@ and Linux with one service of its own.
 
 ### File manager
 
-**Files** on a computer's card opens its folders: go through them, download, upload (or drop files on the
+**Files** in a computer's details opens its folders: go through them, download, upload (or drop files on the
 list), new folder, rename, copy, cut, paste, delete. Several things at once work for all but renaming.
 
 - **With the student's rights** (IT staff and administrators): through the agent, so it sees and changes
@@ -795,7 +816,7 @@ The dashboard uses `POST /fs` with `{"id", "op", "path", "full"}`, where `op` is
 
 ### Sending files
 
-Drop files on a computer's card, or press **Send file** on a card, a group or "All computers". They
+Drop files on a computer, or press **Send file** in its details or for a group or all computers. They
 go to the student's Downloads folder, and the student gets a notice. The window shows who has them,
 who is receiving and where it did not work, and can cancel.
 
@@ -820,7 +841,7 @@ and `GET /files`. `common/file_proto.hpp` has the part between server and agent.
 
 ### Programs
 
-**Programs** on a computer's card shows what is open there, with **Quit**, and what is installed, with
+**Programs** in a computer's details shows what is open there, with **Quit**, and what is installed, with
 **Launch**. Only administrators of the dashboard have it.
 
 - **Launch** offers the Start menu's programs on Windows (Store apps too), the apps in `/Applications`
@@ -843,7 +864,7 @@ Linux with the real agent and its own small programs.
 
 ### Remote terminal
 
-**Terminal** on a computer's card opens a command line there: PowerShell on Windows 10 (1809) and
+**Terminal** in a computer's details opens a command line there: PowerShell on Windows 10 (1809) and
 later, the account's own shell on Linux and macOS. Only administrators of the dashboard have it.
 
 First you choose the account it runs as, without needing its password: an administrator of that
@@ -882,9 +903,17 @@ dashboard, then set up the agent and the helper again: revoking counts for both.
 The browser uses a WebSocket, `wss://<server>:8081/terminal?id=...`; `common/helper_proto.hpp` has
 the rest. `python3 tests/terminal_test.py` tests it on macOS and Linux with the real helper.
 
-### Scheduled shutdown and restart
+### Shutdown and restart
 
-**Schedule** on a card or a group's row, or **New schedule** under the groups: shut down or
+**Shut down** and **Restart** are in a computer's details, in the bar for ticked computers, a group or all, and on
+the page **Power**. A window asks when:
+
+- **Immediately:** open programs are closed without a warning, and unsaved work may be lost.
+- **In 1 to 2 minutes:** a schedule for the next minute that leaves time for the warning below. It can be cancelled on
+  the page Power until then.
+- **At a time of your choice:** a schedule, which **New schedule** on the page Power makes too.
+
+A schedule shuts down or
 restart one computer, a group or all computers, once on a date or every week on chosen days. The
 list shows when each one runs next and what happened the last time, with the reason for every
 computer where it did not work. One that ran once stays listed for a day.
@@ -916,7 +945,7 @@ one; `days`, 0 for Sunday to 6, instead of `date` for every week) and `POST /sch
 ### Focus mode
 
 The opposite of a block list: a focus list says what *may* be used, for a computer, a group or the whole room, for
-5 minutes to 3 hours or until you end it. "New focus list" in the dashboard makes one; "Start" can be pressed again for
+5 minutes to 3 hours or until you end it. "New focus list" on the page Class activities makes one; its switch turns it on, also again for
 the next exam.
 
 - **Programs:** windows of all others are hidden, not closed, so no unsaved work is lost. They come back at the end, also
@@ -935,7 +964,7 @@ the next exam.
 
 | System | How | Limits |
 | --- | --- | --- |
-| Windows | minimized | a program running as administrator cannot be hidden by an agent without those rights; the card says so |
+| Windows | minimized | a program running as administrator cannot be hidden by an agent without those rights; the dashboard says so |
 | macOS | hidden, as with Cmd+H | |
 | Linux: Hyprland, Sway | moved to a hidden workspace | |
 | Linux: X11 | minimized | needs a window manager that keeps `_NET_CLIENT_LIST` (nearly all) |
@@ -946,9 +975,9 @@ macOS and Linux (`CI_PORT=8280` beside a running server), `tests/webfilter_test.
 
 ### Blocked programs
 
-**New restriction list** under the groups: a name ("Games"), the computers (one, a group or all) and the
+**New restriction list** on the page Access restrictions: a name ("Games"), the computers (one, a group or all) and the
 programs. While the list is **on**, a program on it is closed within about a second, the student is
-told, and the card and `audit.log` say so. **Turn off** pauses a list, for example after class.
+told, and the details of the computer and `audit.log` say so. Its switch pauses a list, for example after class.
 
 - **Names** are the program's file name; case, folder and `.exe` do not matter. `*` stands for
   anything: `roblox*`. **Show** lists what is open on a computer to pick from (names only, no window
@@ -956,7 +985,7 @@ told, and the card and `audit.log` say so. **Turn off** pauses a list, for examp
   most programs does not help. On macOS the app's name works ("Roblox").
 - **Unsaved work** in a blocked program is lost.
 - **Not blockable:** parts of the system such as `explorer.exe`, and the agent itself. A program
-  of another user, and sometimes one that runs as administrator, cannot be closed; the card says so.
+  of another user, and sometimes one that runs as administrator, cannot be closed; the dashboard says so.
 - **Blocking `javaw`, `python` and the like** closes everything that runs in it.
 - **The server's own computer** is left out of groups and "all computers", as with schedules.
 - **Without the server** for 5 minutes, or when the agent stops, nothing is blocked any more. A
@@ -978,7 +1007,7 @@ to the real DNS server.
 1. Give the server's computer a **fixed address** (in the router), and let **port 53** (UDP and TCP)
    and **ports 80 and 443** (TCP) through its firewall. On Linux, ports below 1024 also need
    `sudo setcap cap_net_bind_service=+ep build/server` after each build. `systemd-resolved` may stay on.
-2. Press **Turn on** beside **Website filter**, under the block lists. It is off by default. The
+2. Turn on the switch of **Website filter**, under the lists. It is off by default. The
    pencil sets the real DNS server; left empty, it is the one the server's computer uses.
 3. **Student PCs with Windows set themselves up** when their agent runs as administrator, with
    `guard.exe` (built with the agent) beside `agent.exe`: as soon as the filter is on, and again
@@ -1011,7 +1040,7 @@ to the real DNS server.
 - **What the student sees:** a message from the agent, at most once in 10 minutes for a website. A
   page says so too for `http://`; with `https://` (nearly every website) the browser only says that
   it cannot connect, unless the **blocked page for https** is on, see below.
-- **Who it applies to** goes by the PC's address. The card shows the last blocked website, and
+- **Who it applies to** goes by the PC's address. The details of the computer show the last blocked website, and
   `audit.log` gets a line. Only blocked lookups are written down, never what else is visited. Which
   addresses a PC got is kept in memory for two hours, to end open connections when a website is blocked.
 - **A PC the server does not know** gets the lists for all computers. The server's own computer is
@@ -1065,7 +1094,7 @@ the file `layout.json` **in the same folder as the server executable** (for exam
 
 ### Editing in the dashboard
 
-Open **Room map** and press **Create seat map** (or **Edit map** when one exists). The map
+Open **Computers**, **Room map** and press **Create seat map** (or **Edit map** when one exists). The map
 is made of blocks on a grid:
 
 - **Seat:** one computer, one cell. Computers that are connected but not placed yet are
@@ -1112,7 +1141,7 @@ is read again on every page load.
 ## Privacy
  
 Intended for classrooms where users know the system is running. Screens are
-captured only while a logged-in teacher has the dashboard's cards or a view open. That
+captured only while a logged-in teacher has small pictures or a view open. That
 includes the small picture of every online computer. The student's computer shows a notice,
 the audit log has the start and stop, and nothing is recorded (see "Screen viewing"). Messages,
 locks and schedules (see "Host control") are logged the same way. An agent started with
