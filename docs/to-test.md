@@ -109,7 +109,7 @@ macOS 27 (Calculator, hidden again when opened again), Arch in a nested Hyprland
 Websites: python.org opens and example.com does not in Edge, Chrome and Firefox with the guard's policies on Windows 10.
 `tests/focus_test.py` on macOS and Arch, `tests/webfilter_test.py` on macOS.
 
-- [ ] Windows: a program running as administrator (should stay, and the card says "cannot be hidden")
+- [x] Windows: a program running as administrator stays, and the card says why (2026-12-21)
 - [ ] Windows: a full-screen game, and a program that puts itself back in front
 - [ ] Windows: the student account without administrator rights
 - [ ] Sway, and an X11 desktop

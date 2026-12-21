@@ -33,6 +33,7 @@ private:
   void run();
   void scan(const std::vector<std::string>&apps);
   void restore();
+  void tell(const std::string&app,const std::string&why);
   std::function<void(const std::string&,const std::string&)> told_;
   std::mutex mu_;
   std::condition_variable cv_;
@@ -40,7 +41,7 @@ private:
   bool end_=false,fresh_=false;
   std::thread th_;
   std::vector<fwin> hidden_;                 // run() only, like the rest
-  std::map<std::string,int> tries_;
+  std::map<std::string,std::pair<int,std::string>> tries_;   // window -> how often, program
   std::map<std::string,int64_t> last_;
   std::set<int> own_;
 };

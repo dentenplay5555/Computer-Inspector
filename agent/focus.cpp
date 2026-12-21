@@ -78,8 +78,16 @@ void Focus::restore() {
   for (size_t i=hidden_.size();i--;) focus_show(hidden_[i]);
   hidden_.clear(); tries_.clear(); last_.clear();
 }
+void Focus::tell(const std::string&app,const std::string&why) {
+  const int64_t t=mono_ms(); int64_t&last=last_[apps::norm(app)+(why.empty()?"":"!")];
+  if (last&&t-last<60000) return;
+  last=t;
+  std::cout<<"Focus mode: "<<app<<(why.empty()?" is hidden":" stays: "+why)<<std::endl;
+  if (why.empty()) desk_notify("Computer Inspector","ตอนนี้ใช้ "+app+" ไม่ได้ หน้าต่างถูกซ่อนไว้ งานไม่หาย\n"+app+" is hidden while focus mode is on. Nothing in it is lost.");
+  told_(app,why);
+}
 void Focus::scan(const std::vector<std::string>&rules) {
-  std::map<std::string,int> tries;
+  std::map<std::string,std::pair<int,std::string>> tries;
   for (auto&w:focus_windows()) {
     const proc&p=w.p;
     std::vector<std::string> names={apps::norm(p.name)};
@@ -88,18 +96,15 @@ void Focus::scan(const std::vector<std::string>&rules) {
     bool ok=false;
     for (auto&r:rules) for (auto&n:names) ok=ok||(!n.empty()&&apps::match(r,n));
     if (ok) continue;
-    const int n=tries[w.id]=tries_[w.id]+1;
+    const auto old=tries_.find(w.id);
+    const int n=old==tries_.end()?1:old->second.first+1;
+    tries[w.id]={n,p.name};
     focus_hide(w);
     if (std::none_of(hidden_.begin(),hidden_.end(),[&](const fwin&x){return x.id==w.id;})) hidden_.push_back(w);
     // still there after a while: windows does not let us, as it runs as administrator
-    const std::string why=n<8?"":"it cannot be hidden, it may run as administrator";
-    if (n>1&&n<8) continue;
-    const int64_t t=mono_ms(); int64_t&last=last_[names[0]+(why.empty()?"":"!")];
-    if (last&&t-last<60000) continue;
-    last=t;
-    std::cout<<"Focus mode: "<<p.name<<(why.empty()?" is hidden":" stays: "+why)<<std::endl;
-    if (why.empty()) desk_notify("Computer Inspector","ตอนนี้ใช้ "+p.name+" ไม่ได้ หน้าต่างถูกซ่อนไว้ งานไม่หาย\n"+p.name+" is hidden while focus mode is on. Nothing in it is lost.");
-    told_(p.name,why);
+    if (n==8) tell(p.name,"it cannot be hidden, it may run as administrator");
   }
+  // gone since the last look: only now it is sure
+  for (auto&[id,t]:tries_) if (t.first<8&&!tries.count(id)) tell(t.second,"");
   tries_=std::move(tries);
 }
