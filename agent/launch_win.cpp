@@ -15,6 +15,14 @@
 #include <memory>
 #include <thread>
 
+// with administrator rights
+bool elevated() {
+  HANDLE t=nullptr; TOKEN_ELEVATION e{}; DWORD n=0;
+  if (!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&t)) return true;
+  const bool ok=GetTokenInformation(t,TokenElevation,&e,sizeof e,&n);
+  CloseHandle(t);
+  return !ok||e.TokenIsElevated;
+}
 namespace {
 const GUID ENUM_ITEMS={0x94f60519,0x2850,0x4924,{0xaa,0x5a,0xd1,0x5e,0x84,0x86,0x80,0x39}};   // BHID_EnumItems
 std::string utf8(const wchar_t*w) {
@@ -57,13 +65,6 @@ std::vector<inst_app> list() {               // on a thread with com
     dir->Release();
   }
   return v;
-}
-bool elevated() {
-  HANDLE t=nullptr; TOKEN_ELEVATION e{}; DWORD n=0;
-  if (!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&t)) return true;
-  const bool ok=GetTokenInformation(t,TokenElevation,&e,sizeof e,&n);
-  CloseHandle(t);
-  return !ok||e.TokenIsElevated;
 }
 struct closing {std::set<DWORD> pids; int asked=0; bool denied=false;};
 BOOL CALLBACK inner(HWND w,LPARAM a) {        // the app inside a store app's frame

@@ -204,7 +204,7 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
       {"learn",h.learning(m.id,n)},
       {"name",m.name},{"desc",m.desc},
       {"cpu_model",m.cpu_model},{"cores",m.cores},{"ram_tot_mb",m.ram_tot_mb},
-      {"remote",m.remote},{"input",m.input},{"draw",m.draw},{"locked",m.locked},{"block",m.block},{"focus",m.focus},{"web",m.web},{"helper",m.helper},{"fs",m.fs},{"hfs",m.hfs},{"svc",m.svc},{"wake",m.wake},
+      {"remote",m.remote},{"input",m.input},{"draw",m.draw},{"locked",m.locked},{"block",m.block},{"focus",m.focus},{"web",m.web},{"ws",m.ws},{"ws_why",m.ws_why},{"ws_guard",m.ws_guard},{"helper",m.helper},{"fs",m.fs},{"hfs",m.hfs},{"svc",m.svc},{"wake",m.wake},
       {"hit",m.hit_at?json{{"app",m.hit},{"why",m.hit_why},{"at",m.hit_at},{"site",m.hit_site}}:json()}
     });
   }
@@ -944,6 +944,44 @@ void core::push_focus(const std::string&only) {
     }
     d.ws->send(m.dump(-1,' ',false,json::error_handler_t::replace));
   }
+}
+
+// ---------- windows computers and the website filter ----------
+void core::web_head(const std::string&id,const json&j) {
+  auto is=[&](const char*k){return j.contains(k)&&j[k]==true;};
+  std::lock_guard<std::mutex> lock(mu_);
+  if (!j.is_object()||!j.contains("why")||!j["why"].is_string()) {websets_.erase(id); return;}
+  if (removed_.count(id)) return;
+  webset w;
+  w.why=j["why"].get<std::string>().substr(0,100); w.on=is("on"); w.guard=is("guard"); w.has=is("has");
+  websets_[id]=w;
+}
+int core::push_webset(const std::vector<std::string>&ids,bool again,bool retry) {
+  {std::lock_guard<std::mutex> lock(web_mu_); if (!web_.running()) return 0;}   // the script asks it first
+  std::vector<std::shared_ptr<ix::WebSocket>> all;
+  if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
+  int n=0;
+  for (const auto&c:all) {
+    std::string id,ip;
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      auto it=conns_.find(c.get());
+      if (it==conns_.end()||!it->second.authed||it->second.helper) continue;
+      id=it->second.id; ip=it->second.ip;
+    }
+    if ((!ids.empty()&&!std::count(ids.begin(),ids.end(),id))||is_local(ip)) continue;
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      auto w=websets_.find(id);
+      if (w==websets_.end()||removed_.count(id)||!w->second.why.empty()||(w->second.since&&now_ms()-w->second.since<240000)) continue;
+      // by itself: once for each connection, and only what is missing
+      if (!again&&((w->second.tried&&!retry)||(w->second.on&&(w->second.guard||!w->second.has)))) continue;
+      w->second.tried=true; w->second.since=now_ms(); w->second.failed.clear();
+    }
+    c->send(json{{"type","web_setup"},{"http",http_port}}.dump());
+    n++;
+  }
+  return n;
 }
 
 // ---------- files for the computers ----------
@@ -1891,6 +1929,8 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       push_desk(c.id);
       push_blocks(c.id);
       push_focus(c.id);
+      web_head(c.id,j.contains("web_setup")?j["web_setup"]:json());
+      push_webset({c.id},false);
       push_files({c.id});
       if (locks) {
         std::string note,text=clean_message(str("lock_text"),note,MAX_LOCK_TEXT);
@@ -2014,6 +2054,16 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
     else if (type=="update_get"||type=="update_done") upd_msg(ws,type,j);
     else if (type=="ask"||type=="ask_file"||type=="hand") chat_msg(ws,ip,type,j);
     else if (type=="vote") poll_vote(ws,j);
+    else if (type=="web_setup_done") {
+      std::string note,why=j.contains("ok")&&j["ok"]==true?"":clean_message(str("failed"),note);
+      if (why.empty()&&!(j.contains("ok")&&j["ok"]==true)) why="failed";
+      if (why.size()>300) why.resize(300);
+      std::replace(why.begin(),why.end(),'\n',' ');
+      web_head(c.id,j);
+      {std::lock_guard<std::mutex> lock(mu_); auto&w=websets_[c.id]; w.failed=why; w.tried=true;}
+      log(why.empty()?lvl::info:lvl::warn,c.id+(why.empty()?" is set up for the website filter":" could not be set up for the website filter: "+why));
+      if (auth_) auth_->audit(ip,"website filter setup on "+c.id+": "+(why.empty()?"done":why));
+    }
     else if (type=="file_get") {
       if (!j.contains("at")||!j["at"].is_number_unsigned()) return;
       {std::lock_guard<std::mutex> lock(mu_); if (removed_.count(c.id)) return;}
@@ -2665,7 +2715,7 @@ static int role_for(bool post,const std::string&path) {
     {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
     {"/focus",TEACHER},{"/focus/run",TEACHER},{"/focus/delete",TEACHER},
     {"/blocklist",TEACHER},{"/blocklist/delete",TEACHER},{"/meta",TEACHER},{"/layout.json",TEACHER},
-    {"/forget",STAFF},{"/restore",STAFF},{"/revoke",STAFF},{"/fs",STAFF},{"/fs/read",STAFF},{"/webfilter",STAFF}};
+    {"/forget",STAFF},{"/restore",STAFF},{"/revoke",STAFF},{"/fs",STAFF},{"/fs/read",STAFF},{"/webfilter",STAFF},{"/websetup",STAFF}};
   const auto&m=post?POST:GET;
   auto it=m.find(path);
   return it==m.end()?ADMIN:it->second;
@@ -3004,9 +3054,19 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     const std::string dns=str("dns"),why=set_web(on,dns);
     if (!why.empty()) return reply(400,"Bad Request",{{"error",why}});
     push_focus();                            // the students are told which websites
+    if (on) push_webset({},false,true);
     auth_->audit(by,std::string("website filter ")+(on?"on":"off")+(dns.empty()?"":", real dns "+dns));
     const web_state w=web();
     return reply(200,"OK",{{"ok",true},{"web",{{"on",w.on},{"running",w.running},{"ip",w.ip},{"dns",w.dns},{"err",w.err},{"up",w.up}}}});
+  }
+  if (post&&u=="/websetup") {                // again, for one computer or all
+    const std::string id=str("id");
+    if (id.empty()&&!(j.contains("all")&&j["all"]==true)) return reply(400,"Bad Request",{{"error","unknown target"}});
+    {std::lock_guard<std::mutex> lock(web_mu_); if (!web_.running()) return reply(409,"Conflict",{{"error","off"}});}
+    const int n=push_webset(id.empty()?std::vector<std::string>{}:std::vector<std::string>{id},true);
+    if (!n) return reply(409,"Conflict",{{"error","none"}});
+    auth_->audit(by,"website filter setup of "+(id.empty()?std::to_string(n)+" computers":id)+" started");
+    return reply(200,"OK",{{"ok",true},{"n",n}});
   }
   if (post&&u=="/blocklist/delete") {
     const std::string id=str("id");
@@ -3463,6 +3523,16 @@ std::vector<mah> core::machines() const {
     auto a=addr_.find(id);
     auto w=a==addr_.end()?web_seen_.end():web_seen_.find(a->second);
     v.back().web=w!=web_seen_.end()&&now_ms()-w->second<3600000;
+    if (m.os=="windows") {
+      auto s=websets_.find(id); auto&x=v.back();
+      const bool own=a!=addr_.end()&&(is_loopback(a->second)||(!net_.net_ip.empty()&&a->second==net_.net_ip));
+      if (own||s==websets_.end()) x.ws=own?"own":"old";
+      else {
+        const webset&q=s->second; const bool slow=q.since&&now_ms()-q.since>240000;
+        x.ws_guard=q.guard; x.ws_why=slow?"no answer":q.why.empty()?q.failed:q.why;
+        x.ws=q.since&&!slow?"run":q.on?"ok":!q.why.empty()?"no":!x.ws_why.empty()?"bad":"todo";
+      }
+    }
   }
   return v;
 }

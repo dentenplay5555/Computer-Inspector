@@ -85,6 +85,7 @@ class Pc(Agent):
         self.hue = self.rnd.random()
         self.open = self.rnd.sample(PROGRAMS[osname], 2)
         self.locked, self.words, self.block = False, "", []
+        self.web = {"why": "", "on": False, "guard": False, "has": True}    # set up for the website filter
         self.away = 0                       # shut down: until then (inf: for good)
         self.offline()
 
@@ -107,7 +108,8 @@ class Pc(Agent):
                   "thumb": True, "remote": False, "input": False, "draw": False,
                   "locked": self.locked, **({"lock_text": self.words} if self.locked else {}),
                   "block": True, "focus": "", "fs": True, "files": True, "desk": True, "poll": True,
-                  "build": {"sha": hashlib.sha256(b"virtual agent").hexdigest(), "os": self.os, "arch": "x64", "why": "a virtual agent"}})
+                  "build": {"sha": hashlib.sha256(b"virtual agent").hexdigest(), "os": self.os, "arch": "x64", "why": "a virtual agent"},
+                  **({"web_setup": self.web} if self.os == "windows" else {})})
 
     def later(self, s, f):
         self.todo.append((time.time() + s, f))
@@ -146,6 +148,9 @@ class Pc(Agent):
         elif t == "files":
             for f in m["list"]:
                 self.later(self.rnd.uniform(1, 4), lambda f=f: self.put({"type": "file_done", "f": f["f"], "ok": True, "why": "", "name": f["name"]}))
+        elif t == "web_setup":
+            self.web.update(on=True, guard=True)
+            self.later(self.rnd.uniform(2, 5), lambda: self.put({"type": "web_setup_done", "ok": True, **self.web}))
         elif t == "fs": self.put({"type": "fs_ack", "n": m["n"], "ok": False, "why": "a virtual agent has no files"})
         elif t == "control": self.control(m)
         else: super()._handle(m)

@@ -20,6 +20,9 @@ std::string quit_app(const std::string&name,bool force);
 bool app_open(const std::string&name);
 // the system's part: asks these to close; "" or why not
 std::string ask_close(const std::vector<proc>&v);
+#ifdef _WIN32
+bool elevated();                             // this agent runs as administrator
+#endif
 #ifdef __APPLE__
 bool mac_quit(int pid);                      // false: not an app that can be asked
 #endif

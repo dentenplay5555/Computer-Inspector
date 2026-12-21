@@ -25,6 +25,9 @@
 #include "common/updater.hpp"
 #include "common/build_mark.hpp"
 #include "events.hpp"
+#ifdef _WIN32
+#include "webset.hpp"
+#endif
 #include "remote.hpp"
 #include "screens.hpp"
 #include "common/tlspin.hpp"
@@ -70,6 +73,7 @@ int main(int argc, char *argv[]) {
   bool no_view=false;                    // --no-view: refuse screen viewing
   bool no_remote=false;                  // --no-remote: refuse the full-resolution view
   bool no_control=false;                 // --no-control: refuse messages, locking, shutdown, blocking programs, mouse and keyboard
+  [[maybe_unused]] bool no_web_setup=false;   // --no-web-setup: does not point windows at the website filter by itself
   for (int i=1;i<argc;i++) {
     if (std::string(argv[i])=="--server"&&i+1<argc) surl=argv[++i];
     else if (std::string(argv[i])=="--id"&&i+1<argc) {
@@ -103,6 +107,7 @@ int main(int argc, char *argv[]) {
     else if (std::string(argv[i])=="--no-view") no_view=true;
     else if (std::string(argv[i])=="--no-control") no_control=true;
     else if (std::string(argv[i])=="--no-remote") no_remote=true;
+    else if (std::string(argv[i])=="--no-web-setup") no_web_setup=true;
     else if (std::string(argv[i])=="--monitor"&&i+1<argc) set_monitor(argv[++i]);
     else if (std::string(argv[i])=="--pin-file"&&i+1<argc) {
       // on the server pc itself: take the pin from the server's certificate file
@@ -219,7 +224,10 @@ int main(int argc, char *argv[]) {
   // the file manager, with the student's rights
   Filer filer([&ws](const std::string&s){ws.send(s);},[&ws](const std::string&s){ws.sendBinary(s);},to_trash);
   const std::string focus_no=focus_cannot();   // asked once: from the focus thread after this
-  auto send_head=[&focus_no,&updater,&ws,&id,&host,&remote,&locked,&lock_words,&lm,&no_control] {
+#ifdef _WIN32
+  WebSet webset(host,pin,no_control?"no-control":no_web_setup?"no-web-setup":"",[&ws](const json&a){ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));});
+#endif
+  auto send_head=[&] {
     json a;
     uint64_t tot=0,av=0;
     if(remem(tot,av)) tot=0;
@@ -245,6 +253,9 @@ int main(int argc, char *argv[]) {
     a["files"]=true;                        // takes files, or says why not
     a["desk"]=!no_control;                  // has the student's page
     a["poll"]=!no_control;                  // which shows polls too
+#ifdef _WIN32
+    a["web_setup"]=webset.state();          // is it set up for the website filter
+#endif
     a["build"]={{"sha",updater.sha()},{"os",CI_OS},{"arch",CI_ARCH},{"why",no_control?"no-control":updater.cannot()}};
     if (!updater.failed().empty()) {a["update_failed"]=updater.failed(); updater.told();}
     try {
@@ -347,6 +358,11 @@ int main(int argc, char *argv[]) {
           updater.begin(m["sha"].get<std::string>(),m["size"].get<uint64_t>());
         } else if (type=="desk") {
           if (authed&&!no_control) page.set(m);
+#ifdef _WIN32
+        } else if (type=="web_setup") {
+          // where to is never the server's choice: always to this one, which is pinned
+          if (authed) webset.run(m.contains("http")&&m["http"].is_number_unsigned()&&m["http"].get<uint64_t>()<65536?m["http"].get<int>():8081);
+#endif
         } else if (type=="ask_ack") {
           if (authed) page.ack(m);
         } else if (type=="restart") {
