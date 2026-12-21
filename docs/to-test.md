@@ -147,6 +147,13 @@ The dashboard and the student's page in a browser, both languages, light, dark a
 - [ ] macOS: whether it asks for access to the Desktop folder for the shortcut
 - [ ] Two students signed in at the same Windows computer
 
+The icon beside the clock (2026-12-21): `tests/chat_test.py` on macOS and Arch (with a D-Bus of its own; Waybar registers it).
+Windows 10 as a student: shown, a click opens the page.
+
+- [ ] KDE, and GNOME with AppIndicator
+- [ ] Windows: after Explorer was started again, at a real sign-in, and with an agent started as administrator
+- [ ] macOS: a menu bar that is full, or a Mac with a notch
+
 ## Agents that start by themselves
 
 Done (2026-12-21): `tests/autostart_test.py` on macOS and Arch. Windows 10 as a student: entered, the entered command

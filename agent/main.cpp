@@ -19,6 +19,7 @@
 #include "launch.hpp"
 #include "receive.hpp"
 #include "page.hpp"
+#include "tray.hpp"
 #include "focus.hpp"
 #include "trash.hpp"
 #include "netid.hpp"
@@ -56,6 +57,7 @@ int main(int argc, char *argv[]) {
   if (argc==2&&std::string(argv[1])=="--build-info") {std::cout<<CI_MARK("agent")<<std::endl; return 0;}
 #ifdef __APPLE__
   if (argc==2&&std::string(argv[1])=="--banner-window") return banner_main();
+  if (argc==2&&std::string(argv[1])=="--tray-window") return tray_main();
 #endif
 #ifndef _WIN32
   if ((argc==2||argc==3)&&std::string(argv[1])=="--lock-window") return lock_main(argc==3?argv[2]:"");

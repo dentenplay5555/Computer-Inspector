@@ -24,6 +24,7 @@ private:
   void open();
   void close();
   void shortcut(bool on);
+  void icon();                               // in the notification area
   std::string asked_;                        // the last poll that was shown
   std::function<void(const std::string&)> text_,bin_;
   std::mutex life_;                          // opening and closing
@@ -32,6 +33,7 @@ private:
   nlohmann::json state_; uint64_t last_=0,n_=0; bool first_=true;
   std::map<uint64_t,nlohmann::json> wait_;   // null: no answer yet
   std::atomic<bool> online_{false},ending_{false};
+  std::atomic<bool> tray_{false},news_{false};   // the icon is there; an answer was not seen yet
   std::atomic<int64_t> looked_{0};           // when the page was last in front
 };
 extern const char*const PAGE_HTML;           // page_html.cpp
