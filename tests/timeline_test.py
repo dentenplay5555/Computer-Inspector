@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests the timeline and the notifications on a copy of build/server in a temporary folder,
-with pretend computers. Needs ports 8080 and 8081 free. --keep leaves the server running.
+with pretend computers. Needs ports 8080 and 8081 free
+(CI_PORT=8280: 8280 and 8281). --keep leaves the server running.
 Only the Python standard library is used.
 """
 import http.client, json, os, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.parse
@@ -13,7 +14,8 @@ def check(what, ok, more=""):
     bad += not ok
     print(("ok    " if ok else "WRONG ") + what + (f"  [{more}]" if more != "" and not ok else ""), flush=True)
 
-for port in (8080, 8081):
+PORT = int(os.environ.get("CI_PORT", 8080)); HTTP = PORT + 1
+for port in (PORT, HTTP):
     with socket.socket() as k:
         if k.connect_ex(("127.0.0.1", port)) == 0: sys.exit(f"port {port} is in use: a server is running already")
 tmp = tempfile.mkdtemp(prefix="ci-tl-")
@@ -22,14 +24,14 @@ shutil.copytree(os.path.join(BUILD, "..", "dashboard"), os.path.join(tmp, "dashb
 subprocess.run([exe, "--set-password"], input="test-password\ntest-password\n", text=True, stdout=subprocess.DEVNULL, check=True)
 srv = None; cookie = ""
 def call(path, body=None):
-    c = http.client.HTTPSConnection("127.0.0.1", 8081, context=TLS, timeout=8)
+    c = http.client.HTTPSConnection("127.0.0.1", HTTP, context=TLS, timeout=8)
     c.request("POST" if body is not None else "GET", path, None if body is None else json.dumps(body), {"Content-Type": "application/json", "Cookie": cookie})
     r = c.getresponse(); d = r.read(); c.close()
     return (r.status, json.loads(d) if d else None), dict(r.getheaders())
 def api(path, body=None): return call(path, body)[0]
 def start():
     global srv, cookie
-    srv = subprocess.Popen([exe], cwd=tmp, stdout=open(os.path.join(tmp, "log"), "a"), stderr=subprocess.STDOUT)
+    srv = subprocess.Popen([exe, "--port", str(PORT), "--http-port", str(HTTP)], cwd=tmp, stdout=open(os.path.join(tmp, "log"), "a"), stderr=subprocess.STDOUT)
     for _ in range(50):
         time.sleep(.2)
         try:
@@ -42,7 +44,7 @@ def notices(): time.sleep(1.3); return api("/snapshot")[1]["notices"]
 class Pc:
     def __init__(self, aid, disk=40):
         self.disk, self.on = disk, True
-        self.a = Agent("127.0.0.1", 8080, pin, aid, store, join).connect()
+        self.a = Agent("127.0.0.1", PORT, pin, aid, store, join).connect()
         self.a.ws.send(json.dumps({"type": "head", "cpu_model": "test", "core": 4, "ram_tot_mb": 8000, "block": True, "locked": False}))
         threading.Thread(target=self.run, daemon=True).start()
     def run(self):
@@ -64,7 +66,7 @@ try:
     a, b = Pc("LAB-1"), Pc("LAB-10", disk=97)
     time.sleep(2.2)
     on = api("/snapshot")[1]["notify"]
-    check("which are on at first", on == {"off": True, "restart": True, "crash": True, "storage": True, "uac": True, "login": True, "ask": True, "hand": True, "app": False, "offline": False, "block": False}, on)
+    check("which are on at first", on == {"off": True, "restart": True, "crash": True, "storage": True, "uac": True, "login": True, "ask": True, "hand": True, "many": True, "app": False, "offline": False, "block": False}, on)
     n = notices()
     check("full disk: told once", [(x["pc"], x["what"]) for x in n if x["kind"] == "storage"] == [("LAB-10", "97% full")], n)
     now = int(time.time() * 1000)

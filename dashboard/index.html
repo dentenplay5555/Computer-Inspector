@@ -771,6 +771,14 @@
     #updlg .bad { color: var(--crit); }
     #uppcs .who .small { display: block; }
     /* services */
+    #prdlg, #ivdlg { width: min(980px, calc(100vw - 32px)); } #nwdlg { width: min(720px, calc(100vw - 32px)); }
+    #prbody, #nwbody, #ivbody { max-height: 60vh; overflow: auto; margin-top: 12px; }
+    #prbody td:first-child { white-space: normal; min-width: 200px; overflow-wrap: anywhere; } #prbody .small, #ivbody .small { display: block; }
+    #prbody .bad, #nwbody .bad { color: var(--crit); font-weight: 600; } #nwbody .fair { color: var(--warn); font-weight: 600; } #nwbody .good { color: var(--ok); font-weight: 600; }
+    #nwbody h3, #ivbody h3 { margin: 18px 0 6px; font-size: 15px; } #nwbody .sum { margin: 0 0 8px; font-weight: 600; }
+    #p-inv .mbar { align-items: end; } #p-inv .mbar label { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; } #p-inv .mbar .btn { min-height: 44px; } #p-inv td .linkbtn { min-height: 0; padding: 0; } #p-inv .rep td { white-space: normal; min-width: 90px; vertical-align: top; }
+    #ivres h3 { margin: 16px 0 4px; font-size: 15px; } #ivres p { margin: 0; overflow-wrap: anywhere; }
+    #ivbody dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0; } #ivbody dt { color: var(--muted); } #ivbody dd { margin: 0; overflow-wrap: anywhere; }
     #svdlg { width: min(760px, calc(100vw - 32px)); }
     #svlist { margin: 12px 0 0; border: 1px solid var(--line); border-radius: 8px; height: min(46vh, 440px); overflow: auto; }
     #svlist label { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 0 8px; min-height: 44px; margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--line); font-weight: 400; cursor: pointer; }
@@ -788,7 +796,7 @@
     /* timeline */
     .tlbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 8px 12px; align-items: end; margin-bottom: 16px; }
     .tlbar label { display: block; font-size: 14px; margin: 0 0 4px; }
-    .tlbar select, .tlbar input { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--off-line); border-radius: 8px; background: var(--bg); color: var(--text); color-scheme: inherit; font: inherit; }
+    #p-inv .mbar select, #p-inv .mbar input, .tlbar select, .tlbar input { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--off-line); border-radius: 8px; background: var(--bg); color: var(--text); color-scheme: inherit; font: inherit; }
     #tlist h2 { margin: 20px 0 8px; font-size: 16px; }
     #tlist h2:first-child { margin-top: 0; }
     #tlist ol { list-style: none; margin: 0; padding: 0; }
@@ -933,6 +941,7 @@
         </div>
         <div class="panel" id="psched"></div>
       </section>
+      <section id="p-inv" hidden></section>
       <section id="p-time" hidden>
         <form class="tlbar" id="tform">
           <div><label for="tcat" id="tcatl"></label><select id="tcat"></select></div>
@@ -1266,6 +1275,26 @@
       </form>
       <input type="file" id="xpick" multiple hidden>
       <p class="small" id="xstat" role="status"></p>
+    </dialog>
+    <dialog class="ask" id="prdlg" aria-labelledby="prq">
+      <div class="rbar"><h2 id="prq"></h2><button type="button" class="btn" id="prfresh"></button><button type="button" class="btn" id="prclose"></button></div>
+      <div class="mbar">
+        <div><label for="prsort" id="prsortl"></label><select id="prsort"></select></div>
+        <label class="sw" for="prlive"><span id="prlivel"></span><input type="checkbox" role="switch" id="prlive"></label>
+      </div>
+      <div id="prbody" class="rep" tabindex="0" role="group" aria-labelledby="prq"></div>
+      <p class="small" id="prstat" role="status"></p><p class="small" id="prhint"></p>
+    </dialog>
+    <dialog class="ask" id="nwdlg" aria-labelledby="nwq">
+      <div class="rbar"><h2 id="nwq"></h2><button type="button" class="btn" id="nwfresh"></button><button type="button" class="btn" id="nwclose"></button></div>
+      <div id="nwbody" class="rep" tabindex="0" role="group" aria-labelledby="nwq"></div>
+      <p class="small" id="nwstat" role="status"></p>
+    </dialog>
+    <dialog class="ask" id="ivdlg" aria-labelledby="ivq">
+      <div class="rbar"><h2 id="ivq"></h2><button type="button" class="btn" id="ivfresh"></button><button type="button" class="btn" id="ivclose"></button></div>
+      <div class="mbar"><div><label for="ivfilter" id="ivfilterl"></label><input type="text" id="ivfilter" autocomplete="off" spellcheck="false" autocapitalize="off"></div></div>
+      <div id="ivbody" class="rep" tabindex="0" role="group" aria-labelledby="ivq"></div>
+      <p class="small" id="ivstat" role="status"></p>
     </dialog>
     <dialog class="ask" id="svdlg" aria-labelledby="svq">
       <div class="rbar">
@@ -1706,7 +1735,7 @@
     tlCats: { "": "ทุกเหตุการณ์", pc: "เหตุการณ์ของเครื่อง", block: "การจำกัดการเข้าถึง", control: "ข้อความ การล็อก และกำหนดเวลา", view: "การรับชมและควบคุมหน้าจอ", term: "เทอร์มินัลระยะไกล", login: "การเข้าสู่ระบบ", agent: "agent และคีย์", setup: "การตั้งค่าอื่น" },
     nTitle: "การแจ้งเตือน", nSet: "แจ้งเตือนเมื่อ", nHint: "มีผลกับผู้ใช้ทุกคนของแดชบอร์ดนี้ ไทม์ไลน์จะบันทึกทุกเหตุการณ์แม้ปิดการแจ้งเตือน", nNone: "ยังไม่มีการแจ้งเตือน", nBell: n => n ? `การแจ้งเตือนใหม่ ${n} รายการ` : "การแจ้งเตือน",
     nDesk: "แสดงการแจ้งเตือนบนเดสก์ท็อปของเครื่องนี้ด้วย เมื่อหน้านี้ไม่ได้อยู่ด้านหน้า", nDeskNo: "เบราว์เซอร์นี้ไม่อนุญาตการแจ้งเตือนบนเดสก์ท็อป", nOpen: "เปิดไทม์ไลน์", nFail: "ไม่สามารถบันทึกข้อมูลได้", nMany: (n, s) => `${s} (${n} รายการ)`,
-    nKind: { off: "เครื่องปิดการทำงาน", restart: "เครื่องรีสตาร์ต", crash: "เครื่องดับผิดปกติหรือเกิดจอฟ้า", storage: "พื้นที่ดิสก์ใกล้เต็ม", uac: "Windows ขอสิทธิผู้ดูแลระบบ (UAC)", login: "ระบุรหัสผ่านแดชบอร์ดไม่ถูกต้อง", app: "โปรแกรมไม่ตอบสนองหรือหยุดทำงาน", offline: "เครื่องขาดการเชื่อมต่อ", block: "มีการจำกัดการเข้าถึงโปรแกรมหรือเว็บไซต์" },
+    nKind: { off: "เครื่องปิดการทำงาน", restart: "เครื่องรีสตาร์ต", crash: "เครื่องดับผิดปกติหรือเกิดจอฟ้า", storage: "พื้นที่ดิสก์ใกล้เต็ม", uac: "Windows ขอสิทธิผู้ดูแลระบบ (UAC)", login: "ระบุรหัสผ่านแดชบอร์ดไม่ถูกต้อง", app: "โปรแกรมไม่ตอบสนองหรือหยุดทำงาน", offline: "เครื่องขาดการเชื่อมต่อ", many: "หลายเครื่องขาดการเชื่อมต่อพร้อมกัน", block: "มีการจำกัดการเข้าถึงโปรแกรมหรือเว็บไซต์" },
     evText: (k, p, w) => ({ off: `${p} กำลังปิดเครื่อง`, restart: `${p} กำลังรีสตาร์ต`, signout: `${p} ออกจากระบบ Windows`, on: `${p} กลับมาเชื่อมต่อแล้ว`, offline: `${p} ขาดการเชื่อมต่อ`,
       crash: /^blue screen/.test(w) ? `${p} เกิดจอฟ้า (${w.slice(12)}) และเริ่มทำงานใหม่แล้ว` : `${p} ดับโดยไม่ได้ปิดเครื่องตามขั้นตอนปกติ (ไฟฟ้าดับ เครื่องค้าง หรือมีการกดปุ่มเปิดปิด) และเริ่มทำงานใหม่แล้ว`,
       app: `${w.replace(/ crashed$/, " หยุดทำงาน").replace(/ stopped responding$/, " ไม่ตอบสนอง")} บน ${p}`, storage: `พื้นที่ดิสก์ของ ${p} ใกล้เต็ม (${parseInt(w, 10)}%)`,
@@ -1719,7 +1748,7 @@
     tlCats: { "": "All events", pc: "What happened on computers", block: "Access restrictions", control: "Messages, locks and schedules", view: "Viewing and control", term: "Remote terminal", login: "Logins", agent: "Agents and keys", setup: "Other settings" },
     nTitle: "Notifications", nSet: "Notify about", nHint: "For everyone who uses this dashboard. The timeline has every event, also the ones turned off here.", nNone: "No notifications yet", nBell: n => n ? `Notifications, ${n} new` : "Notifications",
     nDesk: "Also on this computer's desktop, while this page is not in front", nDeskNo: "This browser does not allow desktop notifications", nOpen: "Open the timeline", nFail: "Could not save", nMany: (n, s) => `${s} (${n} times)`,
-    nKind: { off: "A computer shuts down", restart: "A computer restarts", crash: "A computer crashed or lost power", storage: "Storage is nearly full", uac: "Windows asks for an administrator (UAC)", login: "A wrong dashboard password", app: "A program crashes or hangs", offline: "A computer loses its connection", block: "Access to a program or website was restricted" },
+    nKind: { off: "A computer shuts down", restart: "A computer restarts", crash: "A computer crashed or lost power", storage: "Storage is nearly full", uac: "Windows asks for an administrator (UAC)", login: "A wrong dashboard password", app: "A program crashes or hangs", offline: "A computer loses its connection", many: "Several computers lose their connection at the same time", block: "Access to a program or website was restricted" },
     evText: (k, p, w) => ({ off: `${p} is shutting down`, restart: `${p} is restarting`, signout: `${p} was signed out`, on: `${p} is connected again`, offline: `${p} lost its connection`,
       crash: /^blue screen/.test(w) ? `${p} had a blue screen (${w.slice(12)}) and is on again` : `${p} went off without shutting down (power cut, freeze or power button) and is on again`,
       app: `${w} on ${p}`, storage: `Storage on ${p} is nearly full (${parseInt(w, 10)}%)`,
@@ -1863,8 +1892,8 @@
   }
   // simple stroke icons drawn for this page (24x24 grid)
   Object.assign(TXT.th, {
-    nav: { "": "ทั่วไป", room: "ห้องเรียน", manage: "การจัดการ", sys: "ระบบ", home: "ภาพรวม", pcs: "เครื่องคอมพิวเตอร์", class: "กิจกรรมในชั้นเรียน", limit: "การจำกัดการเข้าถึง", power: "การเปิดและปิดเครื่อง", time: "ไทม์ไลน์", set: "การตั้งค่า" },
-    navSub: { pcs: "เลือกเครื่องเพื่อดูรายละเอียดและคำสั่งทั้งหมด", class: "ข้อความจากนักเรียน โหมดโฟกัส และแบบสำรวจ", limit: "โปรแกรมและเว็บไซต์ที่นักเรียนไม่สามารถใช้งานได้", power: "ปิดเครื่อง รีสตาร์ต หรือเปิดเครื่อง ทันทีหรือตามกำหนดเวลา", time: "เหตุการณ์ทั้งหมด เรียงจากล่าสุด", set: "บัญชี การแสดงผล และการดูแลระบบ" },
+    nav: { "": "ทั่วไป", room: "ห้องเรียน", manage: "การจัดการ", sys: "ระบบ", home: "ภาพรวม", pcs: "เครื่องคอมพิวเตอร์", class: "กิจกรรมในชั้นเรียน", inv: "ทะเบียนเครื่อง", limit: "การจำกัดการเข้าถึง", power: "การเปิดและปิดเครื่อง", time: "ไทม์ไลน์", set: "การตั้งค่า" },
+    navSub: { pcs: "เลือกเครื่องเพื่อดูรายละเอียดและคำสั่งทั้งหมด", class: "ข้อความจากนักเรียน โหมดโฟกัส และแบบสำรวจ", limit: "โปรแกรมและเว็บไซต์ที่นักเรียนไม่สามารถใช้งานได้", power: "ปิดเครื่อง รีสตาร์ต หรือเปิดเครื่อง ทันทีหรือตามกำหนดเวลา", inv: "ฮาร์ดแวร์และโปรแกรมของทุกเครื่อง", time: "เหตุการณ์ทั้งหมด เรียงจากล่าสุด", set: "บัญชี การแสดงผล และการดูแลระบบ" },
     navMenu: "เมนู", navLabel: "เมนูหลัก",
     hello: (h, n) => `${h < 12 ? "สวัสดีตอนเช้า" : h < 17 ? "สวัสดีตอนบ่าย" : "สวัสดีตอนเย็น"}${n ? ` ${n}` : ""}`,
     hmOn: (a, b) => [`<b>${a}</b> จาก ${b} เครื่องเชื่อมต่ออยู่`], hmNow: "ขณะนี้ในชั้นเรียน", hmQuiet: "ยังไม่มีกิจกรรมในชั้นเรียนขณะนี้",
@@ -1899,8 +1928,8 @@
     sortBy: n => `เรียงตาม${n}`,
   });
   Object.assign(TXT.en, {
-    nav: { "": "General", room: "Classroom", manage: "Management", sys: "System", home: "Overview", pcs: "Computers", class: "Class activities", limit: "Access restrictions", power: "Power", time: "Timeline", set: "Settings" },
-    navSub: { pcs: "Select a computer to see its details and everything that can be done with it", class: "Messages from students, focus mode and polls", limit: "Programs and websites that students cannot use", power: "Shut down, restart or turn on computers, now or at a set time", time: "Everything that happened, newest first", set: "Account, appearance and administration" },
+    nav: { "": "General", room: "Classroom", manage: "Management", sys: "System", home: "Overview", pcs: "Computers", class: "Class activities", inv: "Inventory", limit: "Access restrictions", power: "Power", time: "Timeline", set: "Settings" },
+    navSub: { pcs: "Select a computer to see its details and everything that can be done with it", class: "Messages from students, focus mode and polls", limit: "Programs and websites that students cannot use", power: "Shut down, restart or turn on computers, now or at a set time", inv: "The hardware and programs of every computer", time: "Everything that happened, newest first", set: "Account, appearance and administration" },
     navMenu: "Menu", navLabel: "Main menu",
     hello: (h, n) => `${h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"}${n ? `, ${n}` : ""}`,
     hmOn: (a, b) => [`<b>${a}</b> of ${b} computer${b === 1 ? "" : "s"} connected`], hmNow: "In class now", hmQuiet: "No class activity at the moment",
@@ -2106,8 +2135,8 @@
   }
 
   // ---- which page. the address ends in #pcs and so on, so back and reload work
-  const PAGES = ["home", "pcs", "class", "limit", "power", "time", "set"], NAV = [["", ["home"]], ["room", ["pcs", "class"]], ["manage", ["limit", "power", "time"]], ["sys", ["set"]]];
-  const NAV_ICON = { home: "home", pcs: "screen", class: "class", limit: "shield", power: "power", time: "time", set: "gear" };
+  const PAGES = ["home", "pcs", "class", "limit", "power", "inv", "time", "set"], NAV = [["", ["home"]], ["room", ["pcs", "class"]], ["manage", ["limit", "power", "inv", "time"]], ["sys", ["set"]]];
+  const NAV_ICON = { home: "home", pcs: "screen", class: "class", limit: "shield", power: "power", inv: "list", time: "time", set: "gear" };
   const hashPage = () => PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "";
   let page = hashPage() || "home";
   async function go(p, focus) {
@@ -2288,11 +2317,21 @@
       <div class="sub">${stTag(m)}${m.locked ? lockTag() : ""}${handTag(m)}${g.tag ? `<span${g.title}>${g.tag}</span>` : ""}${off ? `<span class="small">${esc(T.noData(fmtDur(m.age)))}</span>` : ""}</div>
       ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ""}${off ? "" : picBtn(m)}${hitHTML(m)}
       ${!can ? "" : `<h3>${esc(T.pnClass)}</h3><div class="acts">${off ? "" : b("msg", "message", T.msgBtn) + b("file", "file", T.fiBtn)}${chats() && (c.all || (chats().on && !off)) ? b("chat", "class", c.fresh ? `${T.chBtn} (${c.fresh})` : T.chBtn) : ""}${off && !m.locked ? "" : b("lock", m.locked ? "unlock" : "lock", m.locked ? T.unlockBtn : T.lockBtn, W.has("lock:" + id))}${c.hand && !off ? b("hlow", "hand", T.chLow) : ""}</div>
-      ${off || !(admin || (staff && m.fs)) ? "" : `<h3>${esc(T.pnTech)}</h3><div class="acts">${staff && (m.fs || (admin && m.hfs)) ? b("fman", "folder", T.fmBtn) : ""}${admin ? b("apps", "apps", T.paBtn) + b("term", "term", T.tmBtn) + (m.svc ? b("serv", "serv", T.svBtn) : "") : ""}</div>`}
+      ${off || !(admin || (staff && (m.fs || m.look))) ? "" : `<h3>${esc(T.pnTech)}</h3><div class="acts">${staff && m.look ? b("proc", "poll", T.prBtn) + b("netw", "wake", T.nwBtn) + b("inve", "list", T.ivBtn) : ""}${staff && (m.fs || (admin && m.hfs)) ? b("fman", "folder", T.fmBtn) : ""}${admin ? b("apps", "apps", T.paBtn) + b("term", "term", T.tmBtn) + (m.svc ? b("serv", "serv", T.svBtn) : "") : ""}</div>`}
       ${off && !m.wake ? "" : `<h3>${esc(T.pnPower)}</h3><div class="acts">${off ? b("wake", "wake", T.wkBtn, W.has("wake:" + id)) : b("pwoff", "power", T.pwOff) + b("pwre", "restart", T.pwRe) + (schedules() && staff ? b("sch", "clock", T.schBtn) : "")}</div>`}`}
       ${off ? "" : `<h3>${esc(T.pnLoad)}</h3>${meter("CPU", m.cpu, 80, 90)}${meter("RAM", m.ram, 80, 90)}${meter(T.thDisk, m.disk, 85, 95)}<p class="small">${esc(T.down)} ${Number(m.rx).toFixed(1)} KB/s · ${esc(T.up)} ${Number(m.tx).toFixed(1)} KB/s</p>
       <h3>${esc(T.pnHist)}</h3>${histBlock(m)}`}
+      ${healthHTML(m, off)}
       <h3>${esc(T.pnSpec)}</h3><dl>${spec.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`);
+  }
+  function healthHTML(m, off) {
+    const T = t(), h = !off && m.health || {}, b = h.bat, v = [];
+    if (!("crashes" in m)) return "";
+    if (h.up) v.push([T.hlUp, fmtDur(h.up * 1000)]);
+    if (h.temp) v.push([T.hlTemp, `${h.temp} °C`, h.temp >= 90 ? "gbad" : ""]);
+    if (b) { v.push([T.hlBat, T.hlBatV(b.per, b.plug)]); if (b.health) v.push([T.hlWear, T.hlWearV(b.health, b.cycles), b.health < 60 ? "gbad" : ""]); }
+    v.push([T.hlCrash, T.hlCrashV(m.crashes, srvTime(m.crash_at)), m.crashes ? "gbad" : ""], [T.hlHang, T.hlHangV(m.hangs)]);
+    return `<h3>${esc(T.pnHealth)}</h3><dl>${v.map(([k, x, c]) => `<dt>${esc(k)}</dt><dd class="${c || ""}">${esc(x)}</dd>`).join("")}</dl>`;
   }
   let paneFrom = null;
   function openPane(id, key) {
@@ -3265,7 +3304,7 @@
     // sidebar and title
     const hands = chats() ? lastDt.machines.filter(m => online(m) && chatOf(m.id).hand).length + lastDt.machines.reduce((a, m) => a + chatOf(m.id).fresh, 0) : 0;
     $("nav").setAttribute("aria-label", T.navLabel);
-    setHTML($("nav"), NAV.map(([g, l]) => `<h2>${esc(T.nav[g])}</h2>${l.map(p => `<button type="button" data-key="go:${p}"${p === page ? ' aria-current="page"' : ""}>${ICON[NAV_ICON[p]]}<span>${esc(T.nav[p])}</span>${p === "class" && hands ? `<span class="num">${hands}</span>` : ""}</button>`).join("")}`).join(""));
+    setHTML($("nav"), NAV.map(([g, l]) => `<h2>${esc(T.nav[g])}</h2>${l.filter(p => p !== "inv" || staff).map(p => `<button type="button" data-key="go:${p}"${p === page ? ' aria-current="page"' : ""}>${ICON[NAV_ICON[p]]}<span>${esc(T.nav[p])}</span>${p === "class" && hands ? `<span class="num">${hands}</span>` : ""}</button>`).join("")}`).join(""));
     setHTML($("acct"), ICON.user + `<span>${esc(me || T.acct)}<small>${esc(T.role[myRole] || "")}</small></span>`);
     $("lost").hidden = conn !== "lost";
     $("lost").textContent = T.lost;
@@ -3297,6 +3336,7 @@
     else if (page === "time") tlShow();
     else if (page === "home") { setHTML($("p-home"), lastDt ? homeHTML() : wait); recLoad(); }
     else if (page === "class") setHTML($("p-class"), lastDt ? lessonHTML() + chatHTML() + focusHTML() + pollHTML() : wait);
+    else if (page === "inv") invShow();
     else if (page === "limit") setHTML($("p-limit"), lastDt ? blockHTML() : wait);
     else if (page === "power") { $("pnow").hidden = !lastDt; if (lastDt) powerShow(); }
     placePrev();
@@ -3318,7 +3358,7 @@
     pick: id => { if (picked.has(id)) picked.delete(id); else picked.add(id); render(); },
     pickall: () => { const l = shownPcs(), all = l.every(m => picked.has(m.id)); for (const m of l) if (all) picked.delete(m.id); else picked.add(m.id); render(); },
     open: (id, key) => openPane(id, key), name: (id, key) => openPane(id, key), pclose: closePane,
-    edit: openEdit, msg: (id, key) => openMsg(key), lock: id => lockOne(id), chat: openChat, serv: openServ, fman: openMan, apps: openApps, term: openTerm,
+    edit: openEdit, msg: (id, key) => openMsg(key), lock: id => lockOne(id), chat: openChat, serv: openServ, proc: openProc, netw: openNet, inve: openInv, ivcsv: invCsv, fman: openMan, apps: openApps, term: openTerm,
     watch: id => { const m = lastDt && lastDt.machines.find(x => x.id === id); return m && m.remote ? openHd(id) : openView(id); },
     file: (id, key) => openFiles(key, "pc:" + id), sch: (id, key) => openSched(key, "pc:" + id),
     pwoff: (id, key) => openPower(key, "pc", id, "shutdown"), pwre: (id, key) => openPower(key, "pc", id, "reboot"),
@@ -3369,8 +3409,8 @@
 
   // ---- timeline: audit.log from the server, newest first
   const tl = { list: null, next: 0, log: -1, at: 0, pages: 0, busy: false, bad: false, fresh: false, n: 0 };
-  const EV_DOT = { crash: "crit", storage: "warn", uac: "warn", app: "warn", offline: "warn", on: "ok" };
-  const evLine = (k, pc, what) => t().evText(k, pc ? labelOf(pc) : "", String(what)) || `${pc} ${k} ${what}`;
+  const EV_DOT = { crash: "crit", storage: "warn", uac: "warn", app: "warn", offline: "warn", many: "crit", on: "ok" };
+  const evLine = (k, pc, what) => t().evText(k, pc && pc !== "*" ? labelOf(pc) : "", String(what)) || `${pc} ${k} ${what}`;
   const tlDot = e => e.cat === "pc" ? EV_DOT[e.ev] || "" : /failed|refused|could not/.test(e.what) ? "warn" : "", tlSay = e => e.cat === "pc" ? evLine(e.ev, e.pc, e.what) : e.what;
   async function tlLoad(more) {
     const n = ++tl.n;                          // a newer choice makes an older answer worthless
@@ -4780,10 +4820,17 @@
     chWith: n => `Messages with ${n}`, chNone: "No messages yet", chAns: "Answer", chDel: "Delete all", chDelQ: n => `Delete all messages with ${n}?`, chDelP: "Files sent by the student are also deleted. This cannot be undone.", chGone: "this file was deleted", chOffQ: "Stop receiving messages from students?", chOffP: "All raised hands are lowered. The messages are retained.",
     wkNo: () => "This could not be saved, try again",
   });
+  // "3 of 9 computers lost the connection within 4 s, all in group "2/1": A-01, A-02, A-03"
+  const manySay = (l, w) => {
+    const x = /^(\d+) of (\d+) computers lost the connection within (\d+) s(?:, (?:all in group "(.*?)"|all in the network (\S+)|(no other computer is connected)))?: (.*)$/.exec(w); if (!x) return w;
+    const [, n, of, sec, g, net, all, who] = x, list = who.split(", ").map(i => labelOf(i)).join(", ");
+    return l === "th" ? `${n} จาก ${of} เครื่องขาดการเชื่อมต่อในเวลาใกล้เคียงกัน (ภายใน ${sec} วินาที)${g ? ` ทุกเครื่องอยู่ในกลุ่ม ${g}` : net ? ` ทุกเครื่องอยู่ในเครือข่าย ${net}` : all ? " และไม่มีเครื่องอื่นเชื่อมต่ออยู่ กรุณาตรวจสอบเครือข่ายของเซิร์ฟเวอร์" : ""}: ${list}`
+      : `${n} of ${of} computers lost their connection at about the same time (within ${sec} s)${g ? `, all in group ${g}` : net ? `, all in the network ${net}` : all ? ". No other computer is connected, so please check the server's own network" : ""}: ${list}`;
+  };
   for (const [l, ask_, hand, cat, tell] of [["th", "นักเรียนส่งข้อความถึงคุณครู", "นักเรียนยกมือ", "ข้อความจากนักเรียน", { ask: (p, w) => `${p}: ${w}`, hand: p => `${p} ยกมือ` }], ["en", "A student writes to you", "A student raises a hand", "Messages from students", { ask: (p, w) => `${p}: ${w}`, hand: p => `${p} raises a hand` }]]) {
     const T = TXT[l], old = T.evText;
     T.nKind = { ask: ask_, hand, ...T.nKind }; T.tlCats = { ...T.tlCats, ask: cat };
-    T.evText = (k, p, w) => tell[k] ? tell[k](p, w) : old(k, p, w);
+    T.evText = (k, p, w) => k === "many" ? manySay(l, w) : tell[k] ? tell[k](p, w) : old(k, p, w);
   }
   Object.assign(TXT.th, { inkOn: "วาด", inkOff: "หยุดวาด", inkBar: "ปากกา", inkRed: "สีแดง", inkYel: "สีเหลือง", inkGrn: "สีเขียว", inkBlu: "สีน้ำเงิน", inkUndo: "เลิกทำ", inkClear: "ลบทั้งหมด", inkNo: w => `ไม่สามารถวาดบนหน้าจอนี้ได้${w ? ` (${w})` : ""}`, inkHint: "ลากบนภาพเพื่อวาด นักเรียนจะเห็นเส้นบนหน้าจอและยังคงใช้งานเครื่องได้ตามปกติ" });
   Object.assign(TXT.en, { inkOn: "Draw", inkOff: "Stop drawing", inkBar: "Pens", inkRed: "Red", inkYel: "Yellow", inkGrn: "Green", inkBlu: "Blue", inkUndo: "Undo", inkClear: "Clear", inkNo: w => `Cannot draw on this screen${w ? ` (${w})` : ""}`, inkHint: "Drag on the picture to draw. The student sees the lines and can continue working" });
@@ -4802,6 +4849,15 @@
     foCannot: x => `cannot hide windows on ${x}, that desktop does not allow it`, foNoWeb: "The website filter is off, so websites are not limited", foErr: { "bad time": "That time is not possible" },
   });
   Object.assign(TXT.th, {
+    // a closer look at a computer, and the inventory
+    prBtn: "กระบวนการ", nwBtn: "เครือข่าย", ivBtn: "ข้อมูลเครื่อง", lkWait: "กำลังตรวจวัด...", lkErr: { 409: "เครื่องนี้ออฟไลน์อยู่", 501: "agent บนเครื่องนี้เป็นรุ่นเก่า กรุณาอัปเดต", 504: "เครื่องนี้ไม่ตอบกลับ" }, lkFail: "ตรวจวัดไม่สำเร็จ กรุณาลองอีกครั้ง", lkAt: w => `ข้อมูลเมื่อ ${w}`,
+    prTitle: n => `กระบวนการบน ${n}`, prSort: "เรียงตาม", prBy: { cpu: "CPU", ram: "หน่วยความจำ", net: "เครือข่าย" }, prCols: ["กระบวนการ", "CPU", "หน่วยความจำ", "เครือข่าย", "เริ่มเมื่อ", "การตอบสนอง"], prYes: "ตอบสนอง", prNo: "ไม่ตอบสนอง", prUnk: "ไม่ทราบ", prConn: n => `${n} การเชื่อมต่อ`, prLive: "อัปเดตอัตโนมัติ",
+    prHint: "ค่าเฉลี่ยในช่วง 2 วินาที CPU คิดเป็นสัดส่วนของทั้งเครื่อง การตอบสนองทราบได้เฉพาะโปรแกรมที่มีหน้าต่างบน Windows",
+    nwTitle: n => `เครือข่ายของ ${n}`, nwCols: ["ปลายทาง", "สูญหาย", "เวลาตอบกลับ", "ความแปรปรวน", "คุณภาพ"], nwTo: { gateway: "เกตเวย์ (เราเตอร์)", server: "เซิร์ฟเวอร์นี้", internet: "อินเทอร์เน็ต" }, nwQ: { good: "ดี", fair: "พอใช้", bad: "ไม่ดี", none: "ติดต่อไม่ได้", skip: "ตรวจไม่ได้" }, nwDns: "การค้นหาชื่อเว็บไซต์ (DNS)", nwDnsOk: ms => `ทำงานปกติ (${ms} ms)`, nwDnsNo: "ไม่ทำงาน", nwIfs: "การ์ดเครือข่าย", nwUp: "เชื่อมต่ออยู่", nwDown: "ไม่ได้เชื่อมต่อ", nwKind: { cable: "สาย", wifi: "Wi-Fi", other: "อื่น ๆ" },
+    nwSay: { ok: "การเชื่อมต่อเป็นปกติ", noGate: "เครื่องนี้ไม่มีเกตเวย์ จึงออกไปนอกเครือข่ายไม่ได้ กรุณาตรวจสอบการตั้งค่าที่อยู่ IP", gate: "ติดต่อเกตเวย์ไม่ได้ กรุณาตรวจสอบสาย Wi-Fi หรือสวิตช์ (เราเตอร์บางรุ่นไม่ตอบการทดสอบนี้)", net: "เครือข่ายภายในทำงานปกติ แต่ติดต่ออินเทอร์เน็ตไม่ได้", dns: "ติดต่ออินเทอร์เน็ตได้ แต่ค้นหาชื่อเว็บไซต์ไม่ได้ กรุณาตรวจสอบเซิร์ฟเวอร์ DNS", weak: "การเชื่อมต่อใช้งานได้ แต่ช้าหรือมีข้อมูลสูญหาย" },
+    pnHealth: "สุขภาพเครื่อง", hlUp: "เปิดมาแล้ว", hlTemp: "อุณหภูมิ", hlBat: "แบตเตอรี่", hlBatV: (p, plug) => `${p}%${plug ? " เสียบสายอยู่" : ""}`, hlWear: "สุขภาพแบตเตอรี่", hlWearV: (h, c) => `${h}% ของความจุเดิม${c ? ` · ${c} รอบ` : ""}`, hlCrash: "ระบบล่ม (30 วัน)", hlCrashV: (n, w) => n ? `${n} ครั้ง ล่าสุด ${w}` : "ไม่มี", hlHang: "โปรแกรมหยุดทำงาน (30 วัน)", hlHangV: n => n ? `${n} ครั้ง` : "ไม่มี",
+    ivSoft: "ค้นหาโปรแกรม", ivSoftH: "ตรวจสอบว่าเครื่องใดติดตั้งโปรแกรมนี้แล้ว และเครื่องใดยังไม่มี", ivName: "ชื่อโปรแกรม", ivFind: "ค้นหา", ivHave: n => `ติดตั้งแล้ว ${n} เครื่อง`, ivMiss: n => `ยังไม่มี ${n} เครื่อง`, ivUnk: n => `ยังไม่มีข้อมูล ${n} เครื่อง`, ivPcs: "คอมพิวเตอร์ทั้งหมด", ivPcsH: "เครื่องจะส่งข้อมูลใหม่วันละครั้ง", ivCols: ["เครื่อง", "รุ่น", "หมายเลขเครื่อง", "CPU", "RAM", "ดิสก์", "ระบบปฏิบัติการ", "โปรแกรม"], ivNo: "ยังไม่มีข้อมูล",
+    ivTitle: n => `ข้อมูลเครื่อง ${n}`, ivHw: "ฮาร์ดแวร์", ivSw: n => `โปรแกรมที่ติดตั้ง (${n})`, ivFilter: "กรองรายชื่อโปรแกรม", ivF: { maker: "ผู้ผลิต", model: "รุ่น", serial: "หมายเลขเครื่อง", board: "เมนบอร์ด", bios: "เฟิร์มแวร์", cpu: "CPU", cores: "จำนวนคอร์", ram: "RAM", gpu: "การ์ดจอ", disks: "ดิสก์", macs: "ที่อยู่ฮาร์ดแวร์", os: "ระบบปฏิบัติการ" }, ivCsv: "ดาวน์โหลด (CSV)", ivCount: (n, all) => n === all ? `${all} โปรแกรม` : `${n} จาก ${all} โปรแกรม`, ivFail: "ไม่สามารถอ่านข้อมูลได้",
     // class sessions
     leTitle: "คาบเรียน", leNone: "ยังไม่ได้เริ่มคาบเรียน", leNew: "เริ่มคาบเรียน", leReps: "รายงานคาบเรียน", lePause: "หยุดพัก", leResume: "เรียนต่อ", leEnd: "จบคาบเรียน", leName: "ชื่อคาบเรียน", lePh: "เช่น คอมพิวเตอร์ ม.2/1",
     leHint: "ระบบจะบันทึกการเข้าเรียน การหลุดการเชื่อมต่อ การยกมือ ไฟล์ที่ส่ง ผลแบบสำรวจ และการดำเนินการของครู นับเวลาเฉพาะช่วงที่ไม่ได้หยุดพัก", leOn: "กำลังเรียน", lePaused: "หยุดพักอยู่", leMin: n => `${n} นาที`,
@@ -4814,6 +4870,15 @@
     poErr: { "no question": "กรุณาระบุคำถาม", answers: "ต้องมีตัวเลือก 2 ถึง 6 ข้อ", same: "มีตัวเลือกซ้ำกัน", "too long": "ข้อความมีความยาวเกินกำหนด", open: "มีคำถามที่ยังเปิดรับคำตอบอยู่ กรุณาปิดก่อน" },
   });
   Object.assign(TXT.en, {
+    // a closer look at a computer, and the inventory
+    prBtn: "Processes", nwBtn: "Network", ivBtn: "Inventory", lkWait: "Measuring...", lkErr: { 409: "This computer is offline", 501: "The agent on this computer is too old. Please update it", 504: "This computer did not answer" }, lkFail: "This could not be measured, try again", lkAt: w => `As of ${w}`,
+    prTitle: n => `Processes on ${n}`, prSort: "Sort by", prBy: { cpu: "CPU", ram: "Memory", net: "Network" }, prCols: ["Process", "CPU", "Memory", "Network", "Started", "Responding"], prYes: "Yes", prNo: "Not responding", prUnk: "Not known", prConn: n => `${n} connection${n === 1 ? "" : "s"}`, prLive: "Update automatically",
+    prHint: "Averages over 2 seconds. CPU is the share of the whole computer. Whether a program responds is known only for programs with a window on Windows.",
+    nwTitle: n => `Network of ${n}`, nwCols: ["To", "Lost", "Latency", "Jitter", "Quality"], nwTo: { gateway: "Gateway (router)", server: "This server", internet: "Internet" }, nwQ: { good: "Good", fair: "Fair", bad: "Poor", none: "Not reachable", skip: "Could not be tested" }, nwDns: "Looking up names (DNS)", nwDnsOk: ms => `Works (${ms} ms)`, nwDnsNo: "Does not work", nwIfs: "Network adapters", nwUp: "Connected", nwDown: "Not connected", nwKind: { cable: "Cable", wifi: "Wi-Fi", other: "Other" },
+    nwSay: { ok: "The connection is in order", noGate: "This computer has no gateway, so it cannot leave its own network. Please check its IP settings", gate: "The gateway cannot be reached. Please check the cable, the Wi-Fi or the switch (some routers do not answer this test)", net: "The local network works, but the internet cannot be reached", dns: "The internet can be reached, but names of websites cannot be looked up. Please check the DNS server", weak: "The connection works, but it is slow or loses data" },
+    pnHealth: "Health", hlUp: "On for", hlTemp: "Temperature", hlBat: "Battery", hlBatV: (p, plug) => `${p}%${plug ? ", plugged in" : ""}`, hlWear: "Battery health", hlWearV: (h, c) => `${h}% of its first capacity${c ? ` · ${c} cycles` : ""}`, hlCrash: "System crashes (30 days)", hlCrashV: (n, w) => n ? `${n}, last on ${w}` : "None", hlHang: "Program crashes (30 days)", hlHangV: n => n ? String(n) : "None",
+    ivSoft: "Find a program", ivSoftH: "Shows which computers have a program and which do not", ivName: "Name of the program", ivFind: "Search", ivHave: n => `Installed on ${n} computer${n === 1 ? "" : "s"}`, ivMiss: n => `Missing on ${n} computer${n === 1 ? "" : "s"}`, ivUnk: n => `Not known for ${n} computer${n === 1 ? "" : "s"}`, ivPcs: "All computers", ivPcsH: "Computers send this again once a day", ivCols: ["Computer", "Model", "Serial number", "CPU", "RAM", "Disks", "Operating system", "Programs"], ivNo: "Not known yet",
+    ivTitle: n => `Inventory of ${n}`, ivHw: "Hardware", ivSw: n => `Installed programs (${n})`, ivFilter: "Filter the programs", ivF: { maker: "Manufacturer", model: "Model", serial: "Serial number", board: "Main board", bios: "Firmware", cpu: "CPU", cores: "Cores", ram: "RAM", gpu: "Graphics", disks: "Disks", macs: "Hardware addresses", os: "Operating system" }, ivCsv: "Download (CSV)", ivCount: (n, all) => n === all ? `${all} programs` : `${n} of ${all} programs`, ivFail: "This could not be read",
     // class sessions
     leTitle: "Class session", leNone: "No class session has been started", leNew: "Start a class session", leReps: "Session reports", lePause: "Pause", leResume: "Resume", leEnd: "End session", leName: "Name of the session", lePh: "For example Computing, class 2/1",
     leHint: "Attendance, disconnections, raised hands, submitted files, poll results and the teacher's actions are recorded. Time is counted only while the session is not paused.", leOn: "In progress", lePaused: "Paused", leMin: n => `${n} min`,
@@ -5687,6 +5752,133 @@
     $("podlg").close();
   });
   $("podlg").addEventListener("close", () => { if ($("podlg").open) return; poId = null; const b = keyBtn("poshow") || keyBtn("ponew"); if (b) b.focus(); });
+  // a file for a spreadsheet. a name must not become a formula there
+  function csvSave(name, rows) {
+    const f = v => { const x = String(v); return `"${(/^[=+\-@\t\r]/.test(x) ? "'" : "") + x.replace(/"/g, '""')}"`; };
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map(r => r.map(f).join(",")).join("\r\n")], { type: "text/csv" }));
+    a.download = name.replace(/[^\p{L}\p{M}\p{N} _.-]/gu, "_"); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  // ---- a closer look at one computer: programs, network, inventory
+  const tbl = (cols, rows) => `<table><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
+  const lkErr = r => t().lkErr[r.status] || t().lkFail;
+  let pr = null, nw = null, iv = null;       // what the open window is about: {id, data, busy}
+  const prNet = p => (p.rx || 0) + (p.tx || 0);
+  function prShow() {
+    const T = t(), s = pr, by = $("prsort").value; if (!s || !s.data) return;
+    const v = p => by === "net" ? prNet(p) + (p.conns || 0) / 1e6 : p[by] || 0, box = $("prbody"), top = box.scrollTop, left = box.scrollLeft;
+    box.innerHTML = tbl(T.prCols, [...s.data].sort((a, b) => (b.hung === true) - (a.hung === true) || v(b) - v(a)).slice(0, 40).map(p => `<tr><td><b>${esc(p.name)}</b> <span class="small">${esc(`${p.pid}${p.path ? ` · ${p.path}` : ""}`)}</span></td>
+      <td class="n">${"cpu" in p ? `${Number(p.cpu).toFixed(1)}%` : "-"}</td><td class="n">${p.ram ? `${Math.round(p.ram).toLocaleString()} MB` : "-"}</td><td class="n">${"rx" in p ? `${prNet(p).toFixed(1)} KB/s` : p.conns ? esc(T.prConn(p.conns)) : "-"}</td>
+      <td class="n">${p.start ? esc(srvTime(p.start)) : "-"}</td><td class="${p.hung ? "bad" : ""}">${esc(p.hung === true ? T.prNo : p.hung === false ? T.prYes : T.prUnk)}</td></tr>`));
+    box.scrollTop = top; box.scrollLeft = left;
+  }
+  async function prLoad() {
+    const s = pr; if (!s || s.busy) return;
+    clearTimeout(s.next); s.busy = true; if (!s.data) $("prstat").textContent = t().lkWait;
+    const r = await post("/look", { id: s.id, what: "procs" });
+    if (pr !== s) return;
+    s.busy = false;
+    if (r.ok && Array.isArray(r.j.data)) { s.data = r.j.data; prShow(); $("prstat").textContent = t().lkAt(srvTime(lastDt.ts, true)); } else $("prstat").textContent = lkErr(r);
+    if ($("prlive").checked && (r.ok || r.status === 504)) s.next = setTimeout(prLoad, 3000);
+  }
+  function openProc(id) {
+    const T = t(), m = lastDt.machines.find(x => x.id === id); if (!m) return;
+    pr = { id, data: null, busy: false };
+    $("prq").textContent = T.prTitle(nm(m)); $("prfresh").textContent = T.paFresh; $("prclose").textContent = T.paClose; $("prsortl").textContent = T.prSort; $("prlivel").textContent = T.prLive; $("prhint").textContent = T.prHint;
+    const was = $("prsort").value || "cpu"; $("prsort").innerHTML = Object.entries(T.prBy).map(([k, v]) => opt(k, v)).join(""); $("prsort").value = was;
+    $("prbody").innerHTML = $("prstat").textContent = ""; $("prlive").checked = false; $("prdlg").showModal(); $("prsort").focus(); prLoad();
+  }
+  $("prfresh").addEventListener("click", prLoad); $("prsort").addEventListener("change", prShow); $("prlive").addEventListener("change", prLoad);
+  $("prclose").addEventListener("click", () => $("prdlg").close());
+  $("prdlg").addEventListener("close", () => { if ($("prdlg").open || !pr) return; const s = pr; pr = null; clearTimeout(s.next); const b = keyBtn("proc:" + s.id); if (b) b.focus(NS); });
+  const nwRate = p => !p.sent ? "skip" : !p.got ? "none" : p.got < p.sent * .9 || p.ms >= 150 ? "bad" : p.got < p.sent || p.ms >= 50 || p.jitter >= 20 ? "fair" : "good";
+  function nwSum(d) {
+    const p = Object.fromEntries(d.pings.map(x => [x.to, nwRate(x)])), dead = k => p[k] === "none";
+    return !d.gateway ? "noGate" : dead("internet") && dead("gateway") ? "gate" : dead("internet") ? "net" : !d.dns.ok ? "dns" : Object.values(p).some(x => x === "bad" || x === "fair") ? "weak" : "ok";
+  }
+  async function nwLoad() {
+    const s = nw; if (!s || s.busy) return;
+    s.busy = true; $("nwstat").textContent = t().lkWait;
+    const r = await post("/look", { id: s.id, what: "net" });
+    if (nw !== s) return;
+    s.busy = false; const T = t(), d = r.ok && r.j.data;
+    if (!d || !Array.isArray(d.pings) || !d.dns) { $("nwstat").textContent = lkErr(r); return; }
+    const sum = nwSum(d), css = { good: "good", fair: "fair", bad: "bad", none: "bad", skip: "" };
+    $("nwbody").innerHTML = `<p class="sum ${sum === "ok" ? "good" : sum === "weak" ? "fair" : "bad"}">${esc(T.nwSay[sum])}</p>${tbl(T.nwCols, d.pings.map(p => { const q = nwRate(p); return `<tr><td>${esc(T.nwTo[p.to] || p.to)}<br><span class="small">${esc(p.host || "-")}</span></td>
+        <td class="n">${p.sent ? `${Math.round((1 - p.got / p.sent) * 100)}%` : "-"}</td><td class="n">${p.got ? `${p.ms} ms` : "-"}</td><td class="n">${p.got ? `${p.jitter} ms` : "-"}</td><td class="${css[q]}">${esc(T.nwQ[q])}</td></tr>`; }))}
+      <h3>${esc(T.nwDns)}</h3><p class="${d.dns.ok ? "good" : "bad"}">${esc(d.dns.ok ? T.nwDnsOk(d.dns.ms) : T.nwDnsNo)}</p>
+      <h3>${esc(T.nwIfs)}</h3><table><tbody>${(d.ifs || []).map(i => `<tr><td>${esc(i.name)}</td><td>${esc(T.nwKind[i.kind] || T.nwKind.other)}</td><td>${esc(i.up ? T.nwUp : T.nwDown)}</td><td class="n">${esc(i.ip || "-")}</td><td class="n">${i.mbps && i.up ? `${esc(i.mbps)} Mb/s` : ""}</td></tr>`).join("")}</tbody></table>`;
+    $("nwstat").textContent = T.lkAt(srvTime(lastDt.ts, true));
+  }
+  function openNet(id) {
+    const T = t(), m = lastDt.machines.find(x => x.id === id); if (!m) return;
+    nw = { id, busy: false };
+    $("nwq").textContent = T.nwTitle(nm(m)); $("nwfresh").textContent = T.paFresh; $("nwclose").textContent = T.paClose; $("nwbody").innerHTML = "";
+    $("nwdlg").showModal(); $("nwclose").focus(); nwLoad();
+  }
+  $("nwfresh").addEventListener("click", nwLoad); $("nwclose").addEventListener("click", () => $("nwdlg").close());
+  $("nwdlg").addEventListener("close", () => { if ($("nwdlg").open || !nw) return; const s = nw; nw = null; const b = keyBtn("netw:" + s.id); if (b) b.focus(NS); });
+  // inventory: one computer
+  const hwSay = (k, v) => k === "ram" ? `${(v / 1024).toFixed(v % 1024 ? 1 : 0)} GB` : k === "disks" ? v.map(d => `${d.name || "-"} (${fSize(d.size)})`).join(", ") : k === "macs" ? v.join(", ") : String(v);
+  function ivShow() {
+    const T = t(), s = iv; if (!s || !s.data) return;
+    const { hw, sw } = s.data, q = $("ivfilter").value.trim().toLowerCase(), v = sw.filter(x => `${x.name} ${x.by}`.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
+    $("ivbody").innerHTML = `${q ? "" : `<h3>${esc(T.ivHw)}</h3><dl>${Object.keys(T.ivF).filter(k => hw[k] && hw[k].length !== 0).map(k => `<dt>${esc(T.ivF[k])}</dt><dd>${esc(hwSay(k, hw[k]))}</dd>`).join("")}</dl><h3>${esc(T.ivSw(sw.length))}</h3>`}
+      <table><tbody>${v.slice(0, 1500).map(x => `<tr><td style="white-space: normal">${esc(x.name)}</td><td>${esc(x.ver)}</td><td class="small">${esc(x.by)}</td></tr>`).join("")}</tbody></table>`;
+    $("ivstat").textContent = `${T.ivCount(v.length, sw.length)} · ${T.lkAt(srvTime(s.data.at))}`;
+  }
+  async function ivLoad(fresh) {
+    const s = iv; if (!s || s.busy) return;
+    s.busy = true; $("ivstat").textContent = t().lkWait;
+    let r = fresh ? null : await post("/inventory/get", { id: s.id });
+    if (iv === s && (!r || r.status === 404)) r = await post("/look", { id: s.id, what: "inv" });
+    if (iv !== s) return;
+    s.busy = false;
+    if (r.ok && r.j.data) { s.data = r.j.data; ivShow(); if (fresh) invLoad(); } else $("ivstat").textContent = lkErr(r);
+  }
+  function openInv(id, key) {
+    const T = t();
+    iv = { id, key, data: null, busy: false };
+    $("ivq").textContent = T.ivTitle(labelOf(id)); $("ivfresh").textContent = T.paFresh; $("ivclose").textContent = T.paClose; $("ivfilterl").textContent = T.ivFilter; $("ivfilter").value = ""; $("ivbody").innerHTML = "";
+    $("ivdlg").showModal(); $("ivfilter").focus(); ivLoad();
+  }
+  $("ivfresh").addEventListener("click", () => ivLoad(true)); $("ivfilter").addEventListener("input", ivShow); $("ivclose").addEventListener("click", () => $("ivdlg").close());
+  $("ivdlg").addEventListener("close", () => { if ($("ivdlg").open || !iv) return; const s = iv; iv = null; const b = keyBtn(s.key || "inve:" + s.id); if (b) b.focus(NS); });
+  // inventory: the page
+  let inv = null, invAt = 0, ivFound = null;
+  async function invLoad() {
+    invAt = Date.now();
+    try { const r = await fetch("/inventory", { cache: "no-store" }); if (r.ok) inv = (await r.json()).pcs; } catch (e) { /* the next one */ }
+    if (page === "inv") render();
+  }
+  const invRows = () => lastDt.machines.map(m => ({ m, x: (inv || []).find(i => i.id === m.id) }));
+  const invCells = ({ m, x }) => { const h = x && x.hw; return h ? [nm(m), [h.maker, h.model].filter(Boolean).join(" "), h.serial || "", h.cpu || "", h.ram ? hwSay("ram", h.ram) : "", h.disks.map(d => fSize(d.size)).join(", "), h.os || "", x.n] : [nm(m)]; };
+  function invShow() {
+    if (!staff) { page = "home"; render(); return; }
+    if (!lastDt) return;
+    if (Date.now() - invAt > 60000) invLoad();
+    const T = t(), box = $("p-inv"), where = lang + groupList().map(g => g.id + g.name).join();
+    if (box.dataset.for !== where) {         // the form stays as it is while numbers come in
+      const q = $("ivwhat") ? $("ivwhat").value : ""; box.dataset.for = where;
+      box.innerHTML = `<section class="panel">${secHead(T.ivSoft, T.ivSoftH)}<form class="mbar" id="ivform"><div><label for="ivwhat">${esc(T.ivName)}</label><input type="text" id="ivwhat" maxlength="100" autocomplete="off" spellcheck="false"></div>
+        <div><label for="ivwho">${esc(T.schWho)}</label><select id="ivwho">${opt("all:", T.allPcs)}${groupList().map(g => opt("group:" + g.id, g.name)).join("")}</select></div><button type="submit" class="btn primary">${esc(T.ivFind)}</button></form><div id="ivres" role="status"></div></section><section class="panel" id="ivall"></section>`;
+      $("ivwhat").value = q; $("ivform").addEventListener("submit", ivSearch); ivResShow();
+    }
+    setHTML($("ivall"), `${secHead(T.ivPcs, T.ivPcsH, actBtn("ivcsv", "file", T.ivCsv, !inv || !inv.length))}<div class="rep">${tbl(T.ivCols, invRows().map(r => { const c = invCells(r); return `<tr><td><button type="button" class="linkbtn" data-key="inve:${esc(r.m.id)}">${esc(c[0])}</button></td>${c.length > 1 ? c.slice(1).map(x => `<td>${esc(x || "-")}</td>`).join("") : `<td colspan="7">${esc(T.ivNo)}</td>`}</tr>`; }))}</div>`);
+  }
+  async function ivSearch(e) {
+    e.preventDefault();
+    const q = $("ivwhat").value.trim(), [kind, target] = cut($("ivwho").value); if (!q) { $("ivwhat").focus(); return; }
+    const r = await post("/inventory/find", { q, kind, target });
+    ivFound = r.ok ? r.j : { bad: true }; ivResShow();
+  }
+  function ivResShow() {
+    const T = t(), f = ivFound, names = v => v.map(labelOf).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(", "); if (!f || !$("ivres")) return;
+    if (f.bad) { $("ivres").textContent = T.ivFail; return; }
+    const have = new Set(f.found.flatMap(x => x.pcs.map(p => p.id)));
+    $("ivres").innerHTML = `<h3>${esc(T.ivHave(have.size))}</h3>${f.found.length ? `<ul>${f.found.map(x => `<li><b>${esc(x.name)}</b> <span class="small">${esc(x.pcs.map(p => `${labelOf(p.id)}${p.ver ? ` (${p.ver})` : ""}`).join(", "))}</span></li>`).join("")}</ul>` : ""}
+      ${f.none.length ? `<h3>${esc(T.ivMiss(f.none.length))}</h3><p>${esc(names(f.none))}</p>` : ""}${f.unknown.length ? `<h3>${esc(T.ivUnk(f.unknown.length))}</h3><p class="small">${esc(names(f.unknown))}</p>` : ""}`;
+  }
+  function invCsv() { csvSave(`${t().nav.inv}.csv`, [t().ivCols, ...invRows().map(invCells)]); }
   // ---- class sessions
   let leRep = null;                           // the report that is shown
   function openLesson() {
@@ -5768,12 +5960,10 @@
   });
   $("lecsv").addEventListener("click", () => {
     const T = t(), l = leRep; if (!l) return;
-    // a name must not become a formula in a spreadsheet
-    const f = v => { const x = String(v); return `"${(/^[=+\-@\t\r]/.test(x) ? "'" : "") + x.replace(/"/g, '""')}"`; }, row = (...a) => a.map(f).join(","), at = ms => ms ? srvTime(ms) : "";
-    const out = [row(T.leName, l.name), row(T.leBy(l.by, srvTime(l.start), srvTime(l.end)), T.leMin(mins(l.ms))), "", row(T.leH[0]), row(...T.leCols),
-      ...leRows(l).map(p => p.first ? row(p.n, at(p.first), mins(p.ms), p.drops, p.hands) : row(p.n, T.leAbsent, 0, 0, p.hands)), "", row(T.leH[1]), ...l.files.map(x => row(at(x.at), labelOf(x.pc), x.name, fSize(x.size))),
-      "", row(T.leH[2]), ...l.polls.map(p => row(p.q, ...p.opts.map((o, i) => `${o}: ${p.sums[i]}`))), "", row(T.leH[3]), ...l.acts.map(a => row(at(a.at), a.by, a.what))];
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + out.join("\r\n")], { type: "text/csv" })); a.download = `${l.name.replace(/[^\p{L}\p{M}\p{N} _.-]/gu, "_")}.csv`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+const at = ms => ms ? srvTime(ms) : "";
+    csvSave(`${l.name}.csv`, [[T.leName, l.name], [T.leBy(l.by, srvTime(l.start), srvTime(l.end)), T.leMin(mins(l.ms))], [], [T.leH[0]], T.leCols,
+      ...leRows(l).map(p => p.first ? [p.n, at(p.first), mins(p.ms), p.drops, p.hands] : [p.n, T.leAbsent, 0, 0, p.hands]), [], [T.leH[1]], ...l.files.map(x => [at(x.at), labelOf(x.pc), x.name, fSize(x.size)]),
+      [], [T.leH[2]], ...l.polls.map(p => [p.q, ...p.opts.map((o, i) => `${o}: ${p.sums[i]}`)]), [], [T.leH[3]], ...l.acts.map(a => [at(a.at), a.by, a.what])]);
   });
   // a new one
   const pnOpts = () => [...$("ponopts").querySelectorAll("input")];

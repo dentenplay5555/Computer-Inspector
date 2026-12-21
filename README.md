@@ -64,12 +64,12 @@ Status: `[x]` done, `[ ]` planned.
 - [ ] The teacher's screen shown to the students in a window, which asks before it is closed
 - [x] Class sessions: start, pause, resume, end, and a saved report (attendance, disconnections, raised hands, files, polls, actions)
 - [x] A student's message in the overview opens the chat with that student
-- [ ] Processes: the most memory, processor and network use, with name, path, start time and whether they respond
-- [ ] Network diagnostics: latency, packet loss, quality, gateway, DNS, interfaces; failures at the same time shown as one
-- [ ] Processor temperature, battery health, uptime and system crashes
+- [x] Processes: the most memory, processor and network use, with name, path, start time and whether they respond
+- [x] Network diagnostics: latency, packet loss, quality, gateway, DNS, interfaces; failures at the same time shown as one
+- [x] Processor temperature, battery health, uptime and system crashes
 - [ ] Software: install, uninstall, schedule, and find computers of a group where a program is missing
 - [ ] Bookmarks: programs and commands that are set once and run with one click
-- [ ] Inventory of hardware and software
+- [x] Inventory of hardware and software
 - [ ] Maintenance mode with a text of its own
 - [ ] Class templates
 - [ ] Search across everything, with filters
@@ -260,6 +260,7 @@ accounts**. As long as there is only one account, logging in asks for the passwo
 | Timeline | without logins, agents, terminals, settings and addresses | all | all |
 | Technical details (address, system, hardware) of a computer | no | yes | yes |
 | Add a computer (pin and join key), remove, add back, revoke a key | no | yes | yes |
+| Processes, network check and inventory | no | yes | yes |
 | Turn the website filter on, its DNS servers | no | yes | yes |
 | Whether agents start by themselves | no | yes | yes |
 | Which notifications there are, for everyone | no | no | yes |
@@ -329,6 +330,7 @@ open but not in front. The same kind from many computers at once is one pop-up.
 | wrong dashboard password | on | the server | - | - | - |
 | a program crashes or hangs | off | the agent | yes | no | no |
 | connection lost (20 s) | off | the server | yes | yes | yes |
+| 3 or more computers lost at about the same time | on | the server | yes | yes | yes |
 | a program or website was blocked | off | the server | yes | yes | yes |
 
 - The agent does this with the student's own rights and only while it runs and is connected.
@@ -912,6 +914,37 @@ The dashboard uses `POST /file` with `{"name", "size", "id" | "group" | "all"}`,
 with at most 4 MB at a time (`application/octet-stream`, headers `X-File` and `X-At`), `POST /file/cancel`
 and `GET /files`. `common/file_proto.hpp` has the part between server and agent.
 `python3 tests/files_test.py` tests it on macOS and Linux with the real agent.
+
+### Looking closer
+
+A computer's panel has **Processes**, **Network** and **Inventory** for IT staff and administrators, and **Health** for everyone.
+The agent measures when it is asked, with its own rights and no administrator.
+
+- **Processes:** the ones that use the most processor (share of the whole computer), memory or network over 2 seconds, with path, number, start time
+  and whether they respond. *Update automatically* measures again every few seconds.
+- **Network:** 10 pings each to the gateway, this server and the internet (1.1.1.1): loss, latency, jitter and a rating; whether names can be looked
+  up (`example.com`); the network adapters. A sentence says where the fault probably is. Good is no loss, under 50 ms and steady; poor is more than
+  10% lost or 150 ms and up.
+- **Health:** how long it has been on, temperature, battery and its wear, and crashes of the last 30 days (counted from `audit.log`).
+- **Inventory:** maker, model, serial number, processor, memory, graphics, disks, addresses, system, and the installed programs with versions.
+  The page **Inventory** has all computers, a file for a spreadsheet, and a search for a program: who has it and who in a group does not. The server
+  asks each computer once a day and keeps the last answer in `inventory.json`, also for computers that are off.
+
+| | Windows | Linux | macOS |
+|---|---|---|---|
+| network use of a process | only with an administrator's agent, else its connections | yes, the student's (TCP, needs `ss`) | yes |
+| path, time and memory of other users' processes | no | no path | yes |
+| does not respond | yes | no | no |
+| temperature | if the firmware tells it, often not | yes | no |
+| battery and wear | yes | yes | yes |
+| serial number | yes | no, only for root | yes |
+| programs | as in "Installed apps", without the Store | pacman, dpkg or rpm, and flatpak | the apps in Applications |
+
+**Lost at the same time:** when 3 or more computers go without a word within about a minute, one notification names them all, and says if they
+are all in one group, in one network, or if nobody else is left (then it is probably the server's own connection). Computers that shut down properly do not count.
+
+The dashboard uses `POST /look` (`id`, `what`: "procs", "net" or "inv"), `GET /inventory`, `POST /inventory/get` (`id`) and `/inventory/find`
+(`q`, `kind`, `target`). Test: `tests/look_test.py`.
 
 ### Programs
 

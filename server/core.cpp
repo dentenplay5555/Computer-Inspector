@@ -202,7 +202,7 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
       {"id",m.id},{"ip",m.ip},{"os",m.os},
       {"status",status_of(m,n)},
       {"cpu",m.cpu},{"ram",m.ram},{"disk",m.disk},
-      {"rx",m.rx},{"tx",m.tx},
+      {"rx",m.rx},{"tx",m.tx},{"look",m.look},{"health",m.health},{"crashes",m.crashes},{"hangs",m.hangs},{"crash_at",m.crash_at},
       {"age",n-m.l_s},
       {"abn",h.abnormal(m.id,n)},
       {"learn",h.learning(m.id,n)},
@@ -286,6 +286,18 @@ void core::hmsg(const std::string&ip,const std::string&aid,const std::string&txt
     m.disk=disk;
     m.l_s=now;
     m.os=os;
+    if (j.contains("health")&&j["health"].is_object()) {
+      const json&h=j["health"]; json o=json::object();
+      const auto num=[](const json&x,const char*k,double lo,double hi){return x.contains(k)&&x[k].is_number()&&x[k].get<double>()>=lo&&x[k].get<double>()<=hi;};
+      if (num(h,"up",0,1e10)) o["up"]=(int64_t)h["up"].get<double>();
+      if (num(h,"temp",1,150)) o["temp"]=(int)h["temp"].get<double>();
+      if (h.contains("bat")&&h["bat"].is_object()&&num(h["bat"],"per",0,100)) {
+        const json&b=h["bat"]; json&t=o["bat"]; t={{"per",(int)b["per"].get<double>()},{"plug",b.contains("plug")&&b["plug"]==true}};
+        if (num(b,"health",1,100)) t["health"]=(int)b["health"].get<double>();
+        if (num(b,"cycles",1,100000)) t["cycles"]=(int)b["cycles"].get<double>();
+      }
+      m.health=std::move(o);
+    }
     }
     hist_->add(id,now,cpu,rx,tx);
   } catch (json::exception&) {return;}
@@ -420,6 +432,8 @@ bool core::start(std::string&err) {
   chat_.open(exe_dir()+"/student-messages");
   polls_.open(exe_dir()+"/polls.json");
   lessons_.open(exe_dir()+"/lessons.json");
+  inv_.open(exe_dir()+"/inventory.json");
+  load_crashes();
   // the report of a class session has what teachers did: "name (address)" in the log
   auth_->heard=[this](const std::string&by,const std::string&what){
     const size_t k=by.find(" (");
@@ -550,12 +564,13 @@ void core::loop() {
     std::vector<mah> snp=machines();
     {
       const auto hs=helpers();
-      std::set<std::string> fs,sv,ma;
-      {std::lock_guard<std::mutex> lock(mu_); for (auto&[k,c]:conns_) if (c.authed) {if (c.fs) fs.insert(c.id); if (c.svc) sv.insert(c.id);} for (auto&[k,v]:macs_) ma.insert(k);}
-      for (auto&m:snp) {m.helper=hs.count(m.id)>0; m.fs=fs.count(m.id)>0; m.hfs=fs.count(hp::key_id(m.id))>0; m.svc=sv.count(hp::key_id(m.id))>0; m.wake=ma.count(m.id)>0;}
+      std::set<std::string> fs,sv,ma,lo;
+      {std::lock_guard<std::mutex> lock(mu_); for (auto&[k,c]:conns_) if (c.authed) {if (c.fs) fs.insert(c.id); if (c.svc) sv.insert(c.id); if (c.look) lo.insert(c.id);} for (auto&[k,v]:macs_) ma.insert(k);}
+      for (auto&m:snp) {m.helper=hs.count(m.id)>0; m.fs=fs.count(m.id)>0; m.hfs=fs.count(hp::key_id(m.id))>0; m.svc=sv.count(hp::key_id(m.id))>0; m.wake=ma.count(m.id)>0; m.look=lo.count(m.id)>0;}
     }
     int64_t n=now_ms();
     watch_pcs(snp,n);
+    inv_tick();
     std::vector<mrow> rows;
     rows.reserve(snp.size());
     for (const auto&m:snp) {
@@ -693,6 +708,7 @@ std::string core::forget(const std::string&id) {
     if (l!=lock_.end()) {locked=l->second; l->second=false;}
   }
   if (locked) send_to(id,json{{"type","control"},{"n",0},{"action","lock_off"}}.dump());
+  inv_.drop(id);
   save_meta();
   push_blocks(id);
   log(lvl::info,"Removed "+id+" from the list. Its data is ignored until it is added back on the dashboard.");
@@ -1414,13 +1430,14 @@ core::fs_ans core::fs_ask(const std::string&id,bool full,json m,int wait_ms) {
     for (const auto&c:all) {
       auto it=conns_.find(c.get());
       if (it==conns_.end()||!it->second.authed||it->second.helper!=full||it->second.id!=want) continue;
-      if (it->second.fs) ws=c; else old=true;
+      if (m.contains("what")&&m.value("type","")=="look"?it->second.look:it->second.fs) ws=c; else old=true;
     }
     if (!ws) return old?fs_ans{501,"too old",""}:fs_ans{409,"offline",""};
     n=++ctl_n_;
     fs_wait_[n].ws=ws.get();
   }
-  m["type"]="fs"; m["n"]=n;
+  if (!m.contains("type")) m["type"]="fs";
+  m["n"]=n;
   ws->send(m.dump(-1,' ',false,json::error_handler_t::replace));
   std::unique_lock<std::mutex> lock(mu_);
   fs_cv_.wait_for(lock,std::chrono::milliseconds(wait_ms),[&]{return fs_wait_[n].done||!conns_.count(ws.get());});
@@ -1548,7 +1565,7 @@ std::set<std::string> core::web_list(const std::string&ip,bool&focus,std::set<st
 // off and restart: going down; crash: was not shut down properly; app: a program crashed;
 // uac: windows asked for an administrator. the last three are off until turned on
 static const std::pair<const char*,bool> NOTE_KINDS[]={{"off",true},{"restart",true},{"crash",true},{"storage",true},{"uac",true},{"login",true},
-                                                       {"ask",true},{"hand",true},{"app",false},{"offline",false},{"block",false}};
+                                                       {"ask",true},{"hand",true},{"many",true},{"app",false},{"offline",false},{"block",false}};
 std::vector<core::notice> core::notices() const {std::lock_guard<std::mutex> lock(mu_); return {notes_.begin(),notes_.end()};}
 std::map<std::string,bool> core::notify() const {
   std::lock_guard<std::mutex> lock(mu_);
@@ -1576,6 +1593,7 @@ void core::happened(const std::string&kind,const std::string&pc,const std::strin
   if (auth_) auth_->audit(ip,"event "+kind+" "+pc+": "+what);
   log(kind=="crash"||kind=="storage"||kind=="uac"?lvl::warn:lvl::info,pc+": "+kind+(what.empty()?"":", "+what));
   if (kind!="uac"||what!="refused") note(kind,pc,what);
+  if (kind=="crash"||kind=="app") {std::lock_guard<std::mutex> lock(mu_); auto&b=bad_[pc]; (kind=="app"?b.app:b.sys).push_back(now_ms());}
 }
 // what an agent told
 void core::pc_event(const std::string&id,const std::string&ip,const std::string&kind,std::string what,int64_t at) {
@@ -1605,6 +1623,64 @@ void core::pc_event(const std::string&id,const std::string&ip,const std::string&
   happened(kind,id,ip,kind=="off"?"shutting down":kind=="restart"?"restarting":kind=="signout"?"signed out"
     :kind=="crash"&&what.empty()?"was not shut down properly":what);
 }
+static const int64_t MONTH=30*24*3600000LL;
+void core::load_crashes() {
+  tl_query q; q.cat="pc"; q.most=1000; uint64_t next=0;
+  const int64_t from=now_ms()-MONTH;
+  std::map<std::string,bad_times> m;
+  for (int k=0;k<200;k++) {
+    bool over=false;
+    for (auto&e:read_timeline(exe_dir()+"/audit.log",q,next)) {
+      std::tm t{}; std::istringstream s(e.time); s>>std::get_time(&t,"%Y-%m-%d %H:%M:%S"); t.tm_isdst=-1;
+      const int64_t at=s.fail()?0:(int64_t)std::mktime(&t)*1000;
+      if (at<from) {over=true; break;}
+      if (e.ev=="crash") m[e.pc].sys.push_front(at); else if (e.ev=="app") m[e.pc].app.push_front(at);
+    }
+    if (over||!next) break;
+    q.before=next;
+  }
+  std::lock_guard<std::mutex> lock(mu_);
+  bad_=std::move(m);
+}
+void core::inv_tick() {
+  std::shared_ptr<ix::WebSocket> to;
+  {
+    std::vector<std::shared_ptr<ix::WebSocket>> all;
+    if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
+    const int64_t n=now_ms();
+    std::lock_guard<std::mutex> lock(mu_);
+    for (const auto&c:all) {
+      auto i=conns_.find(c.get());
+      if (i==conns_.end()||!i->second.authed||!i->second.look||i->second.helper||removed_.count(i->second.id)||n-inv_.at(i->second.id)<24*3600000LL) continue;
+      int64_t&a=inv_ask_[i->second.id]; if (n-a<3600000) continue;
+      a=n; to=c; break;
+    }
+  }
+  if (to) to->send(json{{"type","look"},{"n",0},{"what","inv"}}.dump());
+}
+// computers that went without a word at about the same time have one cause: a switch, the wi-fi, the power
+void core::lost_tick(const std::vector<mah>&now,int64_t n) {
+  if (lost_.empty()||(n-lost_new_<10000&&n-lost_.front().at<90000)) return;
+  std::vector<lost_pc> v; v.swap(lost_);
+  std::set<std::string> ids; int64_t a=INT64_MAX,b=0;
+  for (auto&x:v) {ids.insert(x.id); a=std::min(a,x.at); b=std::max(b,x.at);}
+  if (ids.size()<3) return;
+  const auto net=[](std::string s){if (s.rfind("::ffff:",0)==0) s=s.substr(7); const size_t c=s.rfind('.'); return c==std::string::npos?s:s.substr(0,c)+".x";};
+  std::set<std::string> nets,rest; size_t left=0;
+  for (auto&x:v) nets.insert(net(x.ip));
+  for (auto&m:now) if (!ids.count(m.id)&&n-m.l_s<20000) {left++; rest.insert(net(m.ip));}
+  std::string where;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    size_t best=SIZE_MAX;
+    for (auto&g:groups_) if (g.ids.size()<best&&std::all_of(ids.begin(),ids.end(),[&](const std::string&i){return std::find(g.ids.begin(),g.ids.end(),i)!=g.ids.end();})) {best=g.ids.size(); where="all in group \""+g.name+"\"";}
+  }
+  if (!left) where="no other computer is connected";
+  else if (where.empty()&&nets.size()==1&&!rest.count(*nets.begin())) where="all in the network "+*nets.begin();
+  std::string list; size_t k=0;
+  for (auto&i:ids) {if (k++==20) {list+=" and "+std::to_string(ids.size()-20)+" more"; break;} list+=(list.empty()?"":", ")+i;}
+  happened("many","*","server",std::to_string(ids.size())+" of "+std::to_string(ids.size()+left)+" computers lost the connection within "+std::to_string(std::max<int64_t>(1,(b-a+999)/1000))+" s"+(where.empty()?"":", "+where)+": "+list);
+}
 // once a second: who came, who went without a word, whose disk is full
 void core::watch_pcs(const std::vector<mah>&now,int64_t n) {
   struct ev {std::string kind,id,ip,what;};
@@ -1621,7 +1697,15 @@ void core::watch_pcs(const std::vector<mah>&now,int64_t n) {
       else if (is==1&&m.disk<92) p.low=false;
     }
   }
-  for (auto&e:v) happened(e.kind,e.id,e.ip,e.what);
+  for (auto&e:v) {
+    happened(e.kind,e.id,e.ip,e.what);
+    if (e.kind=="offline") for (auto&m:now) if (m.id==e.id) {lost_.push_back({e.id,e.ip,m.l_s}); lost_new_=n;}
+  }
+  lost_tick(now,n);
+  if (n/60000!=(n-1000)/60000) {             // once a minute
+    std::lock_guard<std::mutex> lock(mu_);
+    for (auto&[id,b]:bad_) for (auto*d:{&b.sys,&b.app}) while (!d->empty()&&d->front()<n-MONTH) d->pop_front();
+  }
 }
 // its own thread: telling a student waits for the computer's answer
 void core::web_loop() {
@@ -1999,7 +2083,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
         }
       }
       upd_head(ws,j);
-      {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()) {it->second.desk=j.contains("desk")&&j["desk"]==true; it->second.poll=j.contains("poll")&&j["poll"]==true;
+      {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()) {it->second.desk=j.contains("desk")&&j["desk"]==true; it->second.look=j.contains("look")&&j["look"]==true; it->second.poll=j.contains("poll")&&j["poll"]==true;
         const bool can=j.contains("autostart")&&j["autostart"]==true;
         if (it!=conns_.end()) it->second.autostart=can;
         if (can) {if (starts_[c.id].old) starts_.erase(c.id);} else {starts_[c.id]={}; starts_[c.id].old=true;}}}
@@ -2170,6 +2254,15 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
     }
     else if (type=="fs_ack") {
       if (j.contains("n")&&j["n"].is_number_unsigned()) fs_came(ws,j["n"].get<uint64_t>(),{j.contains("ok")&&j["ok"]==true?200:502,str("why").substr(0,200),txt});
+    }
+    else if (type=="look_ack") {
+      if (!j.contains("n")||!j["n"].is_number_unsigned()) return;
+      const bool ok=j.contains("ok")&&j["ok"]==true&&j.contains("data")&&txt.size()<=2*1024*1024;
+      if (ok&&j["data"].is_object()&&j["data"].contains("sw")) {
+        {std::lock_guard<std::mutex> lock(mu_); if (removed_.count(c.id)) return;}
+        inv_.set(c.id,j["data"],now_ms());
+      }
+      fs_came(ws,j["n"].get<uint64_t>(),{ok?200:502,str("why").substr(0,200),ok?j["data"].dump(-1,' ',false,json::error_handler_t::replace):""});
     }
     else if (type=="control_ack") {
       // the answer to a host-control command; only for a number we sent to this same computer
@@ -2807,13 +2900,13 @@ static bool soon(const std::string&date,const std::string&time) {
 // who may do what: the lowest role for a path. what is not here is for administrators, so
 // something new is never open by accident. the same table is in README "Accounts ..."
 static int role_for(bool post,const std::string&path) {
-  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/files",TEACHER},{"/polls",TEACHER},{"/lessons",TEACHER},{"/layout.json",TEACHER}};
+  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/files",TEACHER},{"/inventory",STAFF},{"/polls",TEACHER},{"/lessons",TEACHER},{"/layout.json",TEACHER}};
   static const std::map<std::string,int> POST={
     {"/logout",TEACHER},{"/password",TEACHER},
     {"/watch",TEACHER},{"/unwatch",TEACHER},{"/thumbs",TEACHER},{"/control",TEACHER},{"/programs",TEACHER},
     {"/file",TEACHER},{"/file/data",TEACHER},{"/file/cancel",TEACHER},{"/wake",TEACHER},
     {"/chat/get",TEACHER},{"/chat/say",TEACHER},{"/chat/file",TEACHER},{"/chat/clear",TEACHER},{"/chat/on",TEACHER},{"/chat/hand",TEACHER},
-    {"/lesson/start",TEACHER},{"/lesson/pause",TEACHER},{"/lesson/end",TEACHER},{"/lesson/get",TEACHER},{"/lesson/delete",TEACHER},
+    {"/look",STAFF},{"/inventory/get",STAFF},{"/inventory/find",STAFF},{"/lesson/start",TEACHER},{"/lesson/pause",TEACHER},{"/lesson/end",TEACHER},{"/lesson/get",TEACHER},{"/lesson/delete",TEACHER},
     {"/poll",TEACHER},{"/poll/end",TEACHER},{"/poll/delete",TEACHER},
     {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
     {"/focus",TEACHER},{"/focus/run",TEACHER},{"/focus/delete",TEACHER},
@@ -3365,6 +3458,33 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     return reply(200,"OK",got);
   }
   if (post?(u=="/update"||u=="/updates/new"||u=="/updates/data"||u=="/updates/delete"):u=="/updates") return upd_http(u,post,rq,j,ip,by,who.name,reply);
+  if (post&&u=="/look") {
+    // programs, network or inventory of one computer, measured now
+    const std::string id=str("id"),what=str("what");
+    if (what!="procs"&&what!="net"&&what!="inv") return reply(400,"Bad Request",{{"error","needs \"id\" and \"what\""}});
+    const fs_ans a=fs_ask(id,false,{{"type","look"},{"what",what}},40000);
+    if (a.st!=404) auth_->audit(by,std::string(what=="procs"?"processes":what=="net"?"network":"inventory")+" of "+id+" looked at"+(a.st==200?"":" (failed)"));
+    if (a.st!=200) return reply(a.st,"Error",{{"error","failed"},{"why",a.why}});
+    if (what=="inv") return reply(200,"OK",{{"ok",true},{"data",inv_.one(id)}});
+    const json d=json::parse(a.data,nullptr,false);
+    return reply(200,"OK",{{"ok",true},{"data",d}});
+  }
+  if (!post&&u=="/inventory") {
+    std::set<std::string> ids; {std::lock_guard<std::mutex> lock(mu_); for (auto&[x,m]:mah_) if (!removed_.count(x)) ids.insert(x);}
+    return reply(200,"OK",{{"ok",true},{"pcs",inv_.all(ids)}});
+  }
+  if (post&&u=="/inventory/get") {
+    const json x=inv_.one(str("id"));
+    if (x.is_null()) return reply(404,"Not Found",{{"error","unknown"}});
+    return reply(200,"OK",{{"ok",true},{"data",x}});
+  }
+  if (post&&u=="/inventory/find") {
+    std::vector<std::string> ids; std::string to;
+    if (str("q").empty()||str("q").size()>200) return reply(400,"Bad Request",{{"error","needs \"q\""}});
+    if (!pick(str("kind")=="group"?"group":"all",str("target"),ids,to)) return reply(404,"Not Found",{{"error","unknown group"}});
+    json r=inv_.find(str("q"),ids); r["ok"]=true;
+    return reply(200,"OK",r);
+  }
   if (!post&&u=="/lessons") {
     json a=json::array();
     for (auto&l:lessons_.list()) a.push_back(lessons::say(l,false));
@@ -3758,6 +3878,7 @@ std::vector<mah> core::machines() const {
     }
     auto h=hits_.find(id);
     if (h!=hits_.end()) {v.back().hit=h->second.app; v.back().hit_why=h->second.why; v.back().hit_at=h->second.at; v.back().hit_site=h->second.site;}
+    if (auto b=bad_.find(id);b!=bad_.end()) {v.back().crashes=(int)b->second.sys.size(); v.back().hangs=(int)b->second.app.size(); if (!b->second.sys.empty()) v.back().crash_at=b->second.sys.back();}
     auto a=addr_.find(id);
     auto w=a==addr_.end()?web_seen_.end():web_seen_.find(a->second);
     v.back().web=w!=web_seen_.end()&&now_ms()-w->second<3600000;
