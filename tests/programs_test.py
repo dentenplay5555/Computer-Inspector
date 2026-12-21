@@ -12,6 +12,8 @@ def check(what, ok, more=""):
     global bad
     bad += not ok
     print(("ok    " if ok else "WRONG ") + what + (f"  [{more}]" if more != "" and not ok else ""), flush=True)
+# it asks to quit the program "agent", which would close every other one of this user too
+if subprocess.run(["pgrep", "-x", "agent"], capture_output=True).returncode == 0: sys.exit("an agent is running on this computer: stop it first, this test would close it")
 for port in (8080, 8081):
     with socket.socket() as k:
         if k.connect_ex(("127.0.0.1", port)) == 0: sys.exit(f"port {port} is in use: a server is running already")
