@@ -419,6 +419,14 @@ bool core::start(std::string&err) {
   ups_.open(exe_dir()+"/updates");
   chat_.open(exe_dir()+"/student-messages");
   polls_.open(exe_dir()+"/polls.json");
+  lessons_.open(exe_dir()+"/lessons.json");
+  // the report of a class session has what teachers did: "name (address)" in the log
+  auth_->heard=[this](const std::string&by,const std::string&what){
+    const size_t k=by.find(" (");
+    if (k==std::string::npos||what.rfind("not allowed",0)==0||what.rfind("class session ",0)==0) return;
+    const std::string c=tl_cat(what);
+    if (c=="control"||c=="block"||c=="ask") lessons_.act(now_ms(),by.substr(0,k),what);
+  };
   http_=std::make_unique<ix::HttpServer>(http_port,"0.0.0.0",128);
   http_->setTLSOptions(tlso);
   http_->setOnConnectionCallback(
@@ -558,6 +566,14 @@ void core::loop() {
       r.tx=m.tx;
       rows.push_back(std::move(r));
     }
+    {
+      std::map<std::string,bool> up;
+      for (const auto&r:rows) up[r.id]=false;
+      // a connection that ends counts at once, one that is silent when the dashboard says "offline"
+      {std::lock_guard<std::mutex> lock(mu_); for (auto&[k,c]:conns_) if (c.authed&&!c.helper) if (auto i=up.find(c.id);i!=up.end()) i->second=true;}
+      for (const auto&r:rows) if (r.status=="offline") up[r.id]=false;
+      lesson_tick(up);
+    }
     std::vector<alert> al=eval_alerts(rows,alert_st,n);
     // log when a group alert starts or clears, not on every tick while it lasts
     std::set<std::string> now_on;
@@ -633,6 +649,7 @@ void core::loop() {
         const auto v=polls_.list();
         sn["polls"]={{"n",v.size()},{"last",v.empty()?json():poll_json(v[0])}};
       }
+      {lesson l; sn["lesson"]=lessons_.running(l)?lessons::say(l,false):json();}
       std::error_code ec;
       const auto sz=std::filesystem::file_size(exe_dir()+"/audit.log",ec);
       sn["log"]=ec?0:(uint64_t)sz;           // grows: there is something new for the timeline
@@ -1113,7 +1130,7 @@ void core::chat_msg(ix::WebSocket&ws,const std::string&ip,const std::string&type
   }
   if (why.empty()&&type=="hand") {
     const bool up=j.contains("on")&&j["on"]==true;
-    if (chat_.hand(id,up,n)&&up) {auth_->audit(ip,"hand raised by "+id); note("hand",id,"");}
+    if (chat_.hand(id,up,n)&&up) {auth_->audit(ip,"hand raised by "+id); note("hand",id,""); lessons_.hand(id);}
   } else if (why.empty()&&type=="ask") {
     const std::string text=clean_message(str("text"),why);
     if (why.empty()) {
@@ -1132,6 +1149,20 @@ void core::chat_msg(ix::WebSocket&ws,const std::string&ip,const std::string&type
   if (!why.empty()) a["why"]=why;
   ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));
   if (why.empty()&&type!="ask_file") push_desk(id);
+}
+void core::lesson_tick(const std::map<std::string,bool>&up) {
+  lesson l;
+  if (!lessons_.running(l)) return;
+  std::vector<std::string> ids; std::string who;
+  std::map<std::string,bool> here;
+  if (pick(l.kind,l.target,ids,who)) for (auto&id:ids) {const auto i=up.find(id); here[id]=i!=up.end()&&i->second;}   // a group that was deleted: nobody more
+  if (lessons_.tick(now_ms(),here)) lesson_end("server");
+}
+void core::lesson_end(const std::string&by) {
+  lesson l; question p;
+  if (!lessons_.running(l)) return;
+  if (polls_.last(p)&&!p.ended&&p.at>=l.start) lessons_.poll(now_ms(),p.q,p.opts,p.sums());      // still open: as it is now
+  if (lessons_.end(now_ms(),l)) auth_->audit(by,"class session \""+l.name+"\" ended");
 }
 bool core::in_poll(const question&p,const std::string&id) const {
   if (p.kind=="all") return true;
@@ -1186,6 +1217,7 @@ void core::chat_piece(ix::WebSocket&ws,const std::string&b) {
   if (done.f.empty()) return;
   auth_->audit(ip,"file from "+id+": \""+done.name+"\" ("+size_say(done.size)+")");
   note("ask",id,done.name);
+  lessons_.file(now_ms(),id,done.name,done.size);
   push_desk(id);
 }
 
@@ -2775,12 +2807,13 @@ static bool soon(const std::string&date,const std::string&time) {
 // who may do what: the lowest role for a path. what is not here is for administrators, so
 // something new is never open by accident. the same table is in README "Accounts ..."
 static int role_for(bool post,const std::string&path) {
-  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/files",TEACHER},{"/polls",TEACHER},{"/layout.json",TEACHER}};
+  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/files",TEACHER},{"/polls",TEACHER},{"/lessons",TEACHER},{"/layout.json",TEACHER}};
   static const std::map<std::string,int> POST={
     {"/logout",TEACHER},{"/password",TEACHER},
     {"/watch",TEACHER},{"/unwatch",TEACHER},{"/thumbs",TEACHER},{"/control",TEACHER},{"/programs",TEACHER},
     {"/file",TEACHER},{"/file/data",TEACHER},{"/file/cancel",TEACHER},{"/wake",TEACHER},
     {"/chat/get",TEACHER},{"/chat/say",TEACHER},{"/chat/file",TEACHER},{"/chat/clear",TEACHER},{"/chat/on",TEACHER},{"/chat/hand",TEACHER},
+    {"/lesson/start",TEACHER},{"/lesson/pause",TEACHER},{"/lesson/end",TEACHER},{"/lesson/get",TEACHER},{"/lesson/delete",TEACHER},
     {"/poll",TEACHER},{"/poll/end",TEACHER},{"/poll/delete",TEACHER},
     {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
     {"/focus",TEACHER},{"/focus/run",TEACHER},{"/focus/delete",TEACHER},
@@ -3332,6 +3365,48 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     return reply(200,"OK",got);
   }
   if (post?(u=="/update"||u=="/updates/new"||u=="/updates/data"||u=="/updates/delete"):u=="/updates") return upd_http(u,post,rq,j,ip,by,who.name,reply);
+  if (!post&&u=="/lessons") {
+    json a=json::array();
+    for (auto&l:lessons_.list()) a.push_back(lessons::say(l,false));
+    return reply(200,"OK",{{"ok",true},{"lessons",a}});
+  }
+  if (post&&u=="/lesson/start") {
+    lesson l; std::string why; std::vector<std::string> ids;
+    l.name=clean_message(str("name"),why,60); std::replace(l.name.begin(),l.name.end(),'\n',' ');
+    if (!why.empty()) return reply(400,"Bad Request",{{"error",why=="empty message"?"no name":"too long"}});
+    l.kind=str("kind"); l.target=l.kind=="all"?"":str("target");
+    if ((l.kind!="all"&&l.kind!="group")||!pick(l.kind,l.target,ids,l.to)) return reply(404,"Not Found",{{"error","unknown group"}});
+    l.id=rand_hex(8); l.by=who.name; l.start=now;
+    for (auto&id:ids) l.pcs[id];
+    if (!lessons_.start(l).empty()) return reply(409,"Conflict",{{"error","open"}});
+    auth_->audit(by,"class session \""+l.name+"\" started for "+l.to);
+    return reply(200,"OK",{{"ok",true},{"lesson",lessons::say(l,false)}});
+  }
+  if (post&&u=="/lesson/pause") {
+    if (!j.contains("on")||!j["on"].is_boolean()) return reply(400,"Bad Request",{{"error","needs \"on\""}});
+    lesson l;
+    if (!lessons_.running(l)||!lessons_.pause(j["on"]).empty()) return reply(409,"Conflict",{{"error","none"}});
+    if (l.paused!=j["on"].get<bool>()) auth_->audit(by,"class session \""+l.name+"\" "+(l.paused?"resumed":"paused"));
+    return reply(200,"OK",{{"ok",true}});
+  }
+  if (post&&u=="/lesson/end") {
+    lesson l;
+    if (!lessons_.running(l)) return reply(409,"Conflict",{{"error","none"}});
+    lesson_end(by);
+    lessons_.get(l.id,l);
+    return reply(200,"OK",{{"ok",true},{"lesson",lessons::say(l,true)}});
+  }
+  if (post&&u=="/lesson/get") {
+    lesson l;
+    if (!lessons_.get(str("id"),l)) return reply(404,"Not Found",{{"error","unknown"}});
+    return reply(200,"OK",{{"ok",true},{"lesson",lessons::say(l,true)}});
+  }
+  if (post&&u=="/lesson/delete") {
+    std::string name;
+    if (!lessons_.drop(str("id"),name)) return reply(404,"Not Found",{{"error","unknown"}});
+    auth_->audit(by,"report of the class session \""+name+"\" deleted");
+    return reply(200,"OK",{{"ok",true}});
+  }
   if (!post&&u=="/polls") {
     json a=json::array();
     for (auto&p:polls_.list()) a.push_back(poll_json(p));
@@ -3367,6 +3442,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     question p;
     if (!(u=="/poll/end"?polls_.end(str("id"),now,p):polls_.drop(str("id"),p))) return reply(404,"Not Found",{{"error","unknown"}});
     auth_->audit(by,"poll "+std::string(u=="/poll/end"?"ended":"deleted")+", "+std::to_string(p.votes.size())+(p.votes.size()==1?" answer: ":" answers: ")+p.q);
+    if (lesson l;u=="/poll/end"&&lessons_.running(l)&&p.at>=l.start) lessons_.poll(now,p.q,p.opts,p.sums());
     push_desk("");
     return reply(200,"OK",{{"ok",true}});
   }

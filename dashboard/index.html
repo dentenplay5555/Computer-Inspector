@@ -474,6 +474,11 @@
     .pv summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--accent); font-weight: 600; }
     .pv dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 8px 0 0; }
     .pv dt { color: var(--muted); } .pv dd { margin: 0; }
+    .rep { overflow-x: auto; }
+    .rep table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .rep th, .rep td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    .rep th { color: var(--muted); font-weight: 600; } .rep td.n { font-variant-numeric: tabular-nums; }
+    #ledlg h3 { margin: 18px 0 6px; font-size: 15px; } #ledlg ul { margin: 0; padding-left: 18px; font-size: 14px; overflow-wrap: anywhere; } #lebody { max-height: 55vh; overflow-y: auto; }
     .ask .cmdh { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; color: var(--text); }
     .ask .cmdh + code { margin-top: 6px; }
     /* computers removed on the dashboard*/
@@ -760,7 +765,7 @@
     #cadlg { width: min(560px, calc(100vw - 32px)); }
     #calist { padding-left: 20px; display: grid; gap: 6px; }
     #calist:empty { display: none; }
-    #updlg, #wsdlg { width: min(680px, calc(100vw - 32px)); }
+    #updlg, #wsdlg, #ledlg { width: min(680px, calc(100vw - 32px)); }
     #wslist { max-height: min(46vh, 440px); overflow: auto; }
     #uppcs { max-height: min(40vh, 380px); overflow: auto; }
     #updlg .bad { color: var(--crit); }
@@ -1062,6 +1067,26 @@
           <button type="button" class="btn primary" id="poclose"></button>
         </div>
       </form>
+    </dialog>
+    <dialog class="ask" id="lndlg" aria-labelledby="lnq">
+      <form id="lnform" novalidate>
+        <h2 id="lnq"></h2>
+        <label for="lnname" id="lnnamel"></label><input type="text" id="lnname" maxlength="60" autocomplete="off">
+        <label for="lnwho" id="lnwhol"></label><select id="lnwho"></select>
+        <p class="small" id="lnhint" style="margin-top: 12px"></p>
+        <p class="err" id="lnerr" role="alert"></p>
+        <div class="acts"><button type="button" class="btn" id="lncancel"></button><button type="submit" class="btn primary" id="lngo"></button></div>
+      </form>
+    </dialog>
+    <dialog class="ask" id="ledlg" aria-labelledby="leq">
+      <h2 id="leq"></h2>
+      <div id="lewhich"><label for="lesel" id="lesell"></label><select id="lesel"></select></div>
+      <div id="lebody" tabindex="0" role="group" aria-labelledby="leq"></div>
+      <p class="err" id="leerr" role="alert"></p>
+      <div class="acts">
+        <button type="button" class="btn danger" id="ledel"></button><span class="grow"></span>
+        <button type="button" class="btn" id="lecsv"></button><button type="button" class="btn primary" id="leclose"></button>
+      </div>
     </dialog>
     <dialog class="ask" id="pndlg" aria-labelledby="pnq">
       <form id="pnform" novalidate>
@@ -1935,6 +1960,7 @@
     clock: svg(`<circle cx="12" cy="12" r="9"/><path d="M12 7v5.500l3.500 2"/>`),
     time: svg(`<path d="M6 3v18"/><circle cx="6" cy="7" r="2"/><circle cx="6" cy="16" r="2"/><path d="M11.500 7H20M11.500 16H20"/>`),
     gear: svg(`<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>`),
+    pause: svg(`<path d="M8.500 5v14M15.500 5v14"/>`),
     file: svg(`<path d="M6 3h8l4 4v14H6z"/><path d="M12 18v-6.500M9.300 14l2.700-2.700 2.700 2.700"/>`),
     folder: svg(`<path d="M3 6h6l2 2.500h10V19H3z"/>`),
     apps: svg(`<rect x="4" y="4" width="6.500" height="6.500" rx="1"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1"/>`),
@@ -2141,7 +2167,7 @@
     const p = pollNow() && pollNow().last, open = p && !p.ended, lists = (blocklists() || []).filter(b => b.on).length, sch = (schedules() || []).filter(s => s.next).sort((a, b) => a.next - b.next)[0];
     // each student on a line that opens the chat; beyond four the rest is under class activities
     const wrote = c ? ms.filter(m => chatOf(m.id).fresh) : [], each = (l, ic, one, all, n) => l.slice(0, can ? l.length > 4 ? 3 : 4 : 0).map(m => nowBtn("chat:" + m.id, ic, one(m), true)).concat(l.length && (!can || l.length > 4) ? nowBtn("class", ic, all(n), true) : []);
-    const now = [...each(hands, "hand", m => T.hmHand1(nm(m)), T.hmHands, hands.length), ...each(wrote, "class", m => T.hmMsg1(nm(m), chatOf(m.id).fresh), T.hmMsgs, fresh), lk ? nowBtn("pcs", "lock", T.hmLocked(lk)) : "",
+    const le = lessonOf(), now = [le ? nowBtn("class", "clock", T.hmLesson(le.name, mins(le.ms), le.paused)) : "", ...each(hands, "hand", m => T.hmHand1(nm(m)), T.hmHands, hands.length), ...each(wrote, "class", m => T.hmMsg1(nm(m), chatOf(m.id).fresh), T.hmMsgs, fresh), lk ? nowBtn("pcs", "lock", T.hmLocked(lk)) : "",
       ...(focusLists() || []).filter(f => f.on).map(f => nowBtn("class", "focus", T.hmFocus(f.name, f.until ? srvTime(f.until, true) : ""))),
       open ? nowBtn("class", "poll", T.hmPoll(Object.keys(p.votes).length, Object.keys(p.votes).length + p.wait.length)) : "", lists ? nowBtn("limit", "shield", T.hmLimit(lists)) : "", sch ? nowBtn("power", "clock", T.hmSched(schWhat(sch), srvTime(sch.next))) : ""].filter(Boolean);
     const care = ms.filter(m => m.status === "crit" || m.status === "warn" || oddOf(m)).sort((a, b) => STATES.indexOf(b.status === "offline" ? "ok" : b.status) - STATES.indexOf(a.status === "offline" ? "ok" : a.status));
@@ -2312,6 +2338,14 @@
         <div class="acts">${swBtn("foflip:" + f.id, f.on, `${T.foTitle}: ${f.name}`)}${editBtn("foedit:" + f.id, T.blEditTitle(f.name))}</div></div>`;
     };
     return `<section class="panel">${secHead(T.foTitle, "", newBtn("fonew", T.foNew))}${list.map(row).join("") || noRow(T.lsNone)}</section>`;
+  }
+  // class sessions. undefined: the running server is from before this
+  const lessonOf = () => lastDt ? lastDt.lesson : undefined, mins = ms => Math.floor(ms / 6e4);
+  function lessonHTML() {
+    const T = t(), l = lessonOf();
+    if (l === undefined) return "";
+    return `<section class="panel">${secHead(T.leTitle, "", can ? actBtn("lereps", "list", T.leReps) + (l ? "" : newBtn("lenew", T.leNew)) : "")}${!l ? noRow(T.leNone) : `<div class="grow"><div class="who"><b>${esc(l.name)}</b><span class="small">${esc(`${l.paused ? T.lePaused : T.leOn} · ${T.leMin(mins(l.ms))} · ${l.kind === "all" ? T.allPcs : groupName(l.target)}`)}<br>${esc(T.leSum(l))}</span></div>
+        <div class="acts">${can ? actBtn("lepause", l.paused ? "right" : "pause", l.paused ? T.leResume : T.lePause, busy.has("lesson"), l.name) + actBtn("leend", "close", T.leEnd, busy.has("lesson"), l.name) : ""}</div></div>`}</section>`;
   }
   const pollNow = () => lastDt && lastDt.polls ? lastDt.polls : null;
   const pollSay = p => {
@@ -3262,7 +3296,7 @@
     else if (page === "set") setHTML($("p-set"), setHTMLs());
     else if (page === "time") tlShow();
     else if (page === "home") { setHTML($("p-home"), lastDt ? homeHTML() : wait); recLoad(); }
-    else if (page === "class") setHTML($("p-class"), lastDt ? chatHTML() + focusHTML() + pollHTML() : wait);
+    else if (page === "class") setHTML($("p-class"), lastDt ? lessonHTML() + chatHTML() + focusHTML() + pollHTML() : wait);
     else if (page === "limit") setHTML($("p-limit"), lastDt ? blockHTML() : wait);
     else if (page === "power") { $("pnow").hidden = !lastDt; if (lastDt) powerShow(); }
     placePrev();
@@ -3299,7 +3333,7 @@
       if (what === "wake") wake(key, kind === "pc" ? { id } : kind === "all" ? { all: true } : { group: id }, key, kind === "pc" ? labelOf(id) : groupName(kind === "all" ? "*" : id));
       else openPower(key, kind, id, what);
     },
-    chflip: () => chatFlip(), fonew: () => openFocus(""), foflip: flipFocus, foedit: openFocus, ponew: () => openPoll(), poshow: () => openPolls(), poend: () => endPoll(pollNow().last.id),
+    chflip: () => chatFlip(), fonew: () => openFocus(""), foflip: flipFocus, foedit: openFocus, ponew: () => openPoll(), lenew: openLesson, lereps: () => openReports(), lepause: pauseLesson, leend: endLesson, poshow: () => openPolls(), poend: () => endPoll(pollNow().last.id),
     bnew: () => openBlock(""), bflip: flipBlock, bedit: openBlock, wflip: flipWeb, asflip: flipStart, wedit: openWeb, caon: () => openCa("caon"), canew: () => openCa("canew"), caoff: () => openCa("caoff"),
     wset: () => { $("wserr").textContent = ""; $("wslist")._html = null; $("wsdlg").showModal(); wsShow(); $("wsclose").focus(); },
     snew: () => openSched("snew", "all:"), sdrop: id => dropSched(id), sedit: (id, key) => openSched(key, "", id),
@@ -4768,12 +4802,24 @@
     foCannot: x => `cannot hide windows on ${x}, that desktop does not allow it`, foNoWeb: "The website filter is off, so websites are not limited", foErr: { "bad time": "That time is not possible" },
   });
   Object.assign(TXT.th, {
+    // class sessions
+    leTitle: "คาบเรียน", leNone: "ยังไม่ได้เริ่มคาบเรียน", leNew: "เริ่มคาบเรียน", leReps: "รายงานคาบเรียน", lePause: "หยุดพัก", leResume: "เรียนต่อ", leEnd: "จบคาบเรียน", leName: "ชื่อคาบเรียน", lePh: "เช่น คอมพิวเตอร์ ม.2/1",
+    leHint: "ระบบจะบันทึกการเข้าเรียน การหลุดการเชื่อมต่อ การยกมือ ไฟล์ที่ส่ง ผลแบบสำรวจ และการดำเนินการของครู นับเวลาเฉพาะช่วงที่ไม่ได้หยุดพัก", leOn: "กำลังเรียน", lePaused: "หยุดพักอยู่", leMin: n => `${n} นาที`,
+    leSum: x => `เข้าเรียน ${x.came} จาก ${x.of} เครื่อง · หลุดการเชื่อมต่อ ${x.drops} ครั้ง · ยกมือ ${x.hands} ครั้ง · ไฟล์ ${x.files} · แบบสำรวจ ${x.polls}`, leEndQ: n => `ยืนยันการจบ ${n}`, leEndP: "ระบบจะบันทึกรายงาน และไม่สามารถเรียนต่อในคาบเดิมได้",
+    leErr: { "no name": "กรุณาระบุชื่อคาบเรียน", "too long": "ชื่อยาวเกินไป", open: "มีคาบเรียนที่ยังไม่จบ", "unknown group": "ไม่พบกลุ่มนี้" }, leEmpty: "ยังไม่มีรายงาน", leWhich: "คาบเรียน", leCsv: "ดาวน์โหลด (CSV)", leDel: "ลบรายงาน", leDelQ: "ยืนยันการลบรายงานนี้",
+    leH: ["การเข้าเรียน", "ไฟล์ที่ส่ง", "ผลแบบสำรวจ", "การดำเนินการ"], leCols: ["เครื่อง", "เข้าเมื่อ", "เวลาเรียน", "หลุด", "ยกมือ"], leAbsent: "ไม่ได้เข้าเรียน", leLess: n => `และอีก ${n} รายการในไทม์ไลน์`, leNo: "ไม่มี", hmLesson: (n, m, p) => `${n} · ${m} นาที${p ? " · หยุดพักอยู่" : ""}`, leBy: (b, a, z) => `${b} · ${a} ถึง ${z}`,
     poTitle: "แบบสำรวจ", poNew: "สร้างแบบสำรวจ", poGot: (n, m) => `ตอบแล้ว ${n} จาก ${m} เครื่อง`, poDone: n => `ปิดรับคำตอบแล้ว มีผู้ตอบ ${n} เครื่อง`, poShow: "ผลการตอบ", poEnd: "ปิดรับคำตอบ", poDel: "ลบ", poDelQ: "ยืนยันการลบคำถามนี้และคำตอบทั้งหมด", poClose: "ปิดหน้าต่าง",
     poWait: "ยังไม่ได้ตอบ", poOld: "ไม่สามารถส่งคำถามได้ agent เป็นรุ่นเก่าหรือไม่อนุญาตให้ควบคุม", poWhich: "คำถาม", poQ: "คำถาม", poOpts: "ตัวเลือกคำตอบ", poAns: n => `ตัวเลือกที่ ${n}`, poMore: "เพิ่มตัวเลือก", poRes: "แสดงผลให้นักเรียนทราบเมื่อปิดรับคำตอบ", poAsk: "ส่งคำถาม",
     poHint: "คำถามจะเปิดบนหน้าจอของนักเรียนโดยอัตโนมัติ ท่านสามารถดูได้ว่าเครื่องใดตอบอย่างไร และหน้าคำถามจะแจ้งให้นักเรียนทราบเรื่องนี้",
     poErr: { "no question": "กรุณาระบุคำถาม", answers: "ต้องมีตัวเลือก 2 ถึง 6 ข้อ", same: "มีตัวเลือกซ้ำกัน", "too long": "ข้อความมีความยาวเกินกำหนด", open: "มีคำถามที่ยังเปิดรับคำตอบอยู่ กรุณาปิดก่อน" },
   });
   Object.assign(TXT.en, {
+    // class sessions
+    leTitle: "Class session", leNone: "No class session has been started", leNew: "Start a class session", leReps: "Session reports", lePause: "Pause", leResume: "Resume", leEnd: "End session", leName: "Name of the session", lePh: "For example Computing, class 2/1",
+    leHint: "Attendance, disconnections, raised hands, submitted files, poll results and the teacher's actions are recorded. Time is counted only while the session is not paused.", leOn: "In progress", lePaused: "Paused", leMin: n => `${n} min`,
+    leSum: x => `${x.came} of ${x.of} computers present · ${x.drops} disconnection${x.drops === 1 ? "" : "s"} · ${x.hands} raised hand${x.hands === 1 ? "" : "s"} · ${x.files} file${x.files === 1 ? "" : "s"} · ${x.polls} poll${x.polls === 1 ? "" : "s"}`, leEndQ: n => `End ${n}?`, leEndP: "The report is saved. The session cannot be resumed afterwards.",
+    leErr: { "no name": "Please enter a name", "too long": "The name is too long", open: "Another session has not ended yet", "unknown group": "This group does not exist" }, leEmpty: "There are no reports yet", leWhich: "Session", leCsv: "Download (CSV)", leDel: "Delete report", leDelQ: "Delete this report?",
+    leH: ["Attendance", "Submitted files", "Poll results", "Actions"], leCols: ["Computer", "Present from", "Time present", "Disconnections", "Raised hands"], leAbsent: "Absent", leLess: n => `and ${n} more in the timeline`, leNo: "None", hmLesson: (n, m, p) => `${n} · ${m} min${p ? " · paused" : ""}`, leBy: (b, a, z) => `${b} · ${a} to ${z}`,
     poTitle: "Polls", poNew: "New poll", poGot: (n, m) => `${n} of ${m} answered`, poDone: n => `Closed, ${n} answered`, poShow: "Results", poEnd: "End poll", poDel: "Delete", poDelQ: "Delete this question and all its answers?", poClose: "Close",
     poWait: "No answer yet", poOld: "These computers cannot be asked: their agent is an older version or does not permit control", poWhich: "Question", poQ: "Question", poOpts: "Answers to choose from", poAns: n => `Answer ${n}`, poMore: "Add an answer", poRes: "Show the result to students when the poll ends", poAsk: "Ask",
     poHint: "The question opens on the students' screens automatically. You can see which computer gave which answer, and the students are informed of this.",
@@ -5641,6 +5687,94 @@
     $("podlg").close();
   });
   $("podlg").addEventListener("close", () => { if ($("podlg").open) return; poId = null; const b = keyBtn("poshow") || keyBtn("ponew"); if (b) b.focus(); });
+  // ---- class sessions
+  let leRep = null;                           // the report that is shown
+  function openLesson() {
+    const T = t();
+    $("lnq").textContent = T.leNew; $("lnnamel").textContent = T.leName; $("lnname").placeholder = T.lePh; $("lnwhol").textContent = T.schWho; $("lnhint").textContent = T.leHint;
+    $("lncancel").textContent = T.mCancel; $("lngo").textContent = T.leNew; $("lngo").disabled = false; $("lnerr").textContent = ""; $("lnname").value = "";
+    $("lnwho").innerHTML = opt("all:", T.allPcs) + groupList().map(g => opt("group:" + g.id, g.name)).join("");
+    $("lndlg").showModal(); $("lnname").focus();
+  }
+  $("lncancel").addEventListener("click", () => $("lndlg").close());
+  $("lndlg").addEventListener("close", () => { if ($("lndlg").open) return; const b = keyBtn("lenew") || keyBtn("lepause"); if (b) b.focus(NS); });
+  $("lnform").addEventListener("submit", async e => {
+    e.preventDefault();
+    const [kind, target] = cut($("lnwho").value);
+    $("lngo").disabled = true;
+    const r = await post("/lesson/start", { name: $("lnname").value, kind, target });
+    $("lngo").disabled = false;
+    if (!r.ok) { $("lnerr").textContent = t().leErr[r.error] || t().wkNo(); $("lnname").focus(); return; }
+    leHold(r.j.lesson); render(); $("lndlg").close();
+  });
+  function pauseLesson() {
+    const l = lessonOf();
+    if (l) toggle("lepause", dt => !!(dt.lesson && dt.lesson.paused), (dt, v) => { if (dt.lesson) dt.lesson.paused = v; }, v => post("/lesson/pause", { on: v }), l.name);
+  }
+  // started or ended here: an answer that was on its way does not bring the old state back
+  const leHold = l => { held.delete("lepause"); held.set("lesson", { busy: false, from: Date.now(), put: dt => { dt.lesson = l; }, is: dt => (dt.lesson ? dt.lesson.id : "") === (l ? l.id : "") }); lastDt.lesson = l; };
+  async function endLesson() {
+    const T = t(), l = lessonOf(); if (!l || busy.has("lesson")) return;
+    if (!await ask({ title: T.leEndQ(l.name), body: T.leEndP, yes: T.leEnd, no: T.rmNo, back: () => keyBtn("leend") })) return;
+    busy.add("lesson"); render();
+    const r = await post("/lesson/end", {});
+    busy.delete("lesson");
+    if (r.ok) leHold(null); else say({ key: "wkNo", id: "", bad: true });
+    render();
+    if (r.ok) openReports(r.j.lesson);
+  }
+  // the lines of a report, for the window and for the file. a computer that was never there comes last
+  const leRows = l => Object.entries(l.pcs).map(([id, p]) => ({ n: labelOf(id), ...p })).sort((a, b) => (!a.first - !b.first) || a.n.localeCompare(b.n, undefined, { numeric: true }));
+  function leShow() {
+    const T = t(), l = leRep;
+    $("lecsv").disabled = $("ledel").disabled = !l; 
+    if (!l) { $("lebody").innerHTML = noRow(T.leEmpty); return; }
+    const time = ms => esc(srvTime(ms, true)), ul = (a, f) => a.length ? `<ul>${a.map(x => `<li>${f(x)}</li>`).join("")}</ul>` : `<p class="small">${esc(T.leNo)}</p>`;
+    $("lebody").innerHTML = `<p class="small">${esc(`${T.leBy(l.by, srvTime(l.start), srvTime(l.end, true))} · ${T.leMin(mins(l.ms))}`)}</p>
+      <h3>${esc(T.leH[0])}</h3><div class="rep"><table><thead><tr>${T.leCols.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${leRows(l).map(p => `<tr><td>${esc(p.n)}</td>${p.first ? `<td class="n">${time(p.first)}</td><td class="n">${esc(T.leMin(mins(p.ms)))}</td><td class="n">${p.drops}${p.away.length ? ` <span class="small">(${p.away.map(a => time(a[0])).join(", ")})</span>` : ""}</td><td class="n">${p.hands}</td>` : `<td colspan="4">${esc(T.leAbsent)}</td>`}</tr>`).join("")}</tbody></table></div>
+      <h3>${esc(T.leH[1])}</h3>${ul(l.files, f => `${time(f.at)} ${esc(`${labelOf(f.pc)}: ${f.name} (${fSize(f.size)})`)}`)}
+      <h3>${esc(T.leH[2])}</h3>${ul(l.polls, p => `${esc(p.q)}<br><span class="small">${esc(p.opts.map((o, i) => `${o}: ${p.sums[i]}`).join(" · "))}</span>`)}
+      <h3>${esc(T.leH[3])}</h3>${ul(l.acts, a => `${time(a.at)} ${esc(`${a.by}: ${a.what}`)}`)}${l.more ? `<p class="small">${esc(T.leLess(l.more))}</p>` : ""}`;
+    $("lebody").scrollTop = 0;
+  }
+  async function leGet(id) {
+    $("leerr").textContent = "";
+    const r = await post("/lesson/get", { id });
+    if ($("lesel").value !== id) return;
+    if (!r.ok) { $("leerr").textContent = t().wkNo(); return; }
+    leRep = r.j.lesson; leShow();
+  }
+  async function openReports(l) {
+    const T = t();
+    leRep = l || null;
+    $("leq").textContent = T.leReps; $("lesell").textContent = T.leWhich; $("ledel").textContent = T.leDel; $("lecsv").textContent = T.leCsv; $("leclose").textContent = T.paClose; $("leerr").textContent = "";
+    if (!$("ledlg").open) $("ledlg").showModal();
+    $("lebody").innerHTML = ""; if (l) leShow(); $("leclose").focus();
+    let list = [];
+    try { const r = await fetch("/lessons", { cache: "no-store" }); if (r.ok) list = (await r.json()).lessons; else $("leerr").textContent = T.wkNo(); } catch (e) { $("leerr").textContent = T.wkNo(); }
+    $("lewhich").hidden = !list.length;
+    $("lesel").innerHTML = list.map(x => opt(x.id, `${x.name} · ${srvTime(x.start)}`)).join("");
+    if (l) $("lesel").value = l.id; else if (list.length) leGet(list[0].id); else leShow();
+  }
+  $("lesel").addEventListener("change", () => leGet($("lesel").value));
+  $("leclose").addEventListener("click", () => $("ledlg").close());
+  $("ledlg").addEventListener("close", () => { if ($("ledlg").open) return; leRep = null; const b = keyBtn("lereps"); if (b) b.focus(NS); });
+  $("ledel").addEventListener("click", async () => {
+    const T = t(), l = leRep;
+    if (!l || !await ask({ title: T.leDelQ, body: l.name, yes: T.leDel, no: T.rmNo, back: () => $("ledel") })) return;
+    const r = await post("/lesson/delete", { id: l.id });
+    if (!r.ok && r.status !== 404) { $("leerr").textContent = T.wkNo(); return; }
+    openReports();
+  });
+  $("lecsv").addEventListener("click", () => {
+    const T = t(), l = leRep; if (!l) return;
+    // a name must not become a formula in a spreadsheet
+    const f = v => { const x = String(v); return `"${(/^[=+\-@\t\r]/.test(x) ? "'" : "") + x.replace(/"/g, '""')}"`; }, row = (...a) => a.map(f).join(","), at = ms => ms ? srvTime(ms) : "";
+    const out = [row(T.leName, l.name), row(T.leBy(l.by, srvTime(l.start), srvTime(l.end)), T.leMin(mins(l.ms))), "", row(T.leH[0]), row(...T.leCols),
+      ...leRows(l).map(p => p.first ? row(p.n, at(p.first), mins(p.ms), p.drops, p.hands) : row(p.n, T.leAbsent, 0, 0, p.hands)), "", row(T.leH[1]), ...l.files.map(x => row(at(x.at), labelOf(x.pc), x.name, fSize(x.size))),
+      "", row(T.leH[2]), ...l.polls.map(p => row(p.q, ...p.opts.map((o, i) => `${o}: ${p.sums[i]}`))), "", row(T.leH[3]), ...l.acts.map(a => row(at(a.at), a.by, a.what))];
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + out.join("\r\n")], { type: "text/csv" })); a.download = `${l.name.replace(/[^\p{L}\p{M}\p{N} _.-]/gu, "_")}.csv`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
   // a new one
   const pnOpts = () => [...$("ponopts").querySelectorAll("input")];
   function pnMore(focus) {

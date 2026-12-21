@@ -313,3 +313,10 @@ Done (2026-12-21): `tests/accounts_test.py` for every request and role. The prev
 phone size.
 
 - [ ] A real teacher account for a whole lesson: is something missing that teachers need?
+
+## Class sessions
+
+Done (2026-12-21): `tests/lesson_test.py` on macOS and Arch. The dashboard with 15 virtual computers, both languages, phone size.
+
+- [ ] A whole real lesson, and its report compared with what happened
+- [ ] The CSV file in Excel, with Thai names

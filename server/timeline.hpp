@@ -18,4 +18,5 @@ struct tl_query {
 // next: where older ones go on, 0: there are none. it may come with few or no entries, when a
 // long stretch of the file had nothing that fits
 std::vector<tl_entry> read_timeline(const std::string&file,const tl_query&q,uint64_t&next);
+std::string tl_cat(const std::string&what);    // the category of a line that is not an event
 bool tl_parse(const std::string&line,tl_entry&e);

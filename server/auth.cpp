@@ -282,7 +282,10 @@ void auth::audit(const std::string& ip,const std::string& what) {
   std::strftime(ts,sizeof ts,"%Y-%m-%d %H:%M:%S",&u);
   std::string line=std::string(ts)+"  "+(ip.empty()?"-":ip)+"  "+what;
   for (char& c:line) if (c=='\n'||c=='\r') c=' ';      // one event, one line
-  std::lock_guard<std::mutex> lock(log_);
-  std::ofstream f(dir_+"/audit.log",std::ios::app|std::ios::binary);
-  f<<line<<'\n';
+  {
+    std::lock_guard<std::mutex> lock(log_);
+    std::ofstream f(dir_+"/audit.log",std::ios::app|std::ios::binary);
+    f<<line<<'\n';
+  }
+  if (heard) heard(ip,what);
 }

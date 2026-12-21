@@ -25,6 +25,7 @@
 #include "updates.hpp"
 #include "chat.hpp"
 #include "poll.hpp"
+#include "lesson.hpp"
 #include "common/stream_proto.hpp"
 #include "common/remote_proto.hpp"
 #include "common/helper_proto.hpp"
@@ -302,6 +303,9 @@ private:
   // student messages (README): what students write, their files and raised hands
   chat chat_;                                // its own lock
   polls polls_;                              // its own lock
+  lessons lessons_;                          // its own lock
+  void lesson_tick(const std::map<std::string,bool>&up);   // without mu_
+  void lesson_end(const std::string&by);
   bool in_poll(const question&p,const std::string&id) const;   // with mu_
   nlohmann::json poll_json(const question&p);    // for the dashboard. without mu_
   void poll_vote(ix::WebSocket&ws,const nlohmann::json&j);
