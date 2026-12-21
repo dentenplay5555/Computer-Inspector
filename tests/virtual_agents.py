@@ -82,7 +82,7 @@ class Pc(Agent):
     def __init__(self, *a, osname, seed, role):
         super().__init__(*a)
         self.os, self.role, self.rnd = osname, role, random.Random(seed)
-        self.hue = self.rnd.random()
+        self.hue = self.rnd.random(); self.num, self.born = int(self.hue * 1000), time.time()
         self.open = self.rnd.sample(PROGRAMS[osname], 2)
         self.locked, self.words, self.block = False, "", []
         self.web = {"why": "", "on": False, "guard": False, "has": True}    # set up for the website filter
@@ -107,7 +107,7 @@ class Pc(Agent):
         self.put({"type": "head", "id": self.aid, "os": self.os, "cpu_model": "Virtual CPU", "core": 4, "ram_tot_mb": 8192,
                   "thumb": True, "remote": False, "input": False, "draw": False,
                   "locked": self.locked, **({"lock_text": self.words} if self.locked else {}),
-                  "block": True, "focus": "", "fs": True, "files": True, "desk": True, "poll": True, "autostart": True,
+                  "block": True, "focus": "", "fs": True, "files": True, "desk": True, "poll": True, "autostart": True, "look": True,
                   "build": {"sha": hashlib.sha256(b"virtual agent").hexdigest(), "os": self.os, "arch": "x64", "why": "a virtual agent"},
                   **({"web_setup": self.web} if self.os == "windows" else {})})
 
@@ -132,6 +132,28 @@ class Pc(Agent):
         self.n += 1
         self.put({"n": self.n, **m})
 
+    def health(self):
+        h = {"up": int(time.time() - self.born) + 3600 * (self.num % 200), "temp": 45 + self.num % 50}
+        if self.num % 2: h["bat"] = {"per": 20 + self.num % 80, "plug": self.num % 3 == 0, "health": 50 + self.num % 50, "cycles": 10 + self.num}
+        return h
+
+    def look(self, what):
+        """What agent/look.hpp answers."""
+        r, now = self.rnd, int(time.time() * 1000)
+        if what == "procs":
+            return [{"pid": 1000 + i, "name": p + (".exe" if self.os == "windows" else ""), "path": f"/apps/{p}", "start": now - r.randrange(60, 9000) * 1000, "cpu": round(r.uniform(0, 20), 1),
+                     "ram": round(r.uniform(20, 900), 1), "conns": r.randrange(5), "rx": round(r.uniform(0, 300), 1), "tx": round(r.uniform(0, 30), 1), "hung": i == 2 and self.num % 4 == 0}
+                    for i, p in enumerate([*self.open, "explorer", "updater", "antivirus"])]
+        if what == "net":
+            bad = self.num % 5 == 0
+            ping = lambda to, host, ms, got: {"to": to, "host": host, "sent": 10, "got": got, **({"ms": ms, "jitter": round(ms / 8, 1)} if got else {})}
+            return {"gateway": "192.168.1.1", "dns": {"ok": not bad, "name": "example.com", "ms": 14.2}, "ifs": [{"name": "Ethernet", "up": True, "kind": "cable", "ip": "192.168.1.50", "mbps": 1000}, {"name": "Wi-Fi", "up": False, "kind": "wifi", "ip": ""}],
+                    "pings": [ping("gateway", "192.168.1.1", .6, 10), ping("server", "192.168.1.13", .9, 9 if bad else 10), ping("internet", "1.1.1.1", 11.5, 0 if bad else 10)]}
+        soft = [("Google Chrome", "145.0", "Google LLC"), ("LibreOffice 26.2", "26.2.4", "The Document Foundation"), ("Mozilla Firefox (x64 th)", "162.0", "Mozilla"), ("Python 3.14", "3.14.2", "Python Software Foundation"), ("GIMP 3.0", "3.0.8", "The GIMP Team")]
+        return {"hw": {"maker": "Virtual", "model": f"PC {self.num % 3 + 1}", "serial": f"V{self.num:05}", "cpu": "Virtual CPU", "cores": 4, "ram": 8192, "gpu": "Virtual GPU", "os": self.os, "bios": "1.0",
+                       "disks": [{"name": "Virtual disk", "size": 256060514304}], "macs": ["Ethernet 02:00:00:00:00:01"]},
+                "sw": [{"name": n, "ver": v, "by": b} for i, (n, v, b) in enumerate(soft) if (self.num + i) % 3]}
+
     def close_blocked(self):
         for p in [p for p in self.open if any(fnmatch.fnmatch(p, b) for b in self.block)]:
             self.open.remove(p)
@@ -148,6 +170,7 @@ class Pc(Agent):
         elif t == "files":
             for f in m["list"]:
                 self.later(self.rnd.uniform(1, 4), lambda f=f: self.put({"type": "file_done", "f": f["f"], "ok": True, "why": "", "name": f["name"]}))
+        elif t == "look": self.later(self.rnd.uniform(.1, .5), lambda: self.put({"type": "look_ack", "n": m["n"], "ok": True, "data": self.look(m.get("what"))}))
         elif t == "autostart": self.put({"type": "autostart", "on": m.get("on") is True, "why": ""})
         elif t == "web_setup":
             self.web.update(on=True, guard=True)
@@ -276,7 +299,7 @@ def main():
                        "cpu": round(cpu, 1),
                        "ram": {"used_mb": int(total_mb * ram / 100), "total_mb": total_mb, "per": round(ram, 1)},
                        "net": {"rx_kbps": round(rx, 1), "tx_kbps": round(tx, 1)},
-                       "disk": {"use_gb": 120.0, "tot_gb": 256.0, "per": 46.9}}
+                       "disk": {"use_gb": 120.0, "tot_gb": 256.0, "per": 46.9}, "health": pcs[mid].health()}
                 try:
                     if mid not in conns:
                         conns[mid] = pcs[mid].connect()

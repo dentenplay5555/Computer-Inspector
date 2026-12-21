@@ -320,3 +320,11 @@ Done (2026-12-21): `tests/lesson_test.py` on macOS and Arch. The dashboard with 
 
 - [ ] A whole real lesson, and its report compared with what happened
 - [ ] The CSV file in Excel, with Thai names
+
+## Processes, network, health and inventory
+
+Done (2026-12-21): `tests/look_test.py` on macOS and Arch. What the agent reports was read on macOS, Arch and the Windows VM.
+
+- [ ] Windows on a real computer: temperature, battery and its wear (the VM has neither)
+- [ ] Windows: a program that hangs is shown as not responding
+- [ ] The notification when a switch or the Wi-Fi of several real computers is turned off

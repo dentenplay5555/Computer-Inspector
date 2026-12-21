@@ -23,6 +23,7 @@
 #include "focus.hpp"
 #include "trash.hpp"
 #include "netid.hpp"
+#include "look.hpp"
 #include "common/filer.hpp"
 #include "common/updater.hpp"
 #include "common/build_mark.hpp"
@@ -262,6 +263,11 @@ int main(int argc, char *argv[]) {
 #ifdef _WIN32
   WebSet webset(host,pin,no_control?"no-control":no_web_setup?"no-web-setup":"",[&ws](const json&a){ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));});
 #endif
+  // answers questions about this computer: programs, network, inventory (README "Looking closer")
+  Looker looker([&ws](const json&a){ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));},host);
+  json health; std::mutex hm;               // temperature, battery and uptime, once a minute on its own thread
+  std::atomic<bool> hend{false};
+  std::thread hth([&]{for (int k=0;!hend;k++) {if (k%240==0) {json h; try {h=look_health();} catch (const std::exception&) {} std::lock_guard<std::mutex> l(hm); health=h;} std::this_thread::sleep_for(std::chrono::milliseconds(250));}});
   auto send_head=[&] {
     json a;
     uint64_t tot=0,av=0;
@@ -288,6 +294,7 @@ int main(int argc, char *argv[]) {
     a["files"]=true;                        // takes files, or says why not
     a["desk"]=!no_control;                  // has the student's page
     a["poll"]=!no_control;                  // which shows polls too
+    a["look"]=!no_control;                  // answers "look"
     a["autostart"]=true;                    // can be told to start by itself, or says why not
 #ifdef _WIN32
     a["web_setup"]=webset.state();          // is it set up for the website filter
@@ -421,6 +428,10 @@ int main(int argc, char *argv[]) {
             v.push_back({x["f"].get<std::string>(),x["name"].get<std::string>(),x["sha"].get<std::string>(),x["size"].get<uint64_t>(),is(x,"dir")?x["dir"].get<std::string>():std::string()});
           if (no_control) for (auto&o:v) file_done(o.id,"no-control","");
           else receiver.set(v);
+        } else if (type=="look") {
+          if (!authed||!m.contains("n")||!m["n"].is_number_unsigned()) break;
+          if (no_control) ws.send(json{{"type","look_ack"},{"n",m["n"]},{"ok",false},{"why","no-control"}}.dump());
+          else looker.ask(m);
         } else if (type=="control") {
           // host control from the teacher (README "Host control"); only after signing in
           if (!authed||!m.contains("n")||!m["n"].is_number_unsigned()) break;
@@ -516,6 +527,7 @@ int main(int argc, char *argv[]) {
     j=rev;
     if (j.contains("cpu")&&j["cpu"].is_number()) streamer.cpu_pct=j["cpu"].get<double>();  // for the quality controller
     j["type"]="metrics"; j["id"]=id; j["os"]=osname; j["ts"]=ms;
+    {std::lock_guard<std::mutex> l(hm); if (health.is_object()) j["health"]=health;}
     try {
       std::string jd=j.dump(-1,' ',false,json::error_handler_t::replace);
       std::cout<<jd<<'\n';
@@ -526,6 +538,7 @@ int main(int argc, char *argv[]) {
     }
   }
   std::cerr<<"Stopping agent...\n";
+  hend=true; hth.join();
   if (const std::string how=authed&&!fresh?pc_ending():"";!how.empty()) {
     ws.send(json{{"type","event"},{"kind",how},{"what",""}}.dump());
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
