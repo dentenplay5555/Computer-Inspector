@@ -60,6 +60,22 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Remote mouse and keyboard (Windows, Linux)
 - [x] Full-resolution view, mouse and keyboard on macOS (13+)
 - [x] Several monitors: all in the previews, one at a time in the full-resolution view
+- [x] Chat with the teacher from an icon in the notification area, with an icon of its own
+- [ ] The teacher's screen shown to the students in a window, which asks before it is closed
+- [ ] Class sessions: start, pause, resume, end, and a saved report (attendance, disconnections, raised hands, files, polls, actions)
+- [x] A student's message in the overview opens the chat with that student
+- [ ] Processes: the most memory, processor and network use, with name, path, start time and whether they respond
+- [ ] Network diagnostics: latency, packet loss, quality, gateway, DNS, interfaces; failures at the same time shown as one
+- [ ] Processor temperature, battery health, uptime and system crashes
+- [ ] Software: install, uninstall, schedule, and find computers of a group where a program is missing
+- [ ] Bookmarks: programs and commands that are set once and run with one click
+- [ ] Inventory of hardware and software
+- [ ] Maintenance mode with a text of its own
+- [ ] Class templates
+- [ ] Search across everything, with filters
+- [ ] Simple controls for teachers, all of them for IT staff and administrators
+- [ ] A preview before an action on several computers: which ones, what happens, whether it can be undone
+
 ## How it works
  
 ```
@@ -700,6 +716,11 @@ It is off until a teacher turns it on under "Messages from students".
 
 - The agent then opens a small page on the student's computer, `http://127.0.0.1:8083` (or the next free port up to
   8092). Only that computer can open it. "Ask the teacher" on the desktop leads there, on Linux in the program menu.
+- An icon (a speech bubble) opens it too: beside the clock on Windows, in the menu bar on macOS, in the tray on Linux. A red
+  dot means that there is an answer the student has not seen. Windows may put it behind the small arrow; it can be dragged out.
+  GNOME shows such icons only with the extension AppIndicator, and Linux needs GLib when the agent is built (Debian/Ubuntu:
+  `libglib2.0-dev`). An agent that runs as administrator shows the address instead, so that the browser does not become one.
+- In the overview, a student's message or raised hand opens the chat with that student.
 - The computer gets "Chat" with the number of new messages. Raised hands are listed in order, and also shown on
   the list and the seat map. The menu and the bell tell about both.
 - Messages belong to the computer, not to a person: the next student there sees them too. "Delete all" removes them

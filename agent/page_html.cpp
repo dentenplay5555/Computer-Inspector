@@ -6,6 +6,7 @@ const char*const PAGE_HTML=R"HTML(<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>สอบถามคุณครู</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect x='2' y='2' width='60' height='60' rx='14' fill='%230f766e'/><path d='M20 13h24a9 9 0 0 1 9 9v12a9 9 0 0 1-9 9H33L21 54V43h-1a9 9 0 0 1-9-9V22a9 9 0 0 1 9-9z' fill='%23fff'/><g fill='%230f766e'><circle cx='21.5' cy='28' r='4'/><circle cx='32' cy='28' r='4'/><circle cx='42.5' cy='28' r='4'/></g></svg>">
 <style>
   :root {
     --bg: #f5f6f6; --panel: #ffffff; --text: #1d2527; --muted: #56625f; --line: #d7dcdd; --edge: #7a8689;

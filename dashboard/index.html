@@ -1829,7 +1829,8 @@
     navMenu: "เมนู", navLabel: "เมนูหลัก",
     hello: (h, n) => `${h < 12 ? "สวัสดีตอนเช้า" : h < 17 ? "สวัสดีตอนบ่าย" : "สวัสดีตอนเย็น"}${n ? ` ${n}` : ""}`,
     hmOn: (a, b) => [`<b>${a}</b> จาก ${b} เครื่องเชื่อมต่ออยู่`], hmNow: "ขณะนี้ในชั้นเรียน", hmQuiet: "ยังไม่มีกิจกรรมในชั้นเรียนขณะนี้",
-    hmHands: n => `นักเรียนยกมือ ${n} คน`, hmMsgs: n => `ข้อความใหม่จากนักเรียน ${n} ข้อความ`, hmLocked: n => `ล็อกอยู่ ${n} เครื่อง`, hmFocus: (n, u) => `โหมดโฟกัส ${n}${u ? ` ถึง ${u}` : ""}`, hmPoll: (n, k) => `แบบสำรวจเปิดอยู่ ตอบแล้ว ${n} จาก ${k}`, hmLimit: n => `ใช้รายการจำกัดการเข้าถึงอยู่ ${n} รายการ`, hmSched: (a, w) => `${a} ${w}`,
+    hmHands: n => `นักเรียนยกมือ ${n} คน`, hmHand1: n => `${n} ยกมือ`, hmMsg1: (n, k) => `${n}: ข้อความใหม่ ${k} ข้อความ`,
+    hmMsgs: n => `ข้อความใหม่จากนักเรียน ${n} ข้อความ`, hmLocked: n => `ล็อกอยู่ ${n} เครื่อง`, hmFocus: (n, u) => `โหมดโฟกัส ${n}${u ? ` ถึง ${u}` : ""}`, hmPoll: (n, k) => `แบบสำรวจเปิดอยู่ ตอบแล้ว ${n} จาก ${k}`, hmLimit: n => `ใช้รายการจำกัดการเข้าถึงอยู่ ${n} รายการ`, hmSched: (a, w) => `${a} ${w}`,
     hmAct: "คำสั่งสำหรับทุกเครื่อง", hmCare: "สิ่งที่ควรตรวจสอบ", hmFine: "ไม่มีเครื่องที่ต้องตรวจสอบ", hmRec: "เหตุการณ์ล่าสุด", hmAll: "เปิดไทม์ไลน์", hmMore: n => `และอีก ${n} เครื่อง`,
     hmStart: "ใช้โหมดโฟกัสหรือสร้างแบบสำรวจ",
     vList: "รายการ", vScreens: "หน้าจอ", vMap: "ผังห้อง", vLabel: "รูปแบบการแสดง", gLabel: "กลุ่มของเครื่อง",
@@ -1853,7 +1854,8 @@
     navMenu: "Menu", navLabel: "Main menu",
     hello: (h, n) => `${h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"}${n ? `, ${n}` : ""}`,
     hmOn: (a, b) => [`<b>${a}</b> of ${b} computer${b === 1 ? "" : "s"} connected`], hmNow: "In class now", hmQuiet: "No class activity at the moment",
-    hmHands: n => `${n} raised hand${n === 1 ? "" : "s"}`, hmMsgs: n => `${n} new message${n === 1 ? "" : "s"} from students`, hmLocked: n => `${n} computer${n === 1 ? "" : "s"} locked`, hmFocus: (n, u) => `Focus mode ${n}${u ? ` until ${u}` : ""}`, hmPoll: (n, k) => `Poll open, ${n} of ${k} answered`, hmLimit: n => `${n} restriction list${n === 1 ? "" : "s"} in use`, hmSched: (a, w) => `${a}, ${w}`,
+    hmHands: n => `${n} raised hand${n === 1 ? "" : "s"}`, hmHand1: n => `${n} raised a hand`, hmMsg1: (n, k) => `${n}: ${k} new message${k === 1 ? "" : "s"}`,
+    hmMsgs: n => `${n} new message${n === 1 ? "" : "s"} from students`, hmLocked: n => `${n} computer${n === 1 ? "" : "s"} locked`, hmFocus: (n, u) => `Focus mode ${n}${u ? ` until ${u}` : ""}`, hmPoll: (n, k) => `Poll open, ${n} of ${k} answered`, hmLimit: n => `${n} restriction list${n === 1 ? "" : "s"} in use`, hmSched: (a, w) => `${a}, ${w}`,
     hmAct: "For all computers", hmCare: "Needs attention", hmFine: "No computer needs attention", hmRec: "Recent activity", hmAll: "Open the timeline", hmMore: n => `and ${n} more`,
     hmStart: "Use focus mode or create a poll",
     vList: "List", vScreens: "Screens", vMap: "Room map", vLabel: "View", gLabel: "Groups of computers",
@@ -2094,14 +2096,16 @@
   const scopeCount = gid => { const ms = membersOf(gid), zz = asleep(gid).length, T = t(); return [ms.length ? T.gCount(ms.length, ms.filter(online).length, ms.filter(m => m.locked).length) : zz ? "" : T.gEmpty, zz ? T.wkCount(zz) : ""].filter(Boolean).join(" · "); };
 
   // ---- overview
-  const nowBtn = (to, ic, text, hot) => `<li${hot ? ' class="hot"' : ""}><button type="button" data-key="go:${to}">${ICON[ic]}<span>${esc(text)}</span></button></li>`;
+  const nowBtn = (to, ic, text, hot) => `<li${hot ? ' class="hot"' : ""}><button type="button" data-key="${esc(to.includes(":") ? to : "go:" + to)}">${ICON[ic]}<span>${esc(text)}</span></button></li>`;
   const oddOf = m => Array.isArray(m.abn) && m.abn.length > 0 && online(m);
   function homeHTML() {
     const T = t(), ms = lastDt.machines, n = { ok: 0, warn: 0, crit: 0, offline: 0 };
     for (const m of ms) if (m.status in n) n[m.status]++;
     const c = chats(), hands = c ? ms.filter(m => online(m) && chatOf(m.id).hand) : [], fresh = c ? ms.reduce((a, m) => a + chatOf(m.id).fresh, 0) : 0, lk = ms.filter(m => m.locked).length;
     const p = pollNow() && pollNow().last, open = p && !p.ended, lists = (blocklists() || []).filter(b => b.on).length, sch = (schedules() || []).filter(s => s.next).sort((a, b) => a.next - b.next)[0];
-    const now = [hands.length ? nowBtn("class", "hand", T.hmHands(hands.length), true) : "", fresh ? nowBtn("class", "class", T.hmMsgs(fresh), true) : "", lk ? nowBtn("pcs", "lock", T.hmLocked(lk)) : "",
+    // each student on a line that opens the chat; beyond four the rest is under class activities
+    const wrote = c ? ms.filter(m => chatOf(m.id).fresh) : [], each = (l, ic, one, all, n) => l.slice(0, can ? l.length > 4 ? 3 : 4 : 0).map(m => nowBtn("chat:" + m.id, ic, one(m), true)).concat(l.length && (!can || l.length > 4) ? nowBtn("class", ic, all(n), true) : []);
+    const now = [...each(hands, "hand", m => T.hmHand1(nm(m)), T.hmHands, hands.length), ...each(wrote, "class", m => T.hmMsg1(nm(m), chatOf(m.id).fresh), T.hmMsgs, fresh), lk ? nowBtn("pcs", "lock", T.hmLocked(lk)) : "",
       ...(focusLists() || []).filter(f => f.on).map(f => nowBtn("class", "focus", T.hmFocus(f.name, f.until ? srvTime(f.until, true) : ""))),
       open ? nowBtn("class", "poll", T.hmPoll(Object.keys(p.votes).length, Object.keys(p.votes).length + p.wait.length)) : "", lists ? nowBtn("limit", "shield", T.hmLimit(lists)) : "", sch ? nowBtn("power", "clock", T.hmSched(schWhat(sch), srvTime(sch.next))) : ""].filter(Boolean);
     const care = ms.filter(m => m.status === "crit" || m.status === "warn" || oddOf(m)).sort((a, b) => STATES.indexOf(b.status === "offline" ? "ok" : b.status) - STATES.indexOf(a.status === "offline" ? "ok" : a.status));

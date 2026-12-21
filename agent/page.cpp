@@ -2,6 +2,7 @@
 #include "desk.hpp"
 #include "launch.hpp"
 #include "receive.hpp"
+#include "tray.hpp"
 #include <ixwebsocket/IXHttpServer.h>
 #include <chrono>
 #include <cstdlib>
@@ -63,9 +64,11 @@ void Page::close() {
   // a request that waits for the server's answer ends now: the thread that brings answers may be this one
   {std::lock_guard<std::mutex> l(mu_); ending_=true;}
   cv_.notify_all();
+  tray_=false; icon();
   if (srv_) {srv_->stop(); srv_.reset();}
   ending_=false;
 }
+void Page::icon() {tray(tray_?"http://127.0.0.1:"+std::to_string(port_)+"/":"",news_);}
 // on the desktop, on linux among the programs
 void Page::shortcut(bool on) {
   std::string why;
@@ -78,6 +81,9 @@ void Page::shortcut(bool on) {
   if (SUCCEEDED(SHGetKnownFolderPath(DESK,0,nullptr,&d))&&d) {p=fs::path(d)/L"สอบถามคุณครู Ask the teacher.url"; was=fs::path(d)/L"ถามครู Ask the teacher.url";}
   CoTaskMemFree(d);
   s="[InternetShortcut]\r\nURL="+url+"\r\n";
+  wchar_t me[MAX_PATH]; std::string exe;
+  for (DWORD i=0,n=GetModuleFileNameW(nullptr,me,MAX_PATH);n<MAX_PATH&&i<n;i++) {if (me[i]>126) {exe.clear(); break;} exe+=(char)me[i];}
+  if (!exe.empty()) s+="IconFile="+exe+"\r\nIconIndex=0\r\n";    // these files are not unicode
 #else
   const char*h=std::getenv("HOME");
   if (!h||!*h) return;
@@ -87,8 +93,10 @@ void Page::shortcut(bool on) {
     "<plist version=\"1.0\"><dict><key>URL</key><string>"+url+"</string></dict></plist>\n";
 #else
   const char*x=std::getenv("XDG_DATA_HOME");
-  p=(x&&*x?fs::path(x):fs::path(h)/".local/share")/"applications"/"computer-inspector-ask.desktop";
-  s="[Desktop Entry]\nType=Application\nName=Ask the teacher\nName[th]=สอบถามคุณครู\nIcon=help-browser\nExec=xdg-open "+url+"\nTerminal=false\nCategories=Education;\n";
+  const fs::path data=x&&*x?fs::path(x):fs::path(h)/".local/share",pic=data/"icons"/"hicolor"/"scalable"/"apps"/"computer-inspector-ask.svg";
+  p=data/"applications"/"computer-inspector-ask.desktop";
+  if (std::error_code q;on&&!fs::exists(pic,q)) {fs::create_directories(pic.parent_path(),q); std::ofstream(pic,std::ios::binary)<<TRAY_SVG;}
+  s="[Desktop Entry]\nType=Application\nName=Ask the teacher\nName[th]=สอบถามคุณครู\nIcon=computer-inspector-ask\nExec=xdg-open "+url+"\nTerminal=false\nCategories=Education;\n";
 #endif
 #endif
   if (p.empty()) return;
@@ -114,6 +122,9 @@ void Page::shortcut(bool on) {
   fs::create_directories(p.parent_path(),e);
 #endif
   std::ofstream f(p,std::ios::binary|std::ios::trunc); f<<s; f.close();
+#ifdef __APPLE__
+  if (f) mac_icon(p.string());
+#endif
   if (!f||!fresh) return;
 #if defined(_WIN32)||defined(__APPLE__)
   desk_notify("Computer Inspector","สามารถส่งข้อความถึงคุณครูได้แล้ว กรุณาเปิด \"สอบถามคุณครู\" บนเดสก์ท็อป\nYou may now send messages to your teacher: please open \"Ask the teacher\" on the desktop.");
@@ -153,6 +164,14 @@ void Page::set(const json&m) {
   else {if (srv_) std::cout<<"The student's page is closed"<<std::endl; close();}
   if (on&&!srv_) return;                     // no free port
   shortcut(on&&chat);
+  std::string no;
+#ifdef _WIN32
+  tray_=on&&chat;                            // as administrator a click shows the address
+#else
+  tray_=on&&chat&&is_student(no);
+#endif
+  if (!news.empty()&&now_s()-looked_>4) news_=true;
+  icon();
   if (ask.empty()||!on||now_s()-looked_<=4) return;
   // the question comes up by itself. as administrator or root only the notice does
   const std::string url="http://127.0.0.1:"+std::to_string(port_)+"/";
@@ -201,11 +220,11 @@ std::shared_ptr<ix::HttpResponse> Page::http(const std::shared_ptr<ix::HttpReque
   if (rq->method=="GET") {
     if (u=="/") {
       head["Content-Type"]="text/html; charset=utf-8";
-      head["Content-Security-Policy"]="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'";
+      head["Content-Security-Policy"]="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'";
       return std::make_shared<ix::HttpResponse>(200,"OK",ix::HttpErrorCode::Ok,head,PAGE_HTML);
     }
     if (u!="/state") return reply(404,{{"why","not found"}});
-    if (rq->uri=="/state?front") looked_=now_s();
+    if (rq->uri=="/state?front") {looked_=now_s(); if (news_.exchange(false)) icon();}
     std::lock_guard<std::mutex> l(mu_);
     return reply(200,{{"online",online_.load()},{"hand",state_.is_object()&&state_.contains("hand")&&state_["hand"]==true},{"msgs",state_.is_object()&&state_.contains("msgs")?state_["msgs"]:json::array()},
       {"chat",!(state_.is_object()&&state_.contains("chat"))||state_["chat"]==true},{"poll",state_.is_object()&&state_.contains("poll")?state_["poll"]:json()}});
