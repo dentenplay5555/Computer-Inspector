@@ -90,6 +90,21 @@ std::vector<proc> proc_list(const std::set<std::string>&known) {
   return v;
 }
 
+proc proc_of(int pid) {
+  proc p; p.pid=pid;
+  const std::wstring path=path_of((DWORD)pid);
+  if (path.empty()) {                        // an administrator's: at least its name
+    HANDLE s=CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);
+    PROCESSENTRY32W e{}; e.dwSize=sizeof e;
+    for (BOOL ok=s!=INVALID_HANDLE_VALUE&&Process32FirstW(s,&e);ok;ok=Process32NextW(s,&e)) if ((int)e.th32ProcessID==pid) p.name=utf8(e.szExeFile);
+    if (s!=INVALID_HANDLE_VALUE) CloseHandle(s);
+    p.system=true; return p;
+  }
+  p.path=utf8(path); p.name=p.path.substr(p.path.find_last_of("\\/")+1); p.system=in_windows(path);
+  const std::string o=inside(path,L"OriginalFilename"); if (!o.empty()) p.also.push_back(o);
+  return p;
+}
+
 std::string proc_end(const proc&p,bool) {
   HANDLE h=OpenProcess(PROCESS_TERMINATE|PROCESS_QUERY_LIMITED_INFORMATION,FALSE,(DWORD)p.pid);
   if (!h) return GetLastError()==ERROR_INVALID_PARAMETER?"":"it belongs to another user or runs as administrator";   // invalid: already gone

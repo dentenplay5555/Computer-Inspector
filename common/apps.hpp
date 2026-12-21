@@ -47,6 +47,14 @@ inline bool system_name(const std::string&n) {
     "pipewire","pipewire-pulse","wireplumber","xdg-desktop-portal","polkitd"};
   return std::find(v.begin(),v.end(),n)!=v.end();
 }
+// what focus mode leaves on the screen besides the teacher's programs, in the system's own
+// folders only: the desktop itself, its dialogs, and what a student may need to see or to type
+inline bool focus_spares(const std::string&n) {
+  static const std::vector<std::string> v={
+    "narrator","magnify","osk","tabtip","utilman","atbroker","sethc","voiceaccess","livecaptions","consent","credentialuibroker","pickerhost","openwith","printdialog","splwow64",
+    "snippingtool","screenclippinghost","shellhost","voiceover","assistiveaccess","orca","onboard"};
+  return system_name(n)||n.rfind("xdg-desktop-portal",0)==0||std::find(v.begin(),v.end(),n)!=v.end();
+}
 // why a rule cannot be used ("" when it can)
 inline std::string bad_rule(const std::string&n) {
   if (n.empty()||n.size()>MAX_NAME) return "bad name";

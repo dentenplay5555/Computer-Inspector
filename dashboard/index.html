@@ -632,6 +632,9 @@
     #chlist .small { display: block; margin: 0; }
     #chlist .btn { margin-top: 6px; }
     #chtext { width: 100%; min-height: 72px; }
+    /* focus mode */
+    #fodlg { width: min(620px, calc(100vw - 32px)); }
+    #folist { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; max-height: 180px; overflow: auto; }
     /* polls */
     #podlg, #pndlg { width: min(620px, calc(100vw - 32px)); }
     #poq { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -830,6 +833,34 @@
           <span class="grow"></span>
           <button type="button" class="btn" id="chclose"></button>
           <button type="submit" class="btn primary" id="chsend"></button>
+        </div>
+      </form>
+    </dialog>
+    <dialog class="ask" id="fodlg" aria-labelledby="foq">
+      <form id="foform" novalidate>
+        <h2 id="foq"></h2>
+        <p class="small" id="fointro"></p>
+        <div class="two">
+          <div><label for="foname" id="fonamel"></label><input type="text" id="foname" maxlength="40" autocomplete="off"></div>
+          <div><label for="fowho" id="fowhol"></label><select id="fowho"></select></div>
+        </div>
+        <label for="foapps" id="foappsl"></label>
+        <textarea id="foapps" rows="4" spellcheck="false" autocapitalize="off" aria-describedby="fohint"></textarea>
+        <p class="small" id="fohint"></p>
+        <label for="fofrom" id="fofroml"></label>
+        <div class="from"><select id="fofrom"></select><button type="button" class="btn" id="foshow"></button></div>
+        <div id="folist" role="status"></div>
+        <label for="fosites" id="fositesl"></label>
+        <textarea id="fosites" rows="3" spellcheck="false" autocapitalize="off" inputmode="url" aria-describedby="foshint"></textarea>
+        <p class="small" id="foshint"></p>
+        <label for="fomins" id="fominsl"></label><select id="fomins"></select>
+        <p class="err" id="foerr" role="alert"></p>
+        <div class="acts">
+          <button type="button" class="btn danger" id="fodel"></button>
+          <span class="grow"></span>
+          <button type="button" class="btn" id="focancel"></button>
+          <button type="submit" class="btn" id="fosave"></button>
+          <button type="button" class="btn primary" id="fogo"></button>
         </div>
       </form>
     </dialog>
@@ -1690,7 +1721,7 @@
         <div class="acts">${b("gmsg", T.msgBtn, on)}${b("gfile", T.fiBtn, ms.length)}${b("glock", T.lockBtn, on && ms.some(m => !m.locked && m.status !== "offline"))}${b("gunlock", T.unlockBtn, lk)}${zz ? b("gwake", T.wkBtn, true) : ""}${schedules() ? b("gsch", T.schBtn, ms.length) : ""}${gid === "*" ? "" :
           `<button type="button" class="btn edit" data-key="gedit:${k}" aria-label="${esc(T.gEditTitle(groupName(gid)))}" title="${esc(T.gEditTitle(groupName(gid)))}">${ICON.pencil}</button>`}</div></div>`;
     };
-    return ["*", ...groupList().map(g => g.id)].map(row).join("") + `<button type="button" class="linkbtn" data-key="gnew">+ ${esc(T.gNew)}</button>` + schedHTML() + blockHTML() + chatHTML() + pollHTML();
+    return ["*", ...groupList().map(g => g.id)].map(row).join("") + `<button type="button" class="linkbtn" data-key="gnew">+ ${esc(T.gNew)}</button>` + schedHTML() + focusHTML() + blockHTML() + chatHTML() + pollHTML();
   }
   // messages from students, and raised hands; null: the running server is from before this
   const chats = () => lastDt && lastDt.chat && lastDt.chat.pcs ? lastDt.chat : null;
@@ -1704,6 +1735,28 @@
       ${up.map((m, i) => `<div class="grow"><div class="who"><b>${i + 1}. ${ICON.hand} ${esc(nm(m))}</b><span class="small">${esc(T.chHand(srvTime(chatOf(m.id).hand, true)))}</span></div>
         <div class="acts"><button type="button" class="btn" data-key="hlow:${esc(m.id)}" aria-label="${esc(`${T.chLow}: ${nm(m)}`)}">${esc(T.chLow)}</button></div></div>`).join("")}
       ${up.length > 1 ? `<div><button type="button" class="linkbtn" data-key="hlowall">${esc(T.chLowAll)}</button></div>` : ""}`;
+  }
+  // focus mode; null: the running server is from before this
+  const focusLists = () => lastDt && Array.isArray(lastDt.focus) ? lastDt.focus : null;
+  const focusMins = n => n ? t().foMins(n) : t().foOpen;
+  function focusHTML() {
+    const T = t(), list = focusLists(), w = lastDt.web;
+    if (!list) return "";
+    const row = f => {
+      const ms = (f.kind === "pc" ? lastDt.machines.filter(m => m.id === f.target) : membersOf(f.kind === "all" ? "*" : f.target)).filter(m => m.status !== "offline"), k = esc(f.id), bad = [];
+      if (f.on && f.apps.length) {
+        const old = ms.filter(m => m.focus === "old" || m.focus === "no-control").map(nm), no = ms.filter(m => m.focus && m.focus !== "old" && m.focus !== "no-control").map(nm);
+        if (old.length) bad.push(T.blCannot(old.join(", ")));
+        if (no.length) bad.push(T.foCannot(no.join(", ")));
+      }
+      if (f.on && f.sites.length) {
+        if (!w || !w.running) bad.push(T.foNoWeb);
+        else { const off = ms.filter(m => !m.web).map(nm); if (off.length) bad.push(T.wfCannot(off.join(", "))); }
+      }
+      return `<div class="grow"><div class="who"><b>${esc(f.name)} · ${esc(schWhoText(f))}</b><span class="small">${esc(!f.on ? T.foIsOff : f.until ? T.foUntil(srvTime(f.until, true)) : T.foIsOn)} · ${esc([...f.apps, ...f.sites].join(", "))}${bad.map(x => `<br>${esc(x)}`).join("")}</span></div>
+        <div class="acts"><button type="button" class="btn${f.on ? " primary" : ""}" data-key="foflip:${k}"${busy.has("f:" + f.id) ? " disabled" : ""} aria-label="${esc(`${f.on ? T.foEnd : T.foStart}: ${f.name}`)}">${esc(f.on ? T.foEnd : `${T.foStart} (${focusMins(f.mins)})`)}</button><button type="button" class="btn edit" data-key="foedit:${k}" aria-label="${esc(T.blEditTitle(f.name))}" title="${esc(T.blEditTitle(f.name))}">${ICON.pencil}</button></div></div>`;
+    };
+    return `<h3>${esc(T.foTitle)}</h3>${list.map(row).join("")}<div><button type="button" class="linkbtn" data-key="fonew">+ ${esc(T.foNew)}</button></div>`;
   }
   // polls; null: the running server is from before this
   const pollNow = () => lastDt && lastDt.polls ? lastDt.polls : null;
@@ -3980,6 +4033,20 @@
   Object.assign(TXT.th, { inkOn: "วาด", inkOff: "หยุดวาด", inkBar: "ปากกา", inkRed: "สีแดง", inkYel: "สีเหลือง", inkGrn: "สีเขียว", inkBlu: "สีน้ำเงิน", inkUndo: "ย้อนกลับ", inkClear: "ลบทั้งหมด", inkNo: w => `วาดบนหน้าจอนี้ไม่ได้${w ? ` (${w})` : ""}`, inkHint: "ลากบนภาพเพื่อวาด นักเรียนเห็นเส้นบนหน้าจอและยังใช้เครื่องได้" });
   Object.assign(TXT.en, { inkOn: "Draw", inkOff: "Stop drawing", inkBar: "Pens", inkRed: "Red", inkYel: "Yellow", inkGrn: "Green", inkBlu: "Blue", inkUndo: "Undo", inkClear: "Clear", inkNo: w => `Cannot draw on this screen${w ? ` (${w})` : ""}`, inkHint: "Drag on the picture to draw. The student sees the lines and can go on working" });
   Object.assign(TXT.th, {
+    foTitle: "โหมดโฟกัส", foNew: "สร้างรายการโฟกัส", foStart: "เริ่ม", foEnd: "หยุดโฟกัส", foIsOff: "ปิดอยู่", foIsOn: "กำลังใช้ จนกว่าจะหยุด", foUntil: w => `กำลังใช้ ถึง ${w}`, foMins: n => `${n} นาที`, foOpen: "จนกว่าจะหยุด", foHow: "นานเท่าไร",
+    foIntro: "ระหว่างโฟกัส นักเรียนใช้ได้เฉพาะที่อยู่ในรายการ หน้าต่างอื่นจะถูกซ่อนแต่ไม่ถูกปิด งานไม่หาย และกลับมาเมื่อจบ", foNameHint: "เช่น สอบ",
+    foApps: "โปรแกรมที่ใช้ได้ (บรรทัดละหนึ่งชื่อ)", foHint: "ใช้ชื่อไฟล์ของโปรแกรม เช่น WINWORD.EXE หรือ chrome เว้นว่างไว้ถ้าไม่จำกัดโปรแกรม แบบสำรวจและ \"ถามครู\" เปิดในเบราว์เซอร์ จึงควรใส่เบราว์เซอร์ไว้ด้วย",
+    foSites: "เว็บที่เปิดได้ (บรรทัดละหนึ่งชื่อ)", foSitesHint: "เว้นว่างไว้ถ้าไม่จำกัดเว็บ ต้องเปิดตัวกรองเว็บและตั้งค่าเครื่องนักเรียนแล้ว บางเว็บต้องใช้เว็บอื่นด้วย เช่น Google Classroom ใช้ google.com และ gstatic.com ลองก่อนใช้จริง",
+    foCannot: x => `ซ่อนหน้าต่างบน ${x} ไม่ได้ เดสก์ท็อปนั้นไม่อนุญาต`, foNoWeb: "ตัวกรองเว็บปิดอยู่ เว็บจึงยังไม่ถูกจำกัด", foErr: { "bad time": "เวลาไม่ถูกต้อง" },
+  });
+  Object.assign(TXT.en, {
+    foTitle: "Focus mode", foNew: "New focus list", foStart: "Start", foEnd: "End focus", foIsOff: "off", foIsOn: "on until you end it", foUntil: w => `on until ${w}`, foMins: n => `${n} min`, foOpen: "until ended", foHow: "How long",
+    foIntro: "During focus mode, students can only use what is on the list. Other windows are hidden, not closed: no work is lost, and they come back at the end.", foNameHint: "For example: Exam",
+    foApps: "Programs that may be used (one on each line)", foHint: "The program's file name, such as WINWORD.EXE or chrome. Leave it empty to allow any program. Polls and \"Ask the teacher\" open in the browser, so you may want to add one.",
+    foSites: "Websites that open (one on each line)", foSitesHint: "Leave it empty to allow any website. Needs the website filter, on computers that were set up for it. Some websites need others too: Google Classroom uses google.com and gstatic.com. Try it before class.",
+    foCannot: x => `cannot hide windows on ${x}, that desktop does not allow it`, foNoWeb: "The website filter is off, so websites are not limited", foErr: { "bad time": "That time is not possible" },
+  });
+  Object.assign(TXT.th, {
     poTitle: "แบบสำรวจ", poNew: "ถามนักเรียน", poGot: (n, m) => `ตอบแล้ว ${n} จาก ${m} เครื่อง`, poDone: n => `ปิดแล้ว ตอบ ${n} เครื่อง`, poShow: "ผลคำตอบ", poEnd: "ปิดคำถาม", poDel: "ลบ", poDelQ: "ลบคำถามนี้และคำตอบทั้งหมดไหม", poClose: "ปิดหน้าต่าง",
     poWait: "ยังไม่ตอบ", poOld: "ถามไม่ได้ agent เก่าเกินไปหรือห้ามควบคุม", poWhich: "คำถาม", poQ: "คำถาม", poOpts: "คำตอบให้เลือก", poAns: n => `คำตอบที่ ${n}`, poMore: "เพิ่มคำตอบ", poRes: "ให้นักเรียนเห็นผลเมื่อปิดคำถาม", poAsk: "ถาม",
     poHint: "คำถามเปิดขึ้นบนหน้าจอนักเรียนเอง คุณเห็นว่าเครื่องไหนตอบอะไร และนักเรียนรู้ว่าคุณเห็น",
@@ -4436,6 +4503,7 @@
     if (b.dataset.key === "wedit") return openWeb();
     if (b.dataset.key === "chflip") return chatFlip();
     if (b.dataset.key === "ponew") return openPoll();
+    if (b.dataset.key === "fonew") return openFocus("");
     if (b.dataset.key === "poshow") return openPolls();
     if (b.dataset.key === "poend") return endPoll(pollNow().last.id);
     if (b.dataset.key === "hlowall") return post("/chat/hand", { all: true });
@@ -4445,6 +4513,8 @@
     if (kind === "gmsg") openMsg(b.dataset.key);
     else if (kind === "glock") openMsg(b.dataset.key);
     else if (kind === "gunlock") groupCtl(gid, "unlock");
+    else if (kind === "foflip") flipFocus(gid);
+    else if (kind === "foedit") openFocus(gid);
     else if (kind === "hlow") post("/chat/hand", { id: gid });
     else if (kind === "gwake") wake(b.dataset.key, gid === "*" ? { all: true } : { group: gid }, "g:" + gid, groupName(gid));
     else if (kind === "gedit") openGroup(gid);
@@ -4795,6 +4865,86 @@
   });
   $("chclose").addEventListener("click", () => $("chdlg").close());
   $("chdlg").addEventListener("close", () => { if ($("chdlg").open) return; const b = chId !== null && keyBtn("chat:" + chId); chId = null; clearTimeout(chTimer); if (b) b.focus(); });
+  // ---- focus mode. foId: the list being changed, "" for a new one, null: closed
+  let foId = null;
+  const focusOf = id => focusLists() && focusLists().find(x => x.id === id);
+  function openFocus(id) {
+    const T = t(), f = id ? focusOf(id) : null;
+    if (id && !f) return;
+    foId = f ? id : "";
+    $("foq").textContent = f ? T.blEditTitle(f.name) : T.foNew; $("fointro").textContent = T.foIntro;
+    $("fonamel").textContent = T.blName; $("foname").placeholder = T.foNameHint; $("fowhol").textContent = T.schWho;
+    $("foappsl").textContent = T.foApps; $("fohint").textContent = T.foHint; $("fofroml").textContent = T.blFrom; $("foshow").textContent = T.blShow;
+    $("fositesl").textContent = T.foSites; $("foshint").textContent = T.foSitesHint; $("fominsl").textContent = T.foHow;
+    $("fodel").textContent = T.blDel; $("fodel").hidden = !f; $("focancel").textContent = T.mCancel; $("fosave").textContent = T.mSave; $("fogo").textContent = T.foStart; $("fogo").hidden = !!f && f.on;
+    $("foerr").textContent = $("folist").textContent = "";
+    $("foname").value = f ? f.name : ""; $("foapps").value = f ? f.apps.join("\n") : ""; $("fosites").value = f ? f.sites.join("\n") : "";
+    whoOptions($("fowho"), f ? `${f.kind}:${f.target}` : "all:");
+    const mins = f ? f.mins : 45, all = [...new Set([5, 10, 15, 30, 45, 50, 60, 90, 120, 180, mins])].filter(Boolean).sort((a, b) => a - b);
+    $("fomins").innerHTML = [...all, 0].map(n => opt(String(n), focusMins(n))).join(""); $("fomins").value = String(mins);
+    $("fofrom").innerHTML = lastDt.machines.filter(m => m.status !== "offline" && m.block).map(m => opt(m.id, nm(m))).join("");
+    $("foshow").disabled = !$("fofrom").value; $("fosave").disabled = $("fogo").disabled = false;
+    $("fodlg").showModal(); $("foname").focus();
+  }
+  async function saveFocus(go) {
+    const T = t(), id = foId, [kind, target] = cut($("fowho").value), mins = Number($("fomins").value);
+    $("fosave").disabled = $("fogo").disabled = true;
+    const f = { id, name: $("foname").value.trim(), kind, target, apps: lines("foapps"), sites: lines("fosites").map(ascii), mins };
+    let r = await post("/focus", f);
+    const nid = r.ok ? r.j.id : "";
+    if (r.ok && foId === "") foId = nid;                  // a start that fails does not make a second one
+    if (r.ok && go) r = await post("/focus/run", { id: nid, on: true, mins });
+    $("fosave").disabled = $("fogo").disabled = false;
+    if (foId === null) return;
+    if (!r.ok) { const app = r.j && r.j.app; $("foerr").textContent = (app ? `${app}: ` : "") + (T.foErr[r.error] || T.blErr[r.error] || T.blErr[""]); return; }
+    if (focusLists()) {
+      const old = focusOf(nid), now = { ...f, id: nid, on: go || !!(old && old.on), until: go ? (mins ? Date.now() + mins * 6e4 : 0) : old ? old.until : 0 };
+      lastDt.focus = old ? focusLists().map(x => x.id === nid ? now : x) : [...focusLists(), now];
+    }
+    render(); $("fodlg").close();
+  }
+  async function flipFocus(id) {
+    const f = focusOf(id);
+    if (!f || busy.has("f:" + id)) return;
+    busy.add("f:" + id); render();
+    const r = await post("/focus/run", { id, on: !f.on, mins: f.mins });
+    busy.delete("f:" + id);
+    const now = focusOf(id);
+    if (r.ok && now) { now.on = !f.on; now.until = now.on && f.mins ? Date.now() + f.mins * 6e4 : 0; }
+    if (!r.ok) notice = { key: "ctlFail", id: { n: f.name, st: r.status, why: "" }, bad: true };
+    render();
+    const b = keyBtn("foflip:" + id); if (b) b.focus();
+  }
+  $("foform").addEventListener("submit", e => { e.preventDefault(); saveFocus(false); });
+  $("fogo").addEventListener("click", () => saveFocus(true));
+  $("focancel").addEventListener("click", () => $("fodlg").close());
+  $("fodlg").addEventListener("close", () => { if ($("fodlg").open) return; const b = foId !== null && (keyBtn("foedit:" + foId) || keyBtn("fonew")); foId = null; if (b) b.focus(); });
+  $("fodel").addEventListener("click", async () => {
+    const T = t(), id = foId, f = focusOf(id);
+    if (!f || !await ask({ title: T.blDelTitle(f.name), body: [...f.apps, ...f.sites].join(", "), yes: T.blDel, no: T.mCancel, back: () => $("fodel") })) return;
+    const r = await post("/focus/delete", { id });
+    if (!r.ok && r.status !== 404) { $("foerr").textContent = T.blErr[""]; return; }
+    if (focusLists()) lastDt.focus = focusLists().filter(x => x.id !== id);
+    render(); $("fodlg").close();
+  });
+  $("foshow").addEventListener("click", async () => {
+    const id = $("fofrom").value, was = foId;
+    $("foshow").disabled = true; $("folist").textContent = "..."; $("foerr").textContent = "";
+    const r = await post("/programs", { id });
+    $("foshow").disabled = false;
+    if (foId === null || foId !== was) return;
+    $("folist").textContent = "";
+    if (!r.ok) { $("foerr").textContent = `${labelOf(id)}: ${t().schFail[r.status] || t().blErr[""]}`; return; }
+    if (!r.j.programs.length) { $("folist").textContent = t().blNone; return; }
+    $("folist").innerHTML = r.j.programs.map(p => `<button type="button" class="btn" data-app="${esc(p.name)}">+ ${esc(p.desc && p.desc.toLowerCase() !== p.name.toLowerCase() ? `${p.desc} (${p.name})` : p.name)}</button>`).join("");
+  });
+  $("folist").addEventListener("click", e => {
+    const b = e.target.closest("button[data-app]");
+    if (!b) return;
+    const v = lines("foapps");
+    if (!v.includes(b.dataset.app)) $("foapps").value = [...v, b.dataset.app].join("\n");
+    b.disabled = true;
+  });
   // ---- polls. poId: the one on the screen, null: closed
   let poId = null, poList = [];
   const poOf = id => { const l = pollNow() && pollNow().last; return l && l.id === id ? l : poList.find(p => p.id === id); };

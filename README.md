@@ -49,6 +49,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Messages and files from students to the teacher, and raised hands
 - [x] Drawing on a student's screen
 - [x] Polls: a question to the students, with the answers counted live
+- [x] Focus mode: for a while, only the chosen programs and websites can be used
 - [x] Updates for agents and helpers from the dashboard, with a way back when a new one fails
 - [x] Wake on LAN, for one computer, a group or the whole room
 - [x] Services: list, start, stop, restart, and how they start, for administrators
@@ -906,6 +907,37 @@ Saving, deleting and every run (with its result) are written to `audit.log`. The
 "target": "<id>", "time": "16:30", "date": "2027-01-15", "days": []}` (an empty id makes a new
 one; `days`, 0 for Sunday to 6, instead of `date` for every week) and `POST /schedule/delete` with
 `{"id": "..."}`. At most 100 schedules.
+
+### Focus mode
+
+The opposite of a block list: a focus list says what *may* be used, for a computer, a group or the whole room, for
+5 minutes to 3 hours or until you end it. "New focus list" in the dashboard makes one; "Start" can be pressed again for
+the next exam.
+
+- **Programs:** windows of all others are hidden, not closed, so no unsaved work is lost. They come back at the end, also
+  when the agent stops or has not reached the server for 5 minutes. A program that is opened meanwhile is hidden
+  within a second. Names are written as in a block list. Leave the programs empty to allow any.
+- The desktop itself, its dialogs, the on-screen keyboard and screen readers always stay.
+- Polls and "Ask the teacher" open in the browser: put it on the list if you need them. Programs that students write
+  and start themselves need their name on the list too, or `*` patterns.
+- **Websites:** only the listed ones and what is below them open. This uses the website filter (see "Blocked websites"), which has
+  to be on and set up on the students' computers; with the guard, Edge, Chrome and Firefox show their own "blocked" page.
+  Many websites load parts from others (Google Classroom: `google.com`, `gstatic.com`, `googleusercontent.com`), so try
+  the list on one computer first. What is on a block list stays blocked.
+- With several lists at once, a computer may use what any of them allows. Groups and "all computers" leave the
+  server's own computer out.
+- The timeline shows what was hidden on which computer, once a minute for each program. Websites are not logged.
+
+| System | How | Limits |
+| --- | --- | --- |
+| Windows | minimized | a program running as administrator cannot be hidden by an agent without those rights; the card says so |
+| macOS | hidden, as with Cmd+H | |
+| Linux: Hyprland, Sway | moved to a hidden workspace | |
+| Linux: X11 | minimized | needs a window manager that keeps `_NET_CLIENT_LIST` (nearly all) |
+| Linux: GNOME, KDE on Wayland | not possible | the dashboard says so; websites still work |
+
+The dashboard uses `POST /focus`, `/focus/run` and `/focus/delete`; all roles may. `python3 tests/focus_test.py` tests the server's part on
+macOS and Linux (`CI_PORT=8280` beside a running server), `tests/webfilter_test.py` the websites.
 
 ### Blocked programs
 

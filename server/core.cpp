@@ -204,7 +204,7 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
       {"learn",h.learning(m.id,n)},
       {"name",m.name},{"desc",m.desc},
       {"cpu_model",m.cpu_model},{"cores",m.cores},{"ram_tot_mb",m.ram_tot_mb},
-      {"remote",m.remote},{"input",m.input},{"draw",m.draw},{"locked",m.locked},{"block",m.block},{"web",m.web},{"helper",m.helper},{"fs",m.fs},{"hfs",m.hfs},{"svc",m.svc},{"wake",m.wake},
+      {"remote",m.remote},{"input",m.input},{"draw",m.draw},{"locked",m.locked},{"block",m.block},{"focus",m.focus},{"web",m.web},{"helper",m.helper},{"fs",m.fs},{"hfs",m.hfs},{"svc",m.svc},{"wake",m.wake},
       {"hit",m.hit_at?json{{"app",m.hit},{"why",m.hit_why},{"at",m.hit_at},{"site",m.hit_site}}:json()}
     });
   }
@@ -565,6 +565,12 @@ void core::loop() {
     upd_tick();
     if (tick%60==0) chat_.tick(now_ms());
     {
+      std::vector<std::string> over;
+      {std::lock_guard<std::mutex> lock(mu_); for (auto&f:focus_) if (f.until&&f.until<=now_ms()) {f.until=0; over.push_back(f.name);}}
+      for (auto&x:over) auth_->audit("server","focus mode \""+x+"\" is over");
+      if (!over.empty()) {save_meta(); push_focus();}
+    }
+    {
       question p; const bool up=polls_.last(p)&&p.live(now_ms());
       if (poll_up&&!up) push_desk("");       // the result has been on the screens for long enough
       poll_up=up;
@@ -609,6 +615,8 @@ void core::loop() {
         for (auto&[id,x]:chat_.sums()) c[id]={{"fresh",x.fresh},{"all",x.all},{"hand",x.hand}};
         bool on; {std::lock_guard<std::mutex> lock(mu_); on=chat_on_;}
         sn["chat"]={{"on",on},{"pcs",c}};
+        sn["focus"]=json::array();
+        for (auto&f:focus_lists()) sn["focus"].push_back({{"id",f.id},{"name",f.name},{"kind",f.kind},{"target",f.target},{"apps",f.apps},{"sites",f.sites},{"mins",f.mins},{"on",f.until!=0},{"until",f.until==focus_list::FOREVER?0:f.until}});
         const auto v=polls_.list();
         sn["polls"]={{"n",v.size()},{"last",v.empty()?json():poll_json(v[0])}};
       }
@@ -821,6 +829,120 @@ void core::push_blocks(const std::string&only) {
       if (in) v.insert(b.apps.begin(),b.apps.end());
     }
     d.ws->send(json{{"type","block"},{"apps",v}}.dump(-1,' ',false,json::error_handler_t::replace));
+  }
+}
+
+// ---------- focus mode ----------
+std::vector<core::focus_list> core::focus_lists() const {std::lock_guard<std::mutex> lock(mu_); return focus_;}
+static std::string clean_focus(core::focus_list&f,std::string&bad) {
+  std::vector<std::string> v,w;
+  for (auto&a:f.apps) {
+    const std::string n=apps::norm(a);
+    if (n.empty()) continue;
+    const std::string why=apps::bad_rule(n);
+    if (!why.empty()&&why!="system") {bad=n.substr(0,apps::MAX_NAME); return why;}
+    if (std::find(v.begin(),v.end(),n)==v.end()) v.push_back(n);
+  }
+  for (auto&a:f.sites) {
+    const std::string n=sites::norm(a);
+    if (n.empty()) continue;
+    const std::string why=sites::bad_rule(n);
+    if (!why.empty()) {bad=n.substr(0,apps::MAX_NAME); return why;}
+    if (std::find(w.begin(),w.end(),n)==w.end()) w.push_back(n);
+  }
+  if (v.empty()&&w.empty()) return "no apps";
+  if (v.size()>apps::MAX_LIST||w.size()>sites::MAX_LIST) return "too many";
+  f.apps=std::move(v); f.sites=std::move(w);
+  return "";
+}
+std::string core::set_focus(focus_list&f,std::string&bad) {
+  if (f.name.empty()) return "no name";
+  if (f.name.size()>120) return "too long";
+  if (f.kind=="all") f.target.clear();
+  else if (f.kind!="pc"&&f.kind!="group") return "unknown target";
+  if (f.mins<0||f.mins>focus_list::MOST) return "bad time";
+  const std::string why=clean_focus(f,bad);
+  if (!why.empty()) return why;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (f.kind=="pc"&&!mah_.count(f.target)&&!meta_.count(f.target)&&!specs_.count(f.target)) return "unknown target";
+    if (f.kind=="group"&&std::none_of(groups_.begin(),groups_.end(),[&](const pc_group&g){return g.id==f.target;})) return "unknown target";
+    if (f.id.empty()) {
+      if (focus_.size()>=50) return "too many";
+      int n=0;
+      for (auto&x:focus_) n=std::max(n,std::atoi(x.id.c_str()+1));
+      f.id="f"+std::to_string(n+1); f.until=0;
+      focus_.push_back(f);
+    } else {
+      auto it=std::find_if(focus_.begin(),focus_.end(),[&](const focus_list&x){return x.id==f.id;});
+      if (it==focus_.end()) return "unknown";
+      f.until=it->until; *it=f;
+    }
+  }
+  save_meta(); push_focus();
+  return "";
+}
+std::string core::run_focus(const std::string&id,int mins,bool on,focus_list&f) {
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto it=std::find_if(focus_.begin(),focus_.end(),[&](const focus_list&x){return x.id==id;});
+    if (it==focus_.end()) return "unknown";
+    if (on) it->mins=mins;
+    it->until=!on?0:mins?now_ms()+mins*60000ll:focus_list::FOREVER;
+    f=*it;
+  }
+  save_meta(); push_focus();
+  return "";
+}
+std::string core::drop_focus(const std::string&id) {
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto it=std::find_if(focus_.begin(),focus_.end(),[&](const focus_list&x){return x.id==id;});
+    if (it==focus_.end()) return "unknown";
+    focus_.erase(it);
+  }
+  save_meta(); push_focus();
+  return "";
+}
+core::focus_now core::focus_for(const std::vector<std::string>&ids,bool own) const {
+  focus_now r;
+  for (auto&f:focus_) {
+    if (!f.until) continue;
+    bool in=f.kind=="all"&&!own;             // groups leave the server's computer out, as with block lists
+    for (auto&id:ids) {
+      if (f.kind=="pc") in=in||f.target==id;
+      if (f.kind=="group"&&!own) for (auto&g:groups_) in=in||(g.id==f.target&&std::count(g.ids.begin(),g.ids.end(),id));
+    }
+    if (!in) continue;
+    r.on=true; r.until=std::max(r.until,f.until);
+    if (!f.apps.empty()) {r.by_app=true; r.apps.insert(f.apps.begin(),f.apps.end());}
+    if (!f.sites.empty()) {r.by_site=true; r.sites.insert(f.sites.begin(),f.sites.end());}
+  }
+  return r;
+}
+void core::push_focus(const std::string&only) {
+  std::lock_guard<std::mutex> one(push_mu_);
+  std::vector<std::shared_ptr<ix::WebSocket>> all;
+  if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
+  struct dest {std::shared_ptr<ix::WebSocket> ws; std::string id,ip;};
+  std::vector<dest> to;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    for (const auto&c:all) {
+      auto it=conns_.find(c.get());
+      if (it!=conns_.end()&&it->second.authed&&it->second.focus&&(only.empty()||it->second.id==only)) to.push_back({c,it->second.id,it->second.ip});
+    }
+  }
+  for (auto&d:to) {
+    const bool own=is_local(d.ip);           // takes mu_ itself
+    json m={{"type","focus"}};
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      const focus_now f=removed_.count(d.id)?focus_now{}:focus_for({d.id},own);
+      m["on"]=f.on;
+      if (f.on) {m["apps"]=f.apps; m["sites"]=web_on_?f.sites:std::set<std::string>{}; m["until"]=f.until==focus_list::FOREVER?0:f.until;}
+    }
+    d.ws->send(m.dump(-1,' ',false,json::error_handler_t::replace));
   }
 }
 
@@ -1294,15 +1416,21 @@ bool core::web_blocked(const std::string&ip,const std::string&name) {
       return true;
     }
   }
-  return false;
+  // focus mode. silent: pages and programs look up a lot by themselves
+  const focus_now f=focus_for(ids,own);
+  return f.by_site&&!sites::always(name)&&std::none_of(f.sites.begin(),f.sites.end(),[&](const std::string&r){return sites::match(r,name);});
 }
-std::set<std::string> core::web_list(const std::string&ip) const {
+std::set<std::string> core::web_list(const std::string&ip,bool&focus,std::set<std::string>&only) const {
   const bool own=is_local(ip);
   std::set<std::string> v;
   std::lock_guard<std::mutex> lock(mu_);
   if (!web_on_) return v;
   const std::vector<std::string> ids=ids_at(ip);
   for (auto&b:blocks_) if (sites_on(b,ids,own)) v.insert(b.sites.begin(),b.sites.end());
+  const focus_now f=focus_for(ids,own);
+  focus=f.by_site;
+  // what is blocked stays blocked: in the browsers' policies an allowed name would win
+  for (auto&s:f.sites) if (std::none_of(v.begin(),v.end(),[&](const std::string&r){return sites::match(r,s);})) only.insert(s);
   return v;
 }
 // ---------- notifications ----------
@@ -1421,6 +1549,7 @@ std::string core::drop_group(const std::string&id) {
     groups_.erase(it);
     sched_.erase(std::remove_if(sched_.begin(),sched_.end(),[&](const schedule&s){return s.kind=="group"&&s.target==id;}),sched_.end());
     blocks_.erase(std::remove_if(blocks_.begin(),blocks_.end(),[&](const blocklist&b){return b.kind=="group"&&b.target==id;}),blocks_.end());
+    focus_.erase(std::remove_if(focus_.begin(),focus_.end(),[&](const focus_list&f){return f.kind=="group"&&f.target==id;}),focus_.end());
   }
   save_meta();
   push_blocks();
@@ -1628,6 +1757,14 @@ void core::load_meta() {
       if (b.id.size()<2||b.id[0]!='b'||b.name.empty()||(b.apps.empty()&&b.sites.empty())) continue;
       blocks_.push_back(std::move(b));
     }
+  if (j.contains("focus")&&j["focus"].is_array()&&focus_.empty())
+    for (auto&v:j["focus"]) {
+      try {
+        focus_list f{v.at("id"),v.at("name"),v.at("kind"),v.at("target"),v.at("apps"),v.at("sites"),v.at("mins"),v.at("until")};
+        std::string bad;
+        if (f.id.size()>1&&f.id[0]=='f'&&!f.name.empty()&&f.mins>=0&&f.mins<=focus_list::MOST&&clean_focus(f,bad).empty()) focus_.push_back(std::move(f));
+      } catch (const json::exception&) {}    // a damaged one is left out
+    }
   if (j.contains("web")&&j["web"].is_object()) {
     const json&w=j["web"];
     web_on_=w.contains("on")&&w["on"]==true;
@@ -1658,6 +1795,8 @@ std::vector<std::string> core::asleep() const {
 void core::save_meta() {
   json j={{"machines",json::object()},{"removed",json::array()},{"groups",json::array()},{"schedules",json::array()},{"blocklists",json::array()}};
   for (auto&b:blocklists()) j["blocklists"].push_back({{"id",b.id},{"name",b.name},{"kind",b.kind},{"target",b.target},{"apps",b.apps},{"sites",b.sites},{"on",b.on}});
+  j["focus"]=json::array();
+  for (auto&f:focus_lists()) j["focus"].push_back({{"id",f.id},{"name",f.name},{"kind",f.kind},{"target",f.target},{"apps",f.apps},{"sites",f.sites},{"mins",f.mins},{"until",f.until}});
   {
     std::lock_guard<std::mutex> lock(mu_);
     for (auto&[id,m]:meta_) j["machines"][id]={{"name",m.name},{"desc",m.desc}};
@@ -1732,8 +1871,8 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       {
       std::lock_guard<std::mutex> lock(mu_);
       auto cn=conns_.find(&ws);
-      if (cn!=conns_.end()) {cn->second.old=!j.contains("thumb"); cn->second.locks=locks; cn->second.blocks=j.contains("block")&&j["block"]==true; cn->second.files=j.contains("files")&&j["files"]==true?1:2; cn->second.fs=j.contains("fs")&&j["fs"]==true;}   // old: from before the card previews
-      if (!removed_.count(c.id)) specs_[c.id]={model,static_cast<int16_t>(core_count),ram_mb,j.contains("remote")&&j["remote"]==true,j.contains("input")&&j["input"]==true,j.contains("block")&&j["block"]==true,j.contains("draw")&&j["draw"]==true};
+      if (cn!=conns_.end()) {cn->second.old=!j.contains("thumb"); cn->second.locks=locks; cn->second.blocks=j.contains("block")&&j["block"]==true; cn->second.files=j.contains("files")&&j["files"]==true?1:2; cn->second.fs=j.contains("fs")&&j["fs"]==true; cn->second.focus=j.contains("focus")&&j["focus"].is_string();}   // old: from before the card previews
+      if (!removed_.count(c.id)) specs_[c.id]={model,static_cast<int16_t>(core_count),ram_mb,j.contains("remote")&&j["remote"]==true,j.contains("input")&&j["input"]==true,j.contains("block")&&j["block"]==true,j.contains("draw")&&j["draw"]==true,j.contains("focus")&&j["focus"].is_string()?str("focus").substr(0,200):"old"};
       }
       if (const std::string mac=str("mac");mac_ok(mac)) {
         std::lock_guard<std::mutex> lock(mu_);
@@ -1751,6 +1890,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()) {it->second.desk=j.contains("desk")&&j["desk"]==true; it->second.poll=j.contains("poll")&&j["poll"]==true;}}
       push_desk(c.id);
       push_blocks(c.id);
+      push_focus(c.id);
       push_files({c.id});
       if (locks) {
         std::string note,text=clean_message(str("lock_text"),note,MAX_LOCK_TEXT);
@@ -1856,6 +1996,19 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       if (auth_) auth_->audit(ip,"blocked on "+c.id+": "+app+(why.empty()?"":" (could not be closed: "+why+")"));
       this->note("block",c.id,app);
       log(why.empty()?lvl::info:lvl::warn,"Blocked on "+c.id+": "+app+(why.empty()?"":" could not be closed: "+why));
+    }
+    else if (type=="unfocused") {
+      // a program was hidden there in focus mode, or could not be
+      std::string note,app=clean_message(str("app"),note),why=clean_message(str("why"),note);
+      for (std::string*x:{&app,&why}) {if (x->size()>200) x->resize(200); std::replace(x->begin(),x->end(),'\n',' ');}
+      {
+        std::lock_guard<std::mutex> lock(mu_);
+        hit_t&h=hits_[c.id]; const int64_t n=now_ms();
+        if (n-h.since>60000) {h.since=n; h.n=0;}
+        if (app.empty()||removed_.count(c.id)||++h.n>30) return;
+        if (!why.empty()) {h.app=app; h.why=why; h.at=n; h.site=false;}
+      }
+      if (auth_) auth_->audit(ip,"focus mode on "+c.id+": "+app+(why.empty()?" hidden":" could not be hidden: "+why));
     }
     else if (type=="event") pc_event(c.id,ip,str("kind"),str("what"),j.contains("at")&&j["at"].is_number_integer()?j["at"].get<int64_t>():0);
     else if (type=="update_get"||type=="update_done") upd_msg(ws,type,j);
@@ -2510,6 +2663,7 @@ static int role_for(bool post,const std::string&path) {
     {"/chat/get",TEACHER},{"/chat/say",TEACHER},{"/chat/file",TEACHER},{"/chat/clear",TEACHER},{"/chat/on",TEACHER},{"/chat/hand",TEACHER},
     {"/poll",TEACHER},{"/poll/end",TEACHER},{"/poll/delete",TEACHER},
     {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
+    {"/focus",TEACHER},{"/focus/run",TEACHER},{"/focus/delete",TEACHER},
     {"/blocklist",TEACHER},{"/blocklist/delete",TEACHER},{"/meta",TEACHER},{"/layout.json",TEACHER},
     {"/forget",STAFF},{"/restore",STAFF},{"/revoke",STAFF},{"/fs",STAFF},{"/fs/read",STAFF},{"/webfilter",STAFF}};
   const auto&m=post?POST:GET;
@@ -2560,7 +2714,10 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     // its own address, which the student can find out by trying
     const std::string v4=ip.rfind("::ffff:",0)==0?ip.substr(7):ip;
     if (!private_ip(v4)) return reply(403,"Forbidden",{{"error","local network only"}});
-    return reply(200,"OK",{{"sites",web_list(v4)}});
+    bool focus=false; std::set<std::string> only;
+    json l={{"sites",web_list(v4,focus,only)}};
+    if (focus) l["only"]=only;
+    return reply(200,"OK",l);
   }
   json j;
   if (post&&(u=="/file/data"||u=="/updates/data")) {
@@ -2767,6 +2924,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     if (!why.empty()) return reply(400,"Bad Request",{{"error",why}});
     auth_->audit(by,u=="/group"?"group \""+name+"\" saved":"group \""+name+"\" deleted");
     push_desk("");                           // a poll for this group
+    push_focus();
     return reply(200,"OK",{{"ok",true},{"id",id}});
   }
   if (post&&u=="/schedule") {
@@ -2783,6 +2941,38 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     for (int d:s.days) when+=(when.empty()?"every ":",")+std::string(day[d]);
     auth_->audit(by,"schedule "+s.id+" saved: "+s.action+" of "+who+", "+when+" "+s.time);
     return reply(200,"OK",{{"ok",true},{"id",s.id},{"next",s.next}});
+  }
+  if (post&&u=="/focus") {
+    focus_list f; std::string note,bad;
+    f.id=str("id"); f.kind=str("kind"); f.target=str("target");
+    f.name=clean_message(str("name"),note); std::replace(f.name.begin(),f.name.end(),'\n',' ');
+    f.mins=j.contains("mins")&&j["mins"].is_number_unsigned()&&j["mins"].get<uint64_t>()<=(uint64_t)focus_list::MOST?j["mins"].get<int>():-1;
+    for (auto&[k,v]:{std::pair<const char*,std::vector<std::string>*>{"apps",&f.apps},{"sites",&f.sites}})
+      if (j.contains(k)&&j[k].is_array()&&j[k].size()<=1000) for (auto&a:j[k]) if (a.is_string()) v->push_back(a.get<std::string>());
+    const std::string why=set_focus(f,bad);
+    if (!why.empty()) return reply(why=="unknown"?404:400,"Error",{{"error",why},{"app",bad}});
+    std::vector<std::string> ids; std::string to=f.target,list;
+    pick(f.kind,f.target,ids,to);
+    for (auto*v:{&f.apps,&f.sites}) for (auto&a:*v) list+=(list.empty()?"":", ")+a;
+    auth_->audit(by,"focus list \""+f.name+"\" for "+to+": "+list);
+    return reply(200,"OK",{{"ok",true},{"id",f.id}});
+  }
+  if (post&&u=="/focus/run") {
+    const bool on=j.contains("on")&&j["on"]==true;
+    if (on&&(!j.contains("mins")||!j["mins"].is_number_unsigned()||j["mins"].get<uint64_t>()>(uint64_t)focus_list::MOST)) return reply(400,"Bad Request",{{"error","bad time"}});
+    focus_list f;
+    if (!run_focus(str("id"),on?j["mins"].get<int>():0,on,f).empty()) return reply(404,"Not Found",{{"error","unknown"}});
+    std::vector<std::string> ids; std::string to=f.target;
+    pick(f.kind,f.target,ids,to);
+    auth_->audit(by,"focus mode \""+f.name+"\" "+(on?"on for "+to+(f.mins?", "+std::to_string(f.mins)+" minutes":""):"ended for "+to));
+    return reply(200,"OK",{{"ok",true}});
+  }
+  if (post&&u=="/focus/delete") {
+    std::string name;
+    for (auto&f:focus_lists()) if (f.id==str("id")) name=f.name;
+    if (!drop_focus(str("id")).empty()) return reply(404,"Not Found",{{"error","unknown"}});
+    auth_->audit(by,"focus list \""+name+"\" deleted");
+    return reply(200,"OK",{{"ok",true}});
   }
   if (post&&u=="/blocklist") {
     blocklist b;
@@ -2813,6 +3003,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     const bool on=j.contains("on")&&j["on"]==true;
     const std::string dns=str("dns"),why=set_web(on,dns);
     if (!why.empty()) return reply(400,"Bad Request",{{"error",why}});
+    push_focus();                            // the students are told which websites
     auth_->audit(by,std::string("website filter ")+(on?"on":"off")+(dns.empty()?"":", real dns "+dns));
     const web_state w=web();
     return reply(200,"OK",{{"ok",true},{"web",{{"on",w.on},{"running",w.running},{"ip",w.ip},{"dns",w.dns},{"err",w.err},{"up",w.up}}}});
@@ -3265,6 +3456,7 @@ std::vector<mah> core::machines() const {
       v.back().input=sp->second.input;
       v.back().draw=sp->second.draw;
       v.back().block=sp->second.block;
+      v.back().focus=sp->second.focus;
     }
     auto h=hits_.find(id);
     if (h!=hits_.end()) {v.back().hit=h->second.app; v.back().hit_why=h->second.why; v.back().hit_at=h->second.at; v.back().hit_site=h->second.site;}

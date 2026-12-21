@@ -44,6 +44,7 @@ struct mah {
   bool draw=false;         // and drawing on its screen
   bool locked=false;       // the teacher keeps it locked (classroom lock)
   bool block=false;        // its agent closes blocked programs
+  std::string focus="old"; // focus mode: "" can hide windows, else why not
   std::string hit,hit_why; int64_t hit_at=0;   // the last blocked program there, why it could not be closed, when
   bool hit_site=false;     // it was a website
   bool web=false;          // it looks up names through the website filter
@@ -165,6 +166,21 @@ public:
   std::string set_blocklist(blocklist&b,std::string&bad);
   std::string drop_blocklist(const std::string&id);   // "" or "unknown"
 
+  // focus mode (README "Focus mode"): what may be used while it is on; everything else is hidden
+  // or does not open. apps empty: any program, sites empty: any website
+  struct focus_list {
+    std::string id,name,kind,target;       // "f1"; kind and target as in schedule
+    std::vector<std::string> apps,sites;
+    int mins=0;                            // for how long, 0: until it is ended
+    int64_t until=0;                       // 0: off, FOREVER: until it is ended
+    static constexpr int64_t FOREVER=INT64_MAX;
+    static constexpr int MOST=12*60;
+  };
+  std::vector<focus_list> focus_lists() const;
+  // as set_blocklist(); keeps "until" of one that is on
+  std::string set_focus(focus_list&f,std::string&bad);
+  std::string run_focus(const std::string&id,int mins,bool on,focus_list&f);   // "" or "unknown"
+  std::string drop_focus(const std::string&id);
   // the website filter: a dns server on this computer. off until the teacher turns it on
   struct web_state {bool on=false,running=false; std::string ip,dns,err; std::vector<std::string> up;};   // dns: set by the teacher, "": automatic
   web_state web() const;
@@ -195,7 +211,7 @@ private:
   void send_stream(const std::string&id,bool on,int fps,int q,int w);  // call without mu_
   // tries: sign-in attempts on this connection; one that has not signed in after 10 s is closed
   struct prog {std::string sha,os,arch,why;};   // a program that can be updated. why: what is in the way
-  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false,svc=false; prog self; std::string side; bool desk=false,poll=false; int64_t ask_at=0; int asks=0;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager. svc: a helper that knows the services
+  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false,svc=false; prog self; std::string side; bool desk=false,poll=false,focus=false; int64_t ask_at=0; int asks=0;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager. svc: a helper that knows the services
   std::map<const void*,conn> conns_;  // agent connections, guarded by mu_
   std::unique_ptr<agent_keys> keys_;  // agents.json; has its own lock
   std::unique_ptr<auth> auth_;        // auth.json, sessions, audit.log; has its own lock
@@ -214,7 +230,7 @@ private:
 
   // names, descriptions, groups and removed computers, kept in machines.json next to the executable
   struct meta {std::string name,desc;};
-  struct spec {std::string cpu_model; int16_t cores=0; uint64_t ram_tot_mb=0; bool remote=false,input=false,block=false,draw=false;};
+  struct spec {std::string cpu_model; int16_t cores=0; uint64_t ram_tot_mb=0; bool remote=false,input=false,block=false,draw=false; std::string focus="old";};
   std::map<std::string,meta> meta_;  // guarded by mu_
   std::map<std::string,spec> specs_; // hardware identity; kept when a machine is forgotten
   std::set<std::string> removed_;    // guarded by mu_
@@ -257,6 +273,11 @@ private:
   std::map<std::string,hit_t> hits_;         // guarded by mu_, memory only
   // tells the agents what is blocked there: all of them, or only id. call without mu_
   void push_blocks(const std::string&id="");
+  std::vector<focus_list> focus_;            // guarded by mu_, saved in machines.json
+  // what is on for a computer, put together from its lists. with mu_. own: the server's computer
+  struct focus_now {bool on=false,by_app=false,by_site=false; std::set<std::string> apps,sites; int64_t until=0;};
+  focus_now focus_for(const std::vector<std::string>&ids,bool own) const;
+  void push_focus(const std::string&id="");
   std::mutex push_mu_;
   outbox out_;                               // files for the computers; has its own lock
   void push_files(const std::vector<std::string>&ids);   // tells their agents which files wait for them. call without mu_
@@ -323,7 +344,7 @@ private:
   bool web_blocked(const std::string&ip,const std::string&name);
   std::vector<std::string> ids_at(const std::string&ip) const;   // call these two with mu_
   bool sites_on(const blocklist&b,const std::vector<std::string>&ids,bool own) const;
-  std::set<std::string> web_list(const std::string&ip) const;    // blocked for that address
+  std::set<std::string> web_list(const std::string&ip,bool&focus,std::set<std::string>&only) const;    // blocked for that address; focus: only these open
   void web_loop();
   std::thread web_th_;
   // the computers of a target (kind as in schedule) and its name for the log; false: no such group

@@ -26,6 +26,14 @@ inline bool match(const std::string&rule,const std::string&name) {
   if (name.size()==rule.size()) return name==rule;
   return name.size()>rule.size()&&name[name.size()-rule.size()-1]=='.'&&name.compare(name.size()-rule.size(),rule.size(),rule)==0;
 }
+// opens in focus mode too: names of the local network, and what systems and browsers use to find
+// out whether there is internet at all (without it windows says there is none)
+inline bool always(const std::string&name) {
+  if (name.find('.')==std::string::npos) return true;
+  for (const char*r:{"local","lan","home","internal","arpa","localhost","msftconnecttest.com","msftncsi.com","connectivitycheck.gstatic.com","detectportal.firefox.com",
+    "captive.apple.com","time.windows.com","time.apple.com","pool.ntp.org"}) if (match(r,name)) return true;
+  return false;
+}
 // why a rule cannot be used ("" when it can)
 inline std::string bad_rule(const std::string&n) {
   if (n.empty()||n.size()>253) return "bad site";
