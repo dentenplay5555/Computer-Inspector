@@ -17,7 +17,7 @@ def check(what, ok, more=""):
 said = {}
 class Say(Pc):
     def put(self, m): said.update(m)
-Say("", 0, "", "X", None, None, osname="linux", seed=1, role="normal").head()
+Say("", 0, "", "X", None, None, osname="windows", seed=1, role="normal").head()
 real = set(re.findall(r'\ba\["(\w+)"\]=', re.search(r"auto send_head=.*?\n  \};", open(os.path.join(here, "../agent/main.cpp"), encoding="utf8").read(), re.S)[0]))
 check("they know every feature of agent/main.cpp", len(real) > 10 and real - {"lock_text", "mac", "update_failed"} <= set(said), real - set(said))
 

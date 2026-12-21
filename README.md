@@ -980,7 +980,14 @@ to the real DNS server.
    `sudo setcap cap_net_bind_service=+ep build/server` after each build. `systemd-resolved` may stay on.
 2. Press **Turn on** beside **Website filter**, under the block lists. It is off by default. The
    pencil sets the real DNS server; left empty, it is the one the server's computer uses.
-3. On each student PC, once, as administrator (`setup/web-filter.ps1`):
+3. **Student PCs with Windows set themselves up** when their agent runs as administrator, with
+   `guard.exe` (built with the agent) beside `agent.exe`: as soon as the filter is on, and again
+   when the server's address has changed. **PC setup** beside the filter shows the state of each PC
+   and why one could not be set up, and repeats it for one PC or all (IT staff and administrators).
+   Restart the browsers on the PC afterwards. `--no-web-setup` or `--no-control` turns this off for
+   an agent; the server's own computer is left out.
+
+   Without an agent that runs as administrator, once by hand (`setup/web-filter.ps1`):
 
    ```
    powershell -ExecutionPolicy Bypass -File web-filter.ps1 -Server 192.168.1.20
@@ -1011,7 +1018,8 @@ to the real DNS server.
   guard, also a browser started with special options.
 - Only computers on the local network get an answer.
 
-The dashboard uses `POST /webfilter` with `{"on": true, "dns": ""}`.
+The dashboard uses `POST /webfilter` with `{"on": true, "dns": ""}` and `POST /websetup` with
+`{"id": "..."}` or `{"all": true}`.
 
 ## Seat map
 

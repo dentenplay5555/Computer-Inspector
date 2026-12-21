@@ -646,7 +646,8 @@
     #posums .bar i { display: block; height: 100%; background: var(--accent); }
     #ponopts input { margin-bottom: 8px; }
     /* updates */
-    #updlg { width: min(680px, calc(100vw - 32px)); }
+    #updlg, #wsdlg { width: min(680px, calc(100vw - 32px)); }
+    #wslist { max-height: min(46vh, 440px); overflow: auto; }
     #uppcs { max-height: min(40vh, 380px); overflow: auto; }
     #updlg .bad { color: var(--crit); }
     #uppcs .who .small { display: block; }
@@ -1131,6 +1132,17 @@
         </div>
       </form>
     </dialog>
+    <dialog class="ask" id="wsdlg" aria-labelledby="wsq">
+      <h2 id="wsq"></h2>
+      <p class="small" id="wsh"></p>
+      <p class="gbad" id="wsoff" hidden></p>
+      <div id="wslist"></div>
+      <p class="err" id="wserr" role="alert"></p>
+      <div class="acts">
+        <button type="button" class="btn" id="wsall"></button>
+        <button type="button" class="btn primary" id="wsclose"></button>
+      </div>
+    </dialog>
     <dialog class="ask" id="wdlg" aria-labelledby="wq">
       <form id="wform" novalidate>
         <h2 id="wq"></h2>
@@ -1362,7 +1374,10 @@
     blApps: "โปรแกรม (ระบุบรรทัดละหนึ่งชื่อ)", blHint: "กรุณาระบุชื่อไฟล์ของโปรแกรม เช่น RobloxPlayerBeta.exe หรือใช้ * แทนส่วนที่เหลือ เช่น roblox* โปรแกรมที่ตรงกับรายการจะถูกปิดทันที งานที่ยังไม่ได้บันทึกในโปรแกรมดังกล่าวจะสูญหาย และระบบจะแจ้งให้นักเรียนทราบ",
     blSites: "เว็บไซต์ (ระบุบรรทัดละหนึ่งชื่อ)", blSitesHint: "เช่น youtube.com โดยครอบคลุมทุกชื่อที่อยู่ภายใต้ชื่อดังกล่าว ใช้งานได้เมื่อเปิดตัวกรองเว็บไซต์และตั้งค่าเครื่องของนักเรียนแล้ว", blHitSite: (a, w) => `จำกัดการเข้าถึงเว็บไซต์ ${a} เวลา ${w}`,
     blNoWeb: "เว็บไซต์ในรายการนี้ยังไม่ถูกจำกัดการเข้าถึง: กรุณาเปิดใช้งานตัวกรองเว็บไซต์ด้านล่าง",
-    wfOff: "ตัวกรองเว็บไซต์ปิดอยู่ เว็บไซต์ในรายการยังคงเข้าถึงได้", wfOn: (ip, up) => `ตัวกรองเว็บไซต์เปิดใช้งานที่ ${ip} ชื่ออื่นจะส่งต่อไปยัง ${up}`, wfBad: "ตัวกรองเว็บไซต์ไม่ทำงาน: ไม่สามารถเปิดพอร์ต 53 ได้ เนื่องจากมีโปรแกรมอื่นใช้งานอยู่หรือไม่ได้รับอนุญาต (โปรดดู README)", wfNoDns: "ตัวกรองเว็บไซต์ไม่พบ DNS server ปลายทาง กรุณาเลือกปุ่มแก้ไขเพื่อระบุ", wfTitle: "ตัวกรองเว็บไซต์", wfDns: "ส่งต่อไปยัง DNS server", wfDnsHint: "เว้นว่างไว้เพื่อใช้ค่าเดียวกับเครื่องนี้ หรือระบุหมายเลข IP เช่น 1.1.1.1", wfDnsBad: "กรุณาระบุหมายเลข IP ของ DNS server อื่นที่ไม่ใช่เครื่องนี้", wfCannot: x => `เว็บไซต์: ${x} ยังไม่ได้ใช้ตัวกรองเว็บไซต์ (โปรดดูวิธีตั้งค่าใน README)`,
+    wsBtn: "ตั้งค่าเครื่อง", wsQ: "การตั้งค่าเครื่องสำหรับตัวกรองเว็บไซต์", wsHint: "เครื่อง Windows จะได้รับการตั้งค่าโดยอัตโนมัติเมื่อ agent ทำงานด้วยสิทธิผู้ดูแลระบบ หากต้องการตั้งค่าใหม่ กรุณากดปุ่มด้านล่าง และเปิดเบราว์เซอร์บนเครื่องดังกล่าวใหม่เมื่อเสร็จสิ้น", wsOff: "กรุณาเปิดใช้งานตัวกรองเว็บไซต์ก่อนตั้งค่าเครื่อง", wsNone: "ยังไม่มีเครื่อง", wsAll: "ตั้งค่าใหม่ทุกเครื่อง",
+    wsSt: { ok: "ตั้งค่าเรียบร้อยแล้ว", run: "กำลังตั้งค่า", todo: "ยังไม่ได้ตั้งค่า", bad: "ตั้งค่าไม่สำเร็จ", no: "ไม่สามารถตั้งค่าได้", own: "เครื่องของเซิร์ฟเวอร์ ไม่ต้องตั้งค่า", old: "agent รุ่นเก่า กรุณาอัปเดต", off: "ออฟไลน์", "": "ระบบนี้ยังไม่รองรับการตั้งค่าอัตโนมัติ" }, wsGuard: "guard ทำงานอยู่", wsNoGuard: "ไม่มี guard (กรุณาวาง guard.exe ไว้ข้าง agent.exe)", wsDo: "ตั้งค่า", wsAgain: "ตั้งค่าใหม่", wsSum: (a, b) => `ตั้งค่าแล้ว ${a} จาก ${b} เครื่อง`, wsFail: "ไม่สามารถเริ่มการตั้งค่าได้ กรุณาลองใหม่",
+    wsWhys: [["not admin", "agent ไม่ได้ทำงานด้วยสิทธิผู้ดูแลระบบ"], ["no-control", "agent เปิดด้วย --no-control"], ["no-web-setup", "agent เปิดด้วย --no-web-setup"], ["No answer from", "เครื่องไม่ได้รับคำตอบจากตัวกรอง กรุณาตรวจสอบว่าไฟร์วอลล์ของเซิร์ฟเวอร์อนุญาตพอร์ต 53"], ["This PC already has a DNS rule", "เครื่องมีกฎ DNS อื่นอยู่แล้ว ซึ่งอาจเป็นของโรงเรียน"], ["The guard was not installed", "ไม่สามารถติดตั้ง guard ได้"], ["no answer", "เครื่องไม่ตอบสนอง"], ["it took too long", "ใช้เวลานานเกินไป"]],
+    wfOff: "ตัวกรองเว็บไซต์ปิดอยู่ เว็บไซต์ในรายการยังคงเข้าถึงได้", wfOn: (ip, up) => `ตัวกรองเว็บไซต์เปิดใช้งานที่ ${ip} ชื่ออื่นจะส่งต่อไปยัง ${up}`, wfBad: "ตัวกรองเว็บไซต์ไม่ทำงาน: ไม่สามารถเปิดพอร์ต 53 ได้ เนื่องจากมีโปรแกรมอื่นใช้งานอยู่หรือไม่ได้รับอนุญาต (โปรดดู README)", wfNoDns: "ตัวกรองเว็บไซต์ไม่พบ DNS server ปลายทาง กรุณาเลือกปุ่มแก้ไขเพื่อระบุ", wfTitle: "ตัวกรองเว็บไซต์", wfDns: "ส่งต่อไปยัง DNS server", wfDnsHint: "เว้นว่างไว้เพื่อใช้ค่าเดียวกับเครื่องนี้ หรือระบุหมายเลข IP เช่น 1.1.1.1", wfDnsBad: "กรุณาระบุหมายเลข IP ของ DNS server อื่นที่ไม่ใช่เครื่องนี้", wfCannot: x => `เว็บไซต์: ${x} ยังไม่ได้ใช้ตัวกรองเว็บไซต์ (โปรดดู "ตั้งค่าเครื่อง" ด้านล่าง)`,
     blFrom: "เลือกจากโปรแกรมที่เปิดอยู่บนเครื่อง", blShow: "แสดง", blNone: "ไม่พบโปรแกรมที่เปิดอยู่", blOn: "เปิดใช้งาน", blOff: "ปิดใช้งาน", blIsOn: "เปิดใช้งานอยู่", blIsOff: "ปิดใช้งานอยู่",
     blDel: "ลบ", blDelTitle: n => `ยืนยันการลบรายการ ${n}`, blCannot: x => `ไม่สามารถใช้งานบน ${x} ได้ (agent รุ่นเก่า หรือ --no-control)`,
     blHit: (a, w) => `ปิด ${a} เรียบร้อยแล้ว เวลา ${w}`, blHitBad: (a, y, w) => `ไม่สามารถปิด ${a} ได้ (${y}) เวลา ${w}`,
@@ -1412,7 +1427,10 @@
     blApps: "Programs (one on each line)", blHint: "Enter the file name of the program, such as RobloxPlayerBeta.exe, or use * for the rest of a name, such as roblox*. Matching programs are closed immediately, unsaved work in them is lost, and the student is notified.",
     blSites: "Websites (one on each line)", blSitesHint: "For example youtube.com, which covers every name under it. Requires the website filter, on computers that have been set up for it.", blHitSite: (a, w) => `Access to ${a} was restricted at ${w}`,
     blNoWeb: "The websites on this list are not restricted yet: please turn on the website filter below",
-    wfOff: "The website filter is off: websites on the lists still open", wfOn: (ip, up) => `The website filter is on at ${ip} and passes other names on to ${up}`, wfBad: "The website filter does not run: port 53 could not be opened, another program uses it or it is not allowed (see the README)", wfNoDns: "The website filter found no real DNS server: set one with the pencil", wfTitle: "Website filter", wfDns: "Pass other names on to this DNS server", wfDnsHint: "Leave empty to use the same one as this computer, or give an IP address such as 1.1.1.1", wfDnsBad: "Give the IP address of a DNS server other than this computer", wfCannot: x => `websites: ${x} does not use the website filter yet (the README says how)`,
+    wsBtn: "PC setup", wsQ: "PC setup for the website filter", wsHint: "Windows computers are set up automatically when their agent runs as administrator. To repeat the setup, use the buttons below, and restart the browsers on that computer afterwards.", wsOff: "Please turn on the website filter before setting up computers.", wsNone: "No computers yet", wsAll: "Set up all again",
+    wsSt: { ok: "Set up", run: "Setting up", todo: "Not set up yet", bad: "The setup failed", no: "Cannot be set up", own: "The server's own computer, no setup needed", old: "Older agent, please update it", off: "Offline", "": "No automatic setup for this system yet" }, wsGuard: "guard running", wsNoGuard: "no guard (please place guard.exe beside agent.exe)", wsDo: "Set up", wsAgain: "Set up again", wsSum: (a, b) => `${a} of ${b} computers set up`, wsFail: "The setup could not be started, please try again",
+    wsWhys: [["not admin", "the agent is not running as administrator"], ["no-control", "the agent was started with --no-control"], ["no-web-setup", "the agent was started with --no-web-setup"], ["No answer from", "the computer received no answer from the filter, please check that the server's firewall permits port 53"], ["This PC already has a DNS rule", "the computer already has another DNS rule, probably from the school"], ["The guard was not installed", "the guard could not be installed"], ["no answer", "the computer did not answer"], ["it took too long", "it took too long"]],
+    wfOff: "The website filter is off: websites on the lists still open", wfOn: (ip, up) => `The website filter is on at ${ip} and passes other names on to ${up}`, wfBad: "The website filter does not run: port 53 could not be opened, another program uses it or it is not allowed (see the README)", wfNoDns: "The website filter found no real DNS server: set one with the pencil", wfTitle: "Website filter", wfDns: "Pass other names on to this DNS server", wfDnsHint: "Leave empty to use the same one as this computer, or give an IP address such as 1.1.1.1", wfDnsBad: "Give the IP address of a DNS server other than this computer", wfCannot: x => `websites: ${x} does not use the website filter yet (see "PC setup" below)`,
     blFrom: "Pick from what is open on", blShow: "Show", blNone: "No programs are open there", blOn: "Turn on", blOff: "Turn off", blIsOn: "on", blIsOff: "off",
     blDel: "Delete", blDelTitle: n => `Delete the list ${n}?`, blCannot: x => `does not work on ${x} (older agent, or --no-control)`,
     blHit: (a, w) => `${a} was closed at ${w}`, blHitBad: (a, y, w) => `${a} could not be closed (${y}) at ${w}`,
@@ -1782,7 +1800,7 @@
     if (!list) return "";
     const row = b => {
       const ms = b.kind === "pc" ? lastDt.machines.filter(m => m.id === b.target) : membersOf(b.kind === "all" ? "*" : b.target);
-      const ws = b.sites || [], w = lastDt.web, dead = b.on && ws.length && !(w && w.running), off = b.on && ws.length && !dead ? ms.filter(m => !m.web && m.status !== "offline").map(nm) : [], no = b.on && b.apps.length ? ms.filter(m => !m.block && m.status !== "offline").map(nm) : [], k = esc(b.id);
+      const ws = b.sites || [], w = lastDt.web, dead = b.on && ws.length && !(w && w.running), off = b.on && ws.length && !dead ? ms.filter(m => !m.web && m.ws !== "own" && m.status !== "offline").map(nm) : [], no = b.on && b.apps.length ? ms.filter(m => !m.block && m.status !== "offline").map(nm) : [], k = esc(b.id);
       return `<div class="grow"><div class="who"><b>${esc(b.name)} · ${esc(schWhoText(b))}</b><span class="small">${esc(b.on ? T.blIsOn : T.blIsOff)} · ${esc([...b.apps, ...ws].join(", "))}${dead ? `<br><span class="gbad">${esc(T.blNoWeb)}</span>` : ""}${off.length ? `<br><span class="gbad">${esc(T.wfCannot(off.join(", ")))}</span>` : ""}${no.length ? `<br><span class="gbad">${esc(T.blCannot(no.join(", ")))}</span>` : ""}</span></div>
         <div class="acts"><button type="button" class="btn" data-key="bflip:${k}"${busy.has("b:" + b.id) ? " disabled" : ""} aria-label="${esc(`${b.on ? T.blOff : T.blOn}: ${b.name}`)}">${esc(b.on ? T.blOff : T.blOn)}</button><button type="button" class="btn edit" data-key="bedit:${k}" aria-label="${esc(T.blEditTitle(b.name))}" title="${esc(T.blEditTitle(b.name))}">${ICON.pencil}</button></div></div>`;
     };
@@ -1792,8 +1810,39 @@
     const T = t(), w = lastDt.web;
     if (!w) return "";
     const say = !w.on ? T.wfOff : !w.running ? T.wfBad : w.err ? T.wfNoDns : T.wfOn(w.ip, w.up.join(", "));
-    return `<div class="grow"><div class="who"><b>${esc(T.wfTitle)}</b><span class="small">${esc(say)}</span></div>
-        ${!staff ? "" : `<div class="acts"><button type="button" class="btn" data-key="wflip"${busy.has("web") ? " disabled" : ""} aria-label="${esc(`${w.on ? T.blOff : T.blOn}: ${T.wfTitle}`)}">${esc(w.on ? T.blOff : T.blOn)}</button><button type="button" class="btn edit" data-key="wedit" aria-label="${esc(T.wfDns)}" title="${esc(T.wfDns)}">${ICON.pencil}</button></div>`}</div>`;
+    return `<div class="grow"><div class="who"><b>${esc(T.wfTitle)}</b><span class="small">${esc(say)}${w.running && staff ? wsSum() : ""}</span></div>
+        ${!staff ? "" : `<div class="acts">${lastDt.machines.some(m => "ws" in m) ? `<button type="button" class="btn" data-key="wset">${esc(T.wsBtn)}</button>` : ""}<button type="button" class="btn" data-key="wflip"${busy.has("web") ? " disabled" : ""} aria-label="${esc(`${w.on ? T.blOff : T.blOn}: ${T.wfTitle}`)}">${esc(w.on ? T.blOff : T.blOn)}</button><button type="button" class="btn edit" data-key="wedit" aria-label="${esc(T.wfDns)}" title="${esc(T.wfDns)}">${ICON.pencil}</button></div>`}</div>`;
+  }
+  // windows computers and the filter: which are set up, and the setup once more
+  const wsAt = new Map();                     // id -> when it was started here: it may be over before the next second
+  const wsOf = m => m.status === "offline" ? "off" : Date.now() - (wsAt.get(m.id) || 0) < 2500 ? "run" : m.ws || "";
+  const wsWhy = m => (t().wsWhys.find(x => m.ws_why.startsWith(x[0])) || [0, m.ws_why])[1];
+  function wsSum() {
+    const ms = lastDt.machines.filter(m => m.ws && m.ws !== "own" && m.status !== "offline");
+    return ms.length ? `<br>${esc(t().wsSum(ms.filter(m => m.ws === "ok").length, ms.length))}` : "";
+  }
+  function wsShow() {
+    if (!$("wsdlg").open || !lastDt) return;
+    const T = t(), up = !!(lastDt.web && lastDt.web.running), can1 = m => up && ["ok", "todo", "bad"].includes(wsOf(m));
+    $("wsq").textContent = T.wsQ; $("wsh").textContent = T.wsHint; $("wsall").textContent = T.wsAll; $("wsclose").textContent = T.close;
+    $("wsoff").textContent = up ? "" : T.wsOff; $("wsoff").hidden = up;
+    $("wsall").disabled = !lastDt.machines.some(can1) || busy.has("ws");
+    const act = document.activeElement, key = act && $("wslist").contains(act) ? act.dataset.key : "";
+    setHTML($("wslist"), lastDt.machines.map(m => {
+      const st = wsOf(m), bad = m.ws_why && (st === "bad" || st === "no" || st === "ok");
+      return `<div class="grow"><div class="who"><b>${esc(nm(m))}</b><span class="small">${esc(T.wsSt[st] || st)}${st === "ok" ? ` · ${esc(m.ws_guard ? T.wsGuard : T.wsNoGuard)}` : ""}${bad ? `<br><span class="gbad">${esc(wsWhy(m))}</span>` : ""}</span></div>
+        <div class="acts">${["ok", "todo", "bad"].includes(st) ? `<button type="button" class="btn" data-key="ws:${esc(m.id)}"${can1(m) && !busy.has("ws") ? "" : " disabled"} aria-label="${esc(`${st === "ok" ? T.wsAgain : T.wsDo}: ${nm(m)}`)}">${esc(st === "ok" ? T.wsAgain : T.wsDo)}</button>` : ""}</div></div>`;
+    }).join("") || `<p class="small">${esc(T.wsNone)}</p>`);
+    if (key && !$("wslist").contains(document.activeElement)) $("wsclose").focus({ preventScroll: true });
+  }
+  async function wsGo(m) {
+    if (busy.has("ws")) return;
+    $("wserr").textContent = ""; busy.add("ws"); wsShow();
+    const r = await post("/websetup", m);
+    busy.delete("ws");
+    if (r.ok) for (const x of lastDt.machines) if (["ok", "todo", "bad"].includes(wsOf(x)) && (m.all || x.id === m.id)) wsAt.set(x.id, Date.now());
+    if (!r.ok) $("wserr").textContent = r.error === "off" ? t().wsOff : t().wsFail;
+    wsShow();
   }
   // the last blocked program on a card, for ten minutes
   function hitHTML(m) {
@@ -2559,7 +2608,7 @@
     const gh = ed || tlOn ? "" : groupsHTML();
     $("groups").hidden = !gh;
     setHTML($("groups"), gh);
-    poShow();
+    poShow(); wsShow();
     const ms = lastDt ? lastDt.machines : [];
     const n = { ok: 0, warn: 0, crit: 0, offline: 0 };
     for (const m of ms) if (m.status in n) n[m.status]++;
@@ -3841,6 +3890,10 @@
     if (r.ok) closeWeb(); else $("werr").textContent = r.error === "bad dns" ? t().wfDnsBad : t().blErr[""];
   });
   $("wcancel").addEventListener("click", closeWeb);
+  $("wslist").addEventListener("click", e => { const b = e.target.closest("[data-key]"); if (b) wsGo({ id: b.dataset.key.slice(3) }); });
+  $("wsall").addEventListener("click", () => wsGo({ all: true }));
+  $("wsclose").addEventListener("click", () => $("wsdlg").close());
+  $("wsdlg").addEventListener("close", () => { const k = keyBtn("wset"); if (k) k.focus(); });
   $("wdlg").addEventListener("cancel", e => { e.preventDefault(); closeWeb(); });
   $("bform").addEventListener("submit", e => { e.preventDefault(); saveBlock(); });
   $("bcancel").addEventListener("click", () => closeBlock(true));
@@ -4503,6 +4556,7 @@
     if (b.dataset.key === "bnew") return openBlock("");
     if (b.dataset.key === "wflip") return flipWeb();
     if (b.dataset.key === "wedit") return openWeb();
+    if (b.dataset.key === "wset") { $("wserr").textContent = ""; $("wslist")._html = null; $("wsdlg").showModal(); wsShow(); $("wsclose").focus(); return; }
     if (b.dataset.key === "chflip") return chatFlip();
     if (b.dataset.key === "ponew") return openPoll();
     if (b.dataset.key === "fonew") return openFocus("");

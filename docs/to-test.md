@@ -254,6 +254,11 @@ setup script and the guard. 30 lookups at once, 3000 in all, none wrong on eithe
 servers first in the list (Tailscale's did not answer on the Arch laptop): about 3 s for the first
 lookups, then they are asked last.
 
+The setup by the agent (2026-12-21), same VM: when the filter is turned on, repeated from the dashboard,
+after a change of the server's address, without administrator rights (refused, and shown), and undone.
+
+- [ ] The setup by the agent on Windows 11 and on a physical PC, and what antivirus says about it
+- [ ] A whole class set up at once
 - [ ] The dashboard against the real server, in a browser
 - [ ] A whole class of real PCs, and how often pages in the background cause the message
 - [ ] A page that is already open when a list is turned on

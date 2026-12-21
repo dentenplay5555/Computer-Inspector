@@ -4,8 +4,10 @@
 # with -Pin <agent pin, from the server window> it also installs the guard, guard.exe from beside
 # this script or -Guard <path>: a service that blocks the websites inside the browsers too
 # -Fallback: the dns server used while the filter does not answer (default: the router).
-# -Fallback none: then nothing opens without the server
-param([string]$Server,[string]$Fallback,[string]$Pin,[string]$Guard,[switch]$Undo)
+# -Fallback none: then nothing opens without the server. kept when this is run again
+# -Port: of the server's dashboard, for the guard
+# an agent that runs as administrator does all this by itself (README "Blocked websites")
+param([string]$Server,[string]$Fallback,[string]$Pin,[string]$Guard,[int]$Port=8081,[switch]$Undo)
 $ErrorActionPreference='Stop'
 $tag='Computer Inspector website filter'
 $pol='HKLM:\SOFTWARE\Policies\'
@@ -56,8 +58,26 @@ if($Pin){
 }
 $old=@(Get-DnsClientNrptRule | Where-Object { $_.Namespace -contains '.' -and $_.Comment -ne $tag })
 if($old){ Write-Host 'This PC already has a DNS rule for all names, probably from the school. Nothing was changed.'; exit 1 }
-try { $null=Resolve-DnsName example.com -Server $Server -Type A -DnsOnly -QuickTimeout }
-catch { Write-Host "No answer from $Server. Turn the website filter on in the dashboard and let port 53 through the server's firewall. Nothing was changed."; exit 1 }
+# does the filter answer. asked directly: Resolve-DnsName would follow this PC's rule for all names,
+# which may still lead to the server's old address
+function Test-Filter {
+  $q=[byte[]](0xC1,0x57,1,0,0,1,0,0,0,0,0,0,7)+[Text.Encoding]::ASCII.GetBytes('example')+[byte[]](3)+[Text.Encoding]::ASCII.GetBytes('com')+[byte[]](0,0,1,0,1)
+  for($i=0;$i -lt 3;$i++){
+    $u=New-Object Net.Sockets.UdpClient($ip.AddressFamily)
+    try{
+      $u.Client.ReceiveTimeout=3000
+      $u.Connect($ip,53)
+      $null=$u.Send($q,$q.Length)
+      $from=New-Object Net.IPEndPoint($ip,53)
+      $a=$u.Receive([ref]$from)
+      if($a.Length -gt 12 -and $a[0] -eq 0xC1 -and $a[1] -eq 0x57 -and !($a[3] -band 15) -and ($a[6]*256+$a[7])){ return $true }
+    }catch{}finally{ $u.Close() }
+  }
+  $false
+}
+if(!(Test-Filter)){ Write-Host "No answer from $Server. Turn the website filter on in the dashboard and let port 53 through the server's firewall. Nothing was changed."; exit 1 }
+$had=@(Get-DnsClientNrptRule | Where-Object Comment -eq $tag)
+if(!$Fallback -and $had -and @($had[0].NameServers).Count -eq 1){ $Fallback='none' }
 if(!$Fallback){ $Fallback=(Get-NetRoute -DestinationPrefix 0.0.0.0/0 -EA 0 | Sort-Object RouteMetric | Select-Object -First 1).NextHop }
 $to=@($Server); if($Fallback -and $Fallback -ne 'none' -and $Fallback -ne $Server){ $to+=$Fallback }
 Remove-Rule
@@ -70,14 +90,14 @@ foreach($s in $set){
 Clear-DnsClientCache
 if($Pin){
   $ErrorActionPreference='Continue'          # what it writes to stderr is not an exception
-  $said=& $Guard --once --host $Server --pin $Pin 2>&1 | Out-String
+  $said=& $Guard --once --host $Server --port $Port --pin $Pin 2>&1 | Out-String
   if($LASTEXITCODE){ Write-Host "The guard was not installed: $said"; exit 1 }
   $ErrorActionPreference='Stop'
   Remove-Guard
   $null=New-Item $dir -ItemType Directory -Force
   $exe=Join-Path $dir 'guard.exe'
   Copy-Item $Guard $exe -Force
-  $null=New-Service $svc -BinaryPathName "`"$exe`" --host $Server --pin $($Pin -replace '[: ]','-')" -DisplayName 'Computer Inspector website guard' -StartupType Automatic
+  $null=New-Service $svc -BinaryPathName "`"$exe`" --host $Server --port $Port --pin $($Pin -replace '[: ]','-')" -DisplayName 'Computer Inspector website guard' -StartupType Automatic
   $null=sc.exe failure $svc reset= 86400 actions= restart/5000/restart/5000/restart/5000
   Start-Service $svc
   Write-Host 'The guard is installed and running.'

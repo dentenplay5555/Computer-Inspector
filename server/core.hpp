@@ -47,6 +47,7 @@ struct mah {
   std::string focus="old"; // focus mode: "" can hide windows, else why not
   std::string hit,hit_why; int64_t hit_at=0;   // the last blocked program there, why it could not be closed, when
   bool hit_site=false;     // it was a website
+  std::string ws,ws_why; bool ws_guard=false;   // set up for the filter: "" is no windows, old, own, no, todo, run, bad or ok
   bool web=false;          // it looks up names through the website filter
   bool helper=false;       // its helper is connected (remote terminal)
   bool wake=false;         // its hardware address is known (Wake on LAN)
@@ -278,6 +279,12 @@ private:
   struct focus_now {bool on=false,by_app=false,by_site=false; std::set<std::string> apps,sites; int64_t until=0;};
   focus_now focus_for(const std::vector<std::string>&ids,bool own) const;
   void push_focus(const std::string&id="");
+  // setting windows computers up for the website filter: their agent does it when it may
+  struct webset {std::string why,failed; bool on=false,guard=false,has=false,tried=false; int64_t since=0;};   // since: it is at work
+  std::map<std::string,webset> websets_;     // guarded by mu_, memory only
+  void web_head(const std::string&id,const nlohmann::json&j);
+  // tells the agents to begin. ids: these, or all that need it when empty. returns how many. without mu_
+  int push_webset(const std::vector<std::string>&ids,bool again,bool retry=false);
   std::mutex push_mu_;
   outbox out_;                               // files for the computers; has its own lock
   void push_files(const std::vector<std::string>&ids);   // tells their agents which files wait for them. call without mu_

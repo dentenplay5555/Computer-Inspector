@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Tests the website filter on a copy of build/server in a temporary folder.
 
-Needs ports 53, 80, 443, 8080 and 8081 free, the internet, and the right to open port 53
+Needs ports 53, 80, 443, 8080 and 8081 free (CI_PORT=8280: 8280 and 8281 for the last two), the internet, and the right to open port 53
 (macOS: nothing special; Linux: run it as root).
 Only the Python standard library is used.
 """
 import http.client, json, os, shutil, socket, ssl, struct, subprocess, sys, tempfile, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ciproto import BUILD, TLS
+PORT = int(os.environ.get("CI_PORT", 8080))
+for port in (PORT, PORT + 1):
+    with socket.socket() as k:
+        if k.connect_ex(("127.0.0.1", port)) == 0: sys.exit(f"port {port} is in use: a server is running already")
 
 bad = 0
 def check(what, ok, more=""):
@@ -58,7 +62,7 @@ srv = None
 cookie = ""
 def start():
     global srv, cookie
-    srv = subprocess.Popen([exe], stdout=open(os.path.join(tmp, "log"), "a"), stderr=subprocess.STDOUT)
+    srv = subprocess.Popen([exe, "--port", str(PORT), "--http-port", str(PORT + 1)], stdout=open(os.path.join(tmp, "log"), "a"), stderr=subprocess.STDOUT)
     for _ in range(50):
         time.sleep(.2)
         try:
@@ -66,7 +70,7 @@ def start():
         except OSError: pass
     raise SystemExit("the server did not start:\n" + open(os.path.join(tmp, "log")).read())
 def call(path, body=None):
-    c = http.client.HTTPSConnection("127.0.0.1", 8081, context=TLS, timeout=8)
+    c = http.client.HTTPSConnection("127.0.0.1", PORT + 1, context=TLS, timeout=8)
     c.request("POST" if body is not None else "GET", path, None if body is None else json.dumps(body), {"Content-Type": "application/json", "Cookie": cookie})
     r = c.getresponse(); d = r.read(); c.close()
     return (r.status, json.loads(d) if d else None), dict(r.getheaders())
@@ -102,7 +106,7 @@ try:
     with open(os.path.join(tmp, "server.crt")) as f:
         from ciproto import pin_of_der
         pin = pin_of_der(ssl.PEM_cert_to_DER_cert(f.read()))
-    a = Agent(LAN, 8080, pin, "WEB-1", KeyStore(os.path.join(tmp, "keys.json"), pin), join).connect()
+    a = Agent(LAN, PORT, pin, "WEB-1", KeyStore(os.path.join(tmp, "keys.json"), pin), join).connect()
     told = []
     def live():
         while srv and srv.poll() is None:
@@ -123,7 +127,7 @@ try:
     p = parse(udp(LAN, query("python.org"))); check("python.org is not blocked", p[1] == 0 and p[2] and p[2] != [LAN], p)
     check("firefox's sign that names are filtered", parse(udp(LAN, query("use-application-dns.net")))[1] == 3)
     def guard():
-        g = http.client.HTTPSConnection(LAN, 8081, context=TLS, timeout=5); g.request("GET", "/weblist"); r = g.getresponse(); return r.status, json.loads(r.read())
+        g = http.client.HTTPSConnection(LAN, PORT + 1, context=TLS, timeout=5); g.request("GET", "/weblist"); r = g.getresponse(); return r.status, json.loads(r.read())
     check("the guard's list, without a login", guard() == (200, {"sites": ["example.com", "youtube.com"]}), guard())
     c = http.client.HTTPConnection(LAN, 80, timeout=3); c.request("GET", "/", headers={"Host": "example.com"}); r = c.getresponse()
     check("the page", r.status == 403 and "restricted by your teacher" in r.read().decode())
