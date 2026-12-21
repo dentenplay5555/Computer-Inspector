@@ -68,11 +68,11 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Network diagnostics: latency, packet loss, quality, gateway, DNS, interfaces; failures at the same time shown as one
 - [x] Processor temperature, battery health, uptime and system crashes
 - [ ] Software: install, uninstall, schedule, and find computers of a group where a program is missing
-- [ ] Bookmarks: programs and commands that are set once and run with one click
+- [x] Bookmarks: programs, websites and commands that are set once and run with one click
 - [x] Inventory of hardware and software
-- [ ] Maintenance mode with a text of its own
-- [ ] Class templates
-- [ ] Search across everything, with filters
+- [x] Maintenance mode with a text of its own
+- [x] Class templates
+- [x] Search across everything, with filters
 - [x] Simple controls for teachers, all of them for IT staff and administrators
 - [x] A preview before an action on several computers: which ones, what happens, whether it can be undone
 
@@ -396,6 +396,12 @@ The menu on the left has seven pages:
 - **Font:** IBM Plex Sans and IBM Plex Sans Thai. Browsers get them from the server (`dashboard/fonts/`, about 320 KB) when
   the computer does not have them, so keep that folder beside `index.html`. No internet is needed.
 - The result of an action appears at the bottom right. The page stays where it is.
+
+### Search
+
+The magnifier at the top, or Ctrl+K (⌘K), searches computers (name, description, address, state, maintenance text), groups, pages,
+restriction and focus lists, templates, bookmarks, installed programs (IT staff and administrators) and the timeline. The buttons
+under the field show only one kind. Enter opens the result.
 
 ## Managing computers
 
@@ -736,6 +742,17 @@ Reports are under **Session reports**, can be downloaded for a spreadsheet (CSV)
 The dashboard uses `POST /lesson/start` (`name`, `kind` "all" or "group", `target`), `/lesson/pause` (`on`), `/lesson/end`,
 `/lesson/get` and `/lesson/delete` (`id`), and `GET /lessons`. Test: `tests/lesson_test.py`.
 
+### Class templates
+
+A template holds what a class needs: which computers, restriction lists, a focus list, bookmarks, messages from students and a
+message to the class. **Class activities > Class templates > Start class** starts a class session and turns all of it on. At the
+end of the session (also after 12 hours) the server turns off what the template turned on; what was on before stays on. Programs
+that a bookmark opened stay open. Everyone who may control computers can make templates (up to 100). A template that a teacher
+starts runs only the bookmarks that teachers may use.
+
+Requests: `POST /template` (`id` or "", `name`, `kind`: "all" or "group", `target`, `lists`, `focus`, `marks`, `chat`, `text`),
+`/template/delete` (`id`), and `/lesson/start` with `template`. The snapshot has them in `templates`. Test: `tests/tools_test.py`.
+
 ### Student messages
 
 Students can write to the teacher, send a file (up to 200 MB) or raise their hand without interrupting the class.
@@ -945,6 +962,35 @@ are all in one group, in one network, or if nobody else is left (then it is prob
 
 The dashboard uses `POST /look` (`id`, `what`: "procs", "net" or "inv"), `GET /inventory`, `POST /inventory/get` (`id`) and `/inventory/find`
 (`q`, `kind`, `target`). Test: `tests/look_test.py`.
+
+### Maintenance mode
+
+IT staff and administrators mark a computer as under maintenance in its panel, or several that are selected in the list, with a
+text of their own ("new programs are being installed"). The mark and the text are shown wherever the computer is. While it is on:
+
+- commands for a group or for all computers skip it (messages, lock, files, power, schedules, polls, bookmarks, class sessions).
+  Chosen by itself, or by hand with others, it can be controlled as before. Restriction lists and focus mode still apply
+- there are no notifications about it, and it does not count in group alerts or in "needs attention"
+
+It can lock the screen with the same text at once. Request: `POST /maint` (`ids` or `id`, `on`, `text`). It is kept in
+`machines.json`.
+
+### Bookmarks
+
+A bookmark is a program, a website or a command with a name, set once by an administrator and run with one click on one computer,
+the selected ones, a group or all of them (**Bookmarks** in the overview, on the computers page and in a computer's panel).
+
+- **Program**: its name in the start menu or in Applications. A part of it is enough, the closest name is used. So one bookmark
+  works on computers with different systems
+- **Website**: opens in the student's browser
+- **Command**: one line for `cmd` (Windows) or `sh` (Linux, macOS), with the student's rights and without a window. The dashboard
+  shows how it ended and the last 2000 bytes of what it printed. One that takes longer than 2.5 seconds goes on by itself
+
+Nothing runs when the agent has administrator rights (or is root), because the student would get them too. Teachers see and run
+only the bookmarks marked **Teachers may use it**, and not the command behind them. Every run is in the log.
+
+Requests: `POST /bookmark` (`id` or "", `name`, `kind`: "app", "site" or "cmd", `what`, `teach`), `/bookmark/delete` (`id`),
+`/bookmark/run` (`id`, and `pc`, `ids`, `group` or `all`). Test: `tests/tools_test.py`.
 
 ### Programs
 

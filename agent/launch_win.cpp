@@ -122,6 +122,55 @@ std::string launch_app(const std::string&key,std::string&name,bool&waits) {
   return waits?"":f.get();
 }
 
+mark_done run_line(const std::string&line) {
+  mark_done d;
+  if (elevated()) {d.why="the agent runs as administrator, so the program would too"; return d;}
+  wchar_t dir[MAX_PATH+1]=L"",path[MAX_PATH+1]=L"";
+  SECURITY_ATTRIBUTES sa{sizeof sa,nullptr,TRUE};
+  if (!GetTempPathW(MAX_PATH,dir)||!GetTempFileNameW(dir,L"cir",0,path)) {d.why="no temporary file"; return d;}
+  // gone with the last program that has it open
+  HANDLE f=CreateFileW(path,GENERIC_READ|GENERIC_WRITE|DELETE,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,&sa,CREATE_ALWAYS,FILE_ATTRIBUTE_TEMPORARY|FILE_FLAG_DELETE_ON_CLOSE,nullptr);
+  HANDLE no=CreateFileW(L"NUL",GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,&sa,OPEN_EXISTING,0,nullptr);
+  if (f==INVALID_HANDLE_VALUE) {d.why="no temporary file"; if (no!=INVALID_HANDLE_VALUE) CloseHandle(no); return d;}
+  wchar_t sys[MAX_PATH+1]=L""; GetSystemDirectoryW(sys,MAX_PATH);
+  const std::wstring exe=std::wstring(sys)+L"\\cmd.exe"; std::wstring c=L"\""+exe+L"\" /d /v:on /s /c \"chcp 65001>nul&\""+exe+L"\" /d /v:off /s /c \"!CI_LINE!\"\"";
+  // utf-8 output, thai too: only a cmd that starts after chcp uses it. "!" puts the line in as it is
+  // only these two handles go to it
+  SIZE_T z=0; InitializeProcThreadAttributeList(nullptr,1,0,&z); std::vector<char> mem(z);
+  STARTUPINFOEXW si{}; si.StartupInfo.cb=sizeof si; si.lpAttributeList=(LPPROC_THREAD_ATTRIBUTE_LIST)mem.data();
+  HANDLE give[2]={f,no};
+  InitializeProcThreadAttributeList(si.lpAttributeList,1,0,&z);
+  UpdateProcThreadAttribute(si.lpAttributeList,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,give,sizeof give,nullptr,nullptr);
+  si.StartupInfo.dwFlags=STARTF_USESTDHANDLES; si.StartupInfo.hStdInput=no; si.StartupInfo.hStdOutput=si.StartupInfo.hStdError=f;
+  PROCESS_INFORMATION p{};
+  const char*home=std::getenv("USERPROFILE"); const std::wstring at=home?wide(home):L"";
+  SetEnvironmentVariableW(L"CI_LINE",wide(line).c_str());
+  const BOOL ok=CreateProcessW(exe.c_str(),&c[0],nullptr,nullptr,TRUE,CREATE_NO_WINDOW|EXTENDED_STARTUPINFO_PRESENT,nullptr,at.empty()?nullptr:at.c_str(),&si.StartupInfo,&p);
+  const DWORD e=GetLastError();
+  SetEnvironmentVariableW(L"CI_LINE",nullptr);
+  DeleteProcThreadAttributeList(si.lpAttributeList); CloseHandle(no);
+  if (!ok) {CloseHandle(f); d.why="Windows error "+std::to_string(e); return d;}
+  d.waits=WaitForSingleObject(p.hProcess,2500)!=WAIT_OBJECT_0;
+  DWORD code=0; if (!d.waits&&GetExitCodeProcess(p.hProcess,&code)) d.code=(int)code;
+  CloseHandle(p.hThread); CloseHandle(p.hProcess);
+  // read through a handle of its own: the program goes on writing at the place of the other one
+  HANDLE r=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,0,nullptr);
+  char b[2000]; DWORD n=0; LARGE_INTEGER s{};
+  if (r!=INVALID_HANDLE_VALUE) {
+    GetFileSizeEx(r,&s); s.QuadPart-=s.QuadPart>(LONGLONG)sizeof b?(LONGLONG)sizeof b:s.QuadPart;
+    SetFilePointerEx(r,s,nullptr,FILE_BEGIN);
+    if (ReadFile(r,b,sizeof b,&n,nullptr)&&n) {
+      int from=0; while (s.QuadPart&&from<3&&from<(int)n&&(b[from]&0xC0)==0x80) from++;      // cut in a letter
+      UINT cp=CP_UTF8; int k=MultiByteToWideChar(cp,MB_ERR_INVALID_CHARS,b+from,(int)n-from,nullptr,0);
+      if (k<=0) {cp=GetOEMCP(); k=MultiByteToWideChar(cp,0,b+from,(int)n-from,nullptr,0);}      // a program that does not know utf-8
+      if (k>0) {std::wstring w(k,L'\0'); MultiByteToWideChar(cp,0,b+from,(int)n-from,&w[0],k); d.say=utf8(w.c_str());}
+    }
+    CloseHandle(r);
+  }
+  CloseHandle(f);
+  return d;
+}
+
 bool open_url(const std::string&url) {
   if (elevated()) return false;              // the browser would run as administrator
   std::thread([url]{

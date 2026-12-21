@@ -116,6 +116,35 @@ std::string launch_app(const std::string&key,std::string&name,bool&waits) {
   return rc==0||waits?"":"the system could not start it";
 }
 
+mark_done run_line(const std::string&line) {
+  mark_done d;
+  if (geteuid()==0) {d.why="the agent runs as root, so the program would too"; return d;}
+  char path[]="/tmp/ci-run-XXXXXX"; const int f=mkstemp(path);
+  if (f<0) {d.why="no temporary file"; return d;}
+  unlink(path); fcntl(f,F_SETFD,FD_CLOEXEC);  // gone with the last program that has it open
+  std::string l=line; char sh[]="/bin/sh",c[]="-c"; char*av[]={sh,c,&l[0],nullptr};
+  posix_spawn_file_actions_t fa; posix_spawn_file_actions_init(&fa);
+  posix_spawn_file_actions_addopen(&fa,0,"/dev/null",O_RDONLY,0);
+  posix_spawn_file_actions_adddup2(&fa,f,1); posix_spawn_file_actions_adddup2(&fa,f,2);
+  posix_spawnattr_t at; posix_spawnattr_init(&at);
+#ifdef POSIX_SPAWN_SETSID
+  posix_spawnattr_setflags(&at,POSIX_SPAWN_SETSID);
+#endif
+  pid_t pid=0; const int rc=posix_spawn(&pid,sh,&fa,&at,av,environ);
+  posix_spawn_file_actions_destroy(&fa); posix_spawnattr_destroy(&at);
+  if (rc!=0) {close(f); d.why="the system could not start it"; return d;}
+  int st=0; d.waits=true;
+  for (int i=0;i<50&&d.waits;i++) {if (waitpid(pid,&st,WNOHANG)==pid) d.waits=false; else std::this_thread::sleep_for(std::chrono::milliseconds(50));}
+  if (d.waits) std::thread([pid]{int s=0; waitpid(pid,&s,0);}).detach();
+  else d.code=WIFEXITED(st)?WEXITSTATUS(st):128+WTERMSIG(st);
+  const off_t n=lseek(f,0,SEEK_END); char b[2000];
+  const ssize_t k=pread(f,b,sizeof b,n>(off_t)sizeof b?n-(off_t)sizeof b:0);
+  int from=0; while (n>(off_t)sizeof b&&from<3&&from<k&&(b[from]&0xC0)==0x80) from++;      // cut in a letter
+  if (k>0) d.say.assign(b+from,(size_t)(k-from));
+  close(f);
+  return d;
+}
+
 bool open_url(const std::string&url) {
   if (geteuid()==0) return false;
   std::thread([url]{

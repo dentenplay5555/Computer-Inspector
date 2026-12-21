@@ -59,6 +59,7 @@ struct mah {
   bool svc=false;          // its helper can manage services
   bool fs=false,hfs=false; // the file manager works there, through the agent and through the helper
   double cpu=0,ram=0,disk=0,rx=0,tx=0;
+  bool maint=false; std::string maint_text;    // under maintenance, and why
   bool look=false;         // its agent answers questions about programs, network and inventory
   nlohmann::json health;   // {up,temp,bat:{per,health,cycles,plug}}, what it knows of that
   int crashes=0,hangs=0; int64_t crash_at=0;   // in the last 30 days: the system, programs; when the system last did
@@ -385,7 +386,22 @@ private:
   void web_loop();
   std::thread web_th_;
   // the computers of a target (kind as in schedule) and its name for the log; false: no such group
-  bool pick(const std::string&kind,const std::string&target,std::vector<std::string>&ids,std::string&who) const;
+  // the computers of a group or all of them. without those under maintenance, unless whole
+  bool pick(const std::string&kind,const std::string&target,std::vector<std::string>&ids,std::string&who,bool whole=false) const;
+  struct maint_t {std::string text,by; int64_t at=0;};
+  std::map<std::string,maint_t> maint_;      // guarded by mu_, like the next two; all in machines.json
+  // set once, run with one click (README "Bookmarks")
+  struct bookmark {std::string id,name,kind,what; bool teach=false;};     // kind: "app", "site" or "cmd". teach: teachers may run it
+  std::vector<bookmark> marks_;
+  // what a class needs, turned on together with its session (README "Class templates")
+  struct class_tpl {std::string id,name,kind,target,focus,text; std::vector<std::string> lists,marks; bool chat=false;};
+  std::vector<class_tpl> tpls_;
+  static nlohmann::json tpl_json(const class_tpl&t);
+  void load_tools(const nlohmann::json&j);   // both and maint_, with mu_
+  void set_chat(bool on);
+  nlohmann::json run_bookmark(const bookmark&b,const std::vector<std::string>&ids,const std::string&to,const std::string&by);   // {done,failed}
+  void tpl_start(const class_tpl&t,const std::string&by,int role);
+  void tpl_undo(const nlohmann::json&u);
   int send_to(const std::string&id,const std::string&msg);   // signed-in connections reached; call without mu_
   // full-resolution view (README): one viewer per computer, a websocket on the dashboard's
   // port. the server passes h.264 frames on and keeps none of them

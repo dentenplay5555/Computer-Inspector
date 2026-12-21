@@ -195,6 +195,10 @@ class Pc(Agent):
         if a == "programs": more = {"programs": [{"name": p, "desc": p.capitalize()} for p in self.open]}
         elif a == "installed": more = {"programs": [{"name": p.capitalize(), "key": p} for p in PROGRAMS[self.os]]}
         elif a == "app_check": more = {"programs": [{"name": text}] if name in self.open else []}
+        elif a == "bookmark":
+            b = json.loads(m.get("text") or "{}")
+            if b.get("kind") == "app" and b["what"].lower() not in PROGRAMS[self.os]: why = "not installed"
+            more = {"programs": [{"name": b["what"], "say": "pretend: " + b["what"] if b.get("kind") == "cmd" else "", "waits": False, "code": 0}]}
         elif a == "launch":
             if name not in self.open: self.open.append(name)
             more = {"programs": [{"name": name.capitalize(), "waits": False}]}

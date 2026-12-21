@@ -12,6 +12,7 @@ json lessons::say(const lesson&l,bool all) {
     j["came"]=came; j["of"]=l.pcs.size(); j["drops"]=drops; j["hands"]=hands; j["files"]=l.files.size(); j["polls"]=l.polls.size(); j["acts"]=l.acts.size()+l.more;
     return j;
   }
+  if (l.undo.is_object()) j["undo"]=l.undo;
   j["more"]=l.more; j["pcs"]=json::object();
   for (auto&[id,p]:l.pcs) j["pcs"][id]={{"first",p.first},{"last",p.last},{"ms",p.ms},{"drops",p.drops},{"hands",p.hands},{"away",p.away}};
   j["files"]=j["polls"]=j["acts"]=json::array();
@@ -29,8 +30,10 @@ static lesson from(const json&j) {
   for (auto&f:j.at("files")) l.files.push_back({f.at("at"),f.at("pc"),f.at("name"),f.at("size")});
   for (auto&p:j.at("polls")) l.polls.push_back({p.at("at"),p.at("q"),p.at("opts").get<std::vector<std::string>>(),p.at("sums").get<std::vector<int>>()});
   for (auto&a:j.at("acts")) l.acts.push_back({a.at("at"),a.at("by"),a.at("what")});
+  if (j.contains("undo")&&j["undo"].is_object()) l.undo=j["undo"];
   return l;
 }
+void lessons::undo(const json&u) {std::lock_guard<std::mutex> l(mu_); if (on()) {v_.front().undo=u; save();}}
 void lessons::open(const fs::path&file) {
   std::lock_guard<std::mutex> l(mu_);
   file_=file; v_.clear(); was_.clear();
@@ -77,7 +80,7 @@ std::string lessons::pause(bool p) {
 bool lessons::end(int64_t now,lesson&o) {
   std::lock_guard<std::mutex> l(mu_);
   if (!on()) return false;
-  v_.front().end=now; v_.front().paused=false; o=v_.front();
+  v_.front().end=now; v_.front().paused=false; o=v_.front(); v_.front().undo=json();
   save(); return true;
 }
 bool lessons::drop(const std::string&id,std::string&name) {

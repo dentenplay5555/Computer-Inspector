@@ -328,3 +328,11 @@ Done (2026-12-21): `tests/look_test.py` on macOS and Arch. What the agent report
 - [ ] Windows on a real computer: temperature, battery and its wear (the VM has neither)
 - [ ] Windows: a program that hangs is shown as not responding
 - [ ] The notification when a switch or the Wi-Fi of several real computers is turned off
+
+## Maintenance, bookmarks, templates and search
+
+Done (2026-12-21): `tests/tools_test.py` on macOS and Arch. The dashboard with 15 virtual computers, both languages, phone size.
+On the Windows VM, as the student account: commands (Thai text, exit code, a long one) and a name that is not installed.
+
+- [ ] A bookmark for a program and for a website that opens in front of the student, on Windows, Linux and macOS
+- [ ] A template for a real lesson, from the start to the end
