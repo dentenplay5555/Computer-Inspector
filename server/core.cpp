@@ -204,7 +204,7 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
       {"learn",h.learning(m.id,n)},
       {"name",m.name},{"desc",m.desc},
       {"cpu_model",m.cpu_model},{"cores",m.cores},{"ram_tot_mb",m.ram_tot_mb},
-      {"remote",m.remote},{"input",m.input},{"locked",m.locked},{"block",m.block},{"web",m.web},{"helper",m.helper},{"fs",m.fs},{"hfs",m.hfs},{"svc",m.svc},{"wake",m.wake},
+      {"remote",m.remote},{"input",m.input},{"draw",m.draw},{"locked",m.locked},{"block",m.block},{"web",m.web},{"helper",m.helper},{"fs",m.fs},{"hfs",m.hfs},{"svc",m.svc},{"wake",m.wake},
       {"hit",m.hit_at?json{{"app",m.hit},{"why",m.hit_why},{"at",m.hit_at},{"site",m.hit_site}}:json()}
     });
   }
@@ -437,7 +437,7 @@ bool core::start(std::string&err) {
             else view_open(me,state->getRemoteIp(),msg->openInfo.uri,h("Cookie"),h("Origin"),h("Host"));
           } else if (msg->type==ix::WebSocketMessageType::Message) {
             term_msg(*me,msg->str,msg->binary);
-            if (!msg->binary&&msg->str.size()<=1024) view_msg(*me,msg->str);
+            if (!msg->binary&&msg->str.size()<=8192) view_msg(*me,msg->str);   // the longest: 1024 numbers of a line
           } else if (msg->type==ix::WebSocketMessageType::Close) {
             std::string id,term;
             {
@@ -1684,7 +1684,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       std::lock_guard<std::mutex> lock(mu_);
       auto cn=conns_.find(&ws);
       if (cn!=conns_.end()) {cn->second.old=!j.contains("thumb"); cn->second.locks=locks; cn->second.blocks=j.contains("block")&&j["block"]==true; cn->second.files=j.contains("files")&&j["files"]==true?1:2; cn->second.fs=j.contains("fs")&&j["fs"]==true;}   // old: from before the card previews
-      if (!removed_.count(c.id)) specs_[c.id]={model,static_cast<int16_t>(core_count),ram_mb,j.contains("remote")&&j["remote"]==true,j.contains("input")&&j["input"]==true,j.contains("block")&&j["block"]==true};
+      if (!removed_.count(c.id)) specs_[c.id]={model,static_cast<int16_t>(core_count),ram_mb,j.contains("remote")&&j["remote"]==true,j.contains("input")&&j["input"]==true,j.contains("block")&&j["block"]==true,j.contains("draw")&&j["draw"]==true};
       }
       if (const std::string mac=str("mac");mac_ok(mac)) {
         std::lock_guard<std::mutex> lock(mu_);
@@ -1749,7 +1749,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
     else if (type=="remote_state") {
       // passed on to the viewer, known fields only
       const std::string st=str("state");
-      static const std::set<std::string> known={"on","paused","refused","failed","stat","control","screens"};
+      static const std::set<std::string> known={"on","paused","refused","failed","stat","control","screens","draw"};
       if (!known.count(st)) return;
       json o={{"type","remote_state"},{"state",st}};
       std::string why=str("why");
@@ -2213,12 +2213,32 @@ void core::view_msg(ix::WebSocket&ws,const std::string&txt) {
     }
     o={{"type","remote_in"},{"e",j["e"]}};
   }
+  else if (type=="draw"&&j.contains("op")&&j["op"].is_string()) {
+    // drawing on the student's screen: s(tart) id c w, p(oints) id p, u(ndo) id, c(lear)
+    const std::string op=j["op"].get<std::string>();
+    auto n=[&](const char*k,int64_t hi){return j.contains(k)&&j[k].is_number_integer()&&j[k].get<int64_t>()>=0&&j[k].get<int64_t>()<=hi;};
+    o={{"type","remote_draw"},{"op",op}};
+    if (op=="c") {}
+    else if (!n("id",1<<30)) return;
+    else if (op=="u") o["id"]=j["id"];
+    else if (op=="s"&&n("w",100)&&j.contains("c")&&j["c"].is_string()&&j["c"].get<std::string>().size()==6) {o["id"]=j["id"]; o["w"]=j["w"]; o["c"]=j["c"];}
+    else if (op=="p"&&j.contains("p")&&j["p"].is_array()&&j["p"].size()%2==0&&j["p"].size()<=1024) {
+      for (const auto&v:j["p"]) if (!v.is_number_integer()||v.get<int64_t>()<0||v.get<int64_t>()>10000) return;
+      o["id"]=j["id"]; o["p"]=j["p"];
+    }
+    else return;
+  }
   else return;
   std::shared_ptr<ix::WebSocket> agent;
+  std::string who,ip;
   {
     std::lock_guard<std::mutex> lock(mu_);
-    for (const auto&[id,v]:remote_) if (v.view.get()==&ws) agent=v.agent;
+    for (auto&[id,v]:remote_) if (v.view.get()==&ws) {
+      agent=v.agent;
+      if (type=="draw"&&!v.drew) {v.drew=true; who=id; ip=v.ip;}
+    }
   }
+  if (!who.empty()) auth_->audit(ip,"drawing on the screen of "+who);
   if (agent) agent->send(o.dump());
 }
 
@@ -3153,6 +3173,7 @@ std::vector<mah> core::machines() const {
       v.back().ram_tot_mb=sp->second.ram_tot_mb;
       v.back().remote=sp->second.remote;
       v.back().input=sp->second.input;
+      v.back().draw=sp->second.draw;
       v.back().block=sp->second.block;
     }
     auto h=hits_.find(id);

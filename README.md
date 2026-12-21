@@ -47,6 +47,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Send files to one computer, a group or the whole room
 - [x] Launch and quit programs on a computer, for administrators
 - [x] Messages and files from students to the teacher, and raised hands
+- [x] Drawing on a student's screen
 - [x] Updates for agents and helpers from the dashboard, with a way back when a new one fails
 - [x] Wake on LAN, for one computer, a group or the whole room
 - [x] Services: list, start, stop, restart, and how they start, for administrators
@@ -578,6 +579,23 @@ For a logged-in teacher, on each online card, and for a group or the whole room 
 
 There is no file access. Mouse and keyboard are part of the full-resolution view
 (see "Mouse and keyboard").
+
+### Drawing on the screen
+
+In the full-resolution view, **Draw** turns the mouse into a pen: four colours, Undo (also Ctrl+Z) and Clear.
+The student sees the lines at once and can go on working, as the mouse goes through them. They go away when
+the view ends or another monitor is chosen. Control and drawing take turns; lines stay while you control.
+
+| Student's computer | How the lines are shown |
+|---|---|
+| Windows | a see-through window on top |
+| macOS | a see-through window on top. It needs no permission of its own |
+| Linux, Wayland | `wlr-layer-shell`. Hyprland, Sway and KDE have it; GNOME does not, and the dashboard says so |
+| Linux, X11 | a window in the shape of the lines |
+
+A game that takes the whole screen for itself (exclusive full screen) may cover the lines. An agent started with
+`--no-control` does not offer drawing. The audit log says once for each view that there was drawing.
+`python3 tests/draw_test.py` tests the server's part on macOS and Linux.
 
 ### The lock
 
