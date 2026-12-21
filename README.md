@@ -67,7 +67,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Processes: the most memory, processor and network use, with name, path, start time and whether they respond
 - [x] Network diagnostics: latency, packet loss, quality, gateway, DNS, interfaces; failures at the same time shown as one
 - [x] Processor temperature, battery health, uptime and system crashes
-- [ ] Software: install, uninstall, schedule, and find computers of a group where a program is missing
+- [x] Software: install, uninstall, schedule, and find computers of a group where a program is missing
 - [x] Bookmarks: programs, websites and commands that are set once and run with one click
 - [x] Inventory of hardware and software
 - [x] Maintenance mode with a text of its own
@@ -962,6 +962,34 @@ are all in one group, in one network, or if nobody else is left (then it is prob
 
 The dashboard uses `POST /look` (`id`, `what`: "procs", "net" or "inv"), `GET /inventory`, `POST /inventory/get` (`id`) and `/inventory/find`
 (`q`, `kind`, `target`). Test: `tests/look_test.py`.
+
+### Installing software
+
+**Software** in the menu (IT staff and administrators) installs and removes programs on one computer, a group or all of them. It
+needs the helper on the computers (see [Remote terminal](#remote-terminal)), as only that has the rights to install.
+
+Administrators put the programs in a list once, with their password:
+
+- **from a catalogue**: the winget ID for Windows, and the package name for Linux (pacman, apt, dnf or zypper)
+- **from an installer file** up to 2 GB: `.msi` and `.exe` (Windows), `.deb`, `.rpm`, `.pkg.tar.zst` (Linux), `.pkg` (macOS). An
+  `.exe` needs its own option to install without a window, often `/S` or `/quiet`. The files are kept in `software/` next to the server
+
+**Install** and **Uninstall** first show, from the inventory, where the program is and where it is missing, and by default choose only
+the computers where something has to be done. It happens at once or at a date and time. The inventory's search can remove any other
+program it finds. For each order the page shows which computers are waiting, done, or why it did not work.
+
+- One order at a time on a computer, at most 8 computers at the same time. One that is off does it when it is back, within 7 days
+- After a lost connection or a restart of the server or the helper, the computer is asked again. A program that was in the middle of
+  its installation is then installed once more
+- Removing on Windows uses what the program entered for that. One that has no quiet way (not Windows Installer, Inno Setup or
+  NSIS) can only be removed at the computer itself. On Linux a package that others still need is not removed. On macOS nothing is removed
+- winget installs only packages with an installer for all users. **The license terms of the package are accepted for the users**
+- A computer that needs a restart afterwards says so; it is never restarted by this
+- A helper from before this has to be updated once (Settings, "Agent updates")
+
+Requests: `GET /software`, `POST /software/item` (`id` or "", `name`, `kind`: "pkg" or "file", `win`, `lin`, `args`, `match`, `f`, `mine`),
+`/software/new` and `/software/data` (the file, like `/updates/new`), `/software/delete` (`id`), `/software/run` (`op`: "install" or "remove",
+`item`, or `name` to remove; `ids`, `group` or `all`; `date`, `time`), `/software/cancel` (`id`). Test: `tests/software_test.py`.
 
 ### Maintenance mode
 

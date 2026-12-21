@@ -952,6 +952,7 @@
         <div class="panel" id="psched"></div>
       </section>
       <section id="p-inv" hidden></section>
+      <section id="p-soft" hidden></section>
       <section id="p-time" hidden>
         <form class="tlbar" id="tform">
           <div><label for="tcat" id="tcatl"></label><select id="tcat"></select></div>
@@ -1085,6 +1086,34 @@
           <button type="button" class="btn" id="poend"></button>
           <button type="button" class="btn primary" id="poclose"></button>
         </div>
+      </form>
+    </dialog>
+    <dialog class="ask" id="swdlg" aria-labelledby="swq">
+      <form id="swform" novalidate>
+        <h2 id="swq"></h2>
+        <label for="swname" id="swnamel"></label><input type="text" id="swname" maxlength="60" autocomplete="off">
+        <label for="swkind" id="swkindl"></label><select id="swkind"></select>
+        <div id="swpkg"><label for="swwin" id="swwinl"></label><input type="text" id="swwin" maxlength="120" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="VideoLAN.VLC" aria-describedby="swpkgh">
+          <label for="swlin" id="swlinl"></label><input type="text" id="swlin" maxlength="120" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="vlc"><p class="small" id="swpkgh"></p></div>
+        <div id="swfil"><label for="swchoose" id="swfilel"></label><input type="file" id="swpick" accept=".msi,.exe,.deb,.rpm,.pkg,.zst,.xz,.gz" hidden><div class="from"><span id="swgot"></span><button type="button" class="btn" id="swchoose"></button></div><p class="small" id="swfileh"></p>
+          <label for="swargs" id="swargsl"></label><input type="text" id="swargs" maxlength="500" autocomplete="off" spellcheck="false" autocapitalize="off"></div>
+        <label for="swmatch" id="swmatchl"></label><input type="text" id="swmatch" maxlength="100" autocomplete="off" spellcheck="false" aria-describedby="swmatchh"><p class="small" id="swmatchh"></p>
+        <label for="swmine" id="swminel"></label><input type="password" id="swmine" maxlength="256" autocomplete="current-password">
+        <p class="err" id="swerr" role="alert"></p><p class="small" id="swstat" role="status"></p>
+        <div class="acts"><button type="button" class="btn danger" id="swdel"></button><span class="grow"></span><button type="button" class="btn" id="swcancel"></button><button type="submit" class="btn primary" id="swsave"></button></div>
+      </form>
+    </dialog>
+    <dialog class="ask" id="srdlg" aria-labelledby="srq">
+      <form id="srform" novalidate>
+        <h2 id="srq"></h2>
+        <label for="srwho" id="srwhol"></label><select id="srwho"></select>
+        <p class="small" id="srinv" role="status"></p>
+        <label class="ckl"><input type="checkbox" id="sronly"><span id="sronlyl"></span></label>
+        <label for="srwhen" id="srwhenl"></label><select id="srwhen"></select>
+        <div class="two" id="srat"><div><label for="srdate" id="srdatel"></label><input type="date" id="srdate"></div><div><label for="srtime" id="srtimel"></label><input type="time" id="srtime"></div></div>
+        <div class="pv" id="srpv"></div><p class="small" id="srstay"></p>
+        <p class="err" id="srerr" role="alert"></p>
+        <div class="acts"><button type="button" class="btn" id="srcancel"></button><button type="submit" class="btn primary" id="srgo"></button></div>
       </form>
     </dialog>
     <dialog class="ask" id="mtdlg" aria-labelledby="mtq">
@@ -1952,15 +1981,15 @@
   }
   // simple stroke icons drawn for this page (24x24 grid)
   Object.assign(TXT.th, {
-    nav: { "": "ทั่วไป", room: "ห้องเรียน", manage: "การจัดการ", sys: "ระบบ", home: "ภาพรวม", pcs: "เครื่องคอมพิวเตอร์", class: "กิจกรรมในชั้นเรียน", inv: "ทะเบียนเครื่อง", limit: "การจำกัดการเข้าถึง", power: "การเปิดและปิดเครื่อง", time: "ไทม์ไลน์", set: "การตั้งค่า" },
-    navSub: { pcs: "เลือกเครื่องเพื่อดูรายละเอียดและคำสั่งทั้งหมด", class: "ข้อความจากนักเรียน โหมดโฟกัส และแบบสำรวจ", limit: "โปรแกรมและเว็บไซต์ที่นักเรียนไม่สามารถใช้งานได้", power: "ปิดเครื่อง รีสตาร์ต หรือเปิดเครื่อง ทันทีหรือตามกำหนดเวลา", inv: "ฮาร์ดแวร์และโปรแกรมของทุกเครื่อง", time: "เหตุการณ์ทั้งหมด เรียงจากล่าสุด", set: "บัญชี การแสดงผล และการดูแลระบบ" },
+    nav: { "": "ทั่วไป", room: "ห้องเรียน", manage: "การจัดการ", sys: "ระบบ", home: "ภาพรวม", pcs: "เครื่องคอมพิวเตอร์", class: "กิจกรรมในชั้นเรียน", inv: "ทะเบียนเครื่อง", soft: "โปรแกรม", limit: "การจำกัดการเข้าถึง", power: "การเปิดและปิดเครื่อง", time: "ไทม์ไลน์", set: "การตั้งค่า" },
+    navSub: { pcs: "เลือกเครื่องเพื่อดูรายละเอียดและคำสั่งทั้งหมด", class: "ข้อความจากนักเรียน โหมดโฟกัส และแบบสำรวจ", limit: "โปรแกรมและเว็บไซต์ที่นักเรียนไม่สามารถใช้งานได้", power: "ปิดเครื่อง รีสตาร์ต หรือเปิดเครื่อง ทันทีหรือตามกำหนดเวลา", inv: "ฮาร์ดแวร์และโปรแกรมของทุกเครื่อง", soft: "ติดตั้งและถอนการติดตั้งโปรแกรมบนเครื่องของนักเรียน", time: "เหตุการณ์ทั้งหมด เรียงจากล่าสุด", set: "บัญชี การแสดงผล และการดูแลระบบ" },
     navMenu: "เมนู", navLabel: "เมนูหลัก",
     hello: (h, n) => `${h < 12 ? "สวัสดีตอนเช้า" : h < 17 ? "สวัสดีตอนบ่าย" : "สวัสดีตอนเย็น"}${n ? ` ${n}` : ""}`,
     hmOn: (a, b) => [`<b>${a}</b> จาก ${b} เครื่องเชื่อมต่ออยู่`], hmNow: "ขณะนี้ในชั้นเรียน", hmQuiet: "ยังไม่มีกิจกรรมในชั้นเรียนขณะนี้",
     // what an action on several computers will do, before it is done
     pv: { n: (k, all) => k === all ? `จะดำเนินการกับ ${k} เครื่อง` : `จะดำเนินการกับ ${k} จาก ${all} เครื่อง`, none: "ไม่มีเครื่องที่ดำเนินการได้ในขณะนี้", all: "แสดงรายชื่อทั้งหมด", what: "ผลที่เกิดขึ้น", undo: "การยกเลิก",
-      skip: { off: "ข้าม เนื่องจากออฟไลน์", not: "ข้าม เนื่องจากไม่ได้ล็อกอยู่", own: "ข้าม เนื่องจากเป็นเครื่องเซิร์ฟเวอร์", maint: "ข้าม เนื่องจากอยู่ระหว่างบำรุงรักษา", later: "ดำเนินการเมื่อกลับมาออนไลน์" },
-      act: { mark: ["โปรแกรม เว็บไซต์ หรือคำสั่งจะเปิดบนเครื่องของนักเรียน", "ไม่แน่นอน ขึ้นอยู่กับสิ่งที่เปิด"],
+      skip: { off: "ข้าม เนื่องจากออฟไลน์", not: "ข้าม เนื่องจากไม่ได้ล็อกอยู่", own: "ข้าม เนื่องจากเป็นเครื่องเซิร์ฟเวอร์", maint: "ข้าม เนื่องจากอยู่ระหว่างบำรุงรักษา", nohelp: "รอจนกว่าจะติดตั้ง helper รุ่นล่าสุด", later: "ดำเนินการเมื่อกลับมาออนไลน์" },
+      act: { install: ["ติดตั้งโปรแกรมสำหรับผู้ใช้ทุกคนของเครื่อง โดยไม่แสดงหน้าต่าง", "ถอนการติดตั้งได้ในภายหลัง ยกเว้นตัวติดตั้งบางชนิด"], remove: ["ถอนการติดตั้งโปรแกรมสำหรับผู้ใช้ทุกคนของเครื่อง โปรแกรมที่เปิดอยู่อาจถูกปิด", "ติดตั้งใหม่ได้ แต่การตั้งค่าของโปรแกรมอาจหายไป"], mark: ["โปรแกรม เว็บไซต์ หรือคำสั่งจะเปิดบนเครื่องของนักเรียน", "ไม่แน่นอน ขึ้นอยู่กับสิ่งที่เปิด"],
         message: ["ข้อความจะแสดงบนหน้าจอของนักเรียน", "ยกเลิกไม่ได้เมื่อส่งแล้ว"], file: ["ไฟล์จะถูกบันทึกลงในเครื่องของนักเรียน", "หยุดได้เฉพาะเครื่องที่ยังไม่ได้รับไฟล์"],
         lock: ["นักเรียนจะใช้หน้าจอ เมาส์ และคีย์บอร์ดไม่ได้", "ยกเลิกได้โดยการปลดล็อก"], unlock: ["นักเรียนจะใช้เครื่องได้ตามปกติ", "ยกเลิกได้โดยการล็อกอีกครั้ง"],
         shutdown: ["เครื่องจะปิด งานที่ยังไม่ได้บันทึกอาจสูญหาย", "ยกเลิกไม่ได้ และบางเครื่องต้องเปิดด้วยตนเอง"], reboot: ["เครื่องจะรีสตาร์ต งานที่ยังไม่ได้บันทึกอาจสูญหาย", "ยกเลิกไม่ได้"],
@@ -1988,15 +2017,15 @@
     sortBy: n => `เรียงตาม${n}`,
   });
   Object.assign(TXT.en, {
-    nav: { "": "General", room: "Classroom", manage: "Management", sys: "System", home: "Overview", pcs: "Computers", class: "Class activities", inv: "Inventory", limit: "Access restrictions", power: "Power", time: "Timeline", set: "Settings" },
-    navSub: { pcs: "Select a computer to see its details and everything that can be done with it", class: "Messages from students, focus mode and polls", limit: "Programs and websites that students cannot use", power: "Shut down, restart or turn on computers, now or at a set time", inv: "The hardware and programs of every computer", time: "Everything that happened, newest first", set: "Account, appearance and administration" },
+    nav: { "": "General", room: "Classroom", manage: "Management", sys: "System", home: "Overview", pcs: "Computers", class: "Class activities", inv: "Inventory", soft: "Software", limit: "Access restrictions", power: "Power", time: "Timeline", set: "Settings" },
+    navSub: { pcs: "Select a computer to see its details and everything that can be done with it", class: "Messages from students, focus mode and polls", limit: "Programs and websites that students cannot use", power: "Shut down, restart or turn on computers, now or at a set time", inv: "The hardware and programs of every computer", soft: "Install and remove programs on the computers", time: "Everything that happened, newest first", set: "Account, appearance and administration" },
     navMenu: "Menu", navLabel: "Main menu",
     hello: (h, n) => `${h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"}${n ? `, ${n}` : ""}`,
     hmOn: (a, b) => [`<b>${a}</b> of ${b} computer${b === 1 ? "" : "s"} connected`], hmNow: "In class now", hmQuiet: "No class activity at the moment",
     // what an action on several computers will do, before it is done
     pv: { n: (k, all) => k === all ? `This applies to ${k} computer${k === 1 ? "" : "s"}` : `This applies to ${k} of ${all} computers`, none: "No computer can do this at the moment", all: "Show all names", what: "What happens", undo: "Undo",
-      skip: { off: "Skipped, offline", not: "Skipped, not locked", own: "Skipped, this is the server's computer", maint: "Skipped, under maintenance", later: "Applied when back online" },
-      act: { mark: ["The program, website or command starts on the students' computers", "Unknown, it depends on what is started"],
+      skip: { off: "Skipped, offline", not: "Skipped, not locked", own: "Skipped, this is the server's computer", maint: "Skipped, under maintenance", nohelp: "Waiting until the current helper is set up", later: "Applied when back online" },
+      act: { install: ["The program is installed for every user of the computer, without a window", "It can be removed later, except for some installers"], remove: ["The program is removed for every user of the computer. It may be closed if it is open", "It can be installed again, but its settings may be gone"], mark: ["The program, website or command starts on the students' computers", "Unknown, it depends on what is started"],
         message: ["The message is shown on the students' screens", "Not possible once it is sent"], file: ["The files are saved on the students' computers", "Only for computers that have not received them yet"],
         lock: ["Students cannot use the screen, mouse or keyboard", "Yes, by unlocking"], unlock: ["Students can use the computers again", "Yes, by locking again"],
         shutdown: ["The computers turn off. Unsaved work may be lost", "Not possible. Some computers must be turned on by hand"], reboot: ["The computers restart. Unsaved work may be lost", "Not possible"],
@@ -2197,8 +2226,8 @@
   }
 
   // ---- which page. the address ends in #pcs and so on, so back and reload work
-  const PAGES = ["home", "pcs", "class", "limit", "power", "inv", "time", "set"], NAV = [["", ["home"]], ["room", ["pcs", "class"]], ["manage", ["limit", "power", "inv", "time"]], ["sys", ["set"]]];
-  const NAV_ICON = { home: "home", pcs: "screen", class: "class", limit: "shield", power: "power", inv: "list", time: "time", set: "gear" };
+  const STAFF_ONLY = ["inv", "soft"], PAGES = ["home", "pcs", "class", "limit", "power", "inv", "soft", "time", "set"], NAV = [["", ["home"]], ["room", ["pcs", "class"]], ["manage", ["limit", "power", "inv", "soft", "time"]], ["sys", ["set"]]];
+  const NAV_ICON = { home: "home", pcs: "screen", class: "class", limit: "shield", power: "power", inv: "list", soft: "apps", time: "time", set: "gear" };
   const hashPage = () => PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "";
   let page = hashPage() || "home";
   async function go(p, focus) {
@@ -3133,14 +3162,14 @@
   // esc, the backdrop and "no" all mean no. "no" has focus first
   let askDone = null;
   // ---- a preview for more than one computer: which ones, which not, what happens, whether it can be undone
-  const PV_LATER = ["file", "unlock", "block", "focus", "sched"];      // also reaches computers that are off now
+  const PV_LATER = ["install", "remove", "file", "unlock", "block", "focus", "sched"];      // also reaches computers that are off now
   function pvHTML(act, ms) {
     const P = t().pv, go = [], no = {};
     if (ms.length < 2) return "";
     for (const m of ms) {
-      const why = typeof m === "string" ? "" : typeof m.maint === "string" && ms.length > 1 && act !== "block" && act !== "focus" && !(picked.size && ms.every(x => picked.has(x.id))) ? "maint" : (act === "shutdown" || act === "reboot" || act === "sched") && (m.ws === "own" || m.as === "own") ? "own" : act === "unlock" && !m.locked ? "not" : online(m) ? "" : PV_LATER.includes(act) ? "later" : "off";
+      const why = typeof m === "string" ? "" : typeof m.maint === "string" && ms.length > 1 && act !== "block" && act !== "focus" && !(picked.size && ms.every(x => picked.has(x.id))) ? "maint" : (act === "shutdown" || act === "reboot" || act === "sched") && (m.ws === "own" || m.as === "own") ? "own" : act === "unlock" && !m.locked ? "not" : (act === "install" || act === "remove") && online(m) && !m.sw ? "nohelp" : online(m) ? "" : PV_LATER.includes(act) ? "later" : "off";
       const n = typeof m === "string" ? labelOf(m) : nm(m);
-      if (!why || why === "later") go.push(n);
+      if (!why || why === "later" || why === "nohelp") go.push(n);
       if (why) (no[why] = no[why] || []).push(n);
     }
     const names = l => l.length <= 10 ? `<p>${esc(l.join(", "))}</p>` : `<p>${esc(l.slice(0, 8).join(", "))} ...</p><details><summary>${esc(P.all)}</summary><p>${esc(l.join(", "))}</p></details>`;
@@ -3369,7 +3398,7 @@
     // sidebar and title
     const hands = chats() ? lastDt.machines.filter(m => online(m) && chatOf(m.id).hand).length + lastDt.machines.reduce((a, m) => a + chatOf(m.id).fresh, 0) : 0;
     $("nav").setAttribute("aria-label", T.navLabel);
-    setHTML($("nav"), NAV.map(([g, l]) => `<h2>${esc(T.nav[g])}</h2>${l.filter(p => p !== "inv" || staff).map(p => `<button type="button" data-key="go:${p}"${p === page ? ' aria-current="page"' : ""}>${ICON[NAV_ICON[p]]}<span>${esc(T.nav[p])}</span>${p === "class" && hands ? `<span class="num">${hands}</span>` : ""}</button>`).join("")}`).join(""));
+    setHTML($("nav"), NAV.map(([g, l]) => `<h2>${esc(T.nav[g])}</h2>${l.filter(p => !STAFF_ONLY.includes(p) || staff).map(p => `<button type="button" data-key="go:${p}"${p === page ? ' aria-current="page"' : ""}>${ICON[NAV_ICON[p]]}<span>${esc(T.nav[p])}</span>${p === "class" && hands ? `<span class="num">${hands}</span>` : ""}</button>`).join("")}`).join(""));
     setHTML($("acct"), ICON.user + `<span>${esc(me || T.acct)}<small>${esc(T.role[myRole] || "")}</small></span>`);
     $("lost").hidden = conn !== "lost";
     $("lost").textContent = T.lost;
@@ -3402,6 +3431,7 @@
     else if (page === "home") { setHTML($("p-home"), lastDt ? homeHTML() : wait); recLoad(); }
     else if (page === "class") setHTML($("p-class"), lastDt ? lessonHTML() + chatHTML() + focusHTML() + pollHTML() : wait);
     else if (page === "inv") invShow();
+    else if (page === "soft") swShow();
     else if (page === "limit") setHTML($("p-limit"), lastDt ? blockHTML() : wait);
     else if (page === "power") { $("pnow").hidden = !lastDt; if (lastDt) powerShow(); }
     placePrev();
@@ -3438,7 +3468,7 @@
       if (what === "wake") wake(key, kind === "pc" ? { id } : kind === "all" ? { all: true } : { group: id }, key, kind === "pc" ? labelOf(id) : groupName(kind === "all" ? "*" : id));
       else openPower(key, kind, id, what);
     },
-    chflip: () => chatFlip(), fonew: () => openFocus(""), foflip: flipFocus, foedit: openFocus, ponew: () => openPoll(), lenew: () => openLesson(), tpgo: id => openLesson(id), tpnew: () => openTpl(""), tpedit: openTpl, maint: (id, key) => openMaint(key, [id]), gmaint: (id, key) => openMaint(key, membersOf(id).map(m => m.id)), gmark: (id, key) => openMarks(key, id), mark: (x, key) => { const [k, pc] = cut(x); openMarks(key, "", pc); runMark(k); }, lereps: () => openReports(), lepause: pauseLesson, leend: endLesson, poshow: () => openPolls(), poend: () => endPoll(pollNow().last.id),
+    chflip: () => chatFlip(), fonew: () => openFocus(""), foflip: flipFocus, foedit: openFocus, ponew: () => openPoll(), lenew: () => openLesson(), tpgo: id => openLesson(id), tpnew: () => openTpl(""), tpedit: openTpl, swnew: () => openSw(""), swedit: openSw, swin: (id, key) => openRun(key, "install", id), swout: (id, key) => openRun(key, "remove", id), swrm: (n, key) => openRun(key, "remove", "", n), swstop: swStop, maint: (id, key) => openMaint(key, [id]), gmaint: (id, key) => openMaint(key, membersOf(id).map(m => m.id)), gmark: (id, key) => openMarks(key, id), mark: (x, key) => { const [k, pc] = cut(x); openMarks(key, "", pc); runMark(k); }, lereps: () => openReports(), lepause: pauseLesson, leend: endLesson, poshow: () => openPolls(), poend: () => endPoll(pollNow().last.id),
     bnew: () => openBlock(""), bflip: flipBlock, bedit: openBlock, wflip: flipWeb, asflip: flipStart, wedit: openWeb, caon: () => openCa("caon"), canew: () => openCa("canew"), caoff: () => openCa("caoff"),
     wset: () => { $("wserr").textContent = ""; $("wslist")._html = null; $("wsdlg").showModal(); wsShow(); $("wsclose").focus(); },
     snew: () => openSched("snew", "all:"), sdrop: id => dropSched(id), sedit: (id, key) => openSched(key, "", id),
@@ -4914,6 +4944,12 @@
     foCannot: x => `cannot hide windows on ${x}, that desktop does not allow it`, foNoWeb: "The website filter is off, so websites are not limited", foErr: { "bad time": "That time is not possible" },
   });
   Object.assign(TXT.th, {
+    // software
+    swList: "โปรแกรมที่ติดตั้งได้", swListH: "กำหนดครั้งเดียว แล้วติดตั้งได้หลายเครื่อง ต้องมี helper บนเครื่องของนักเรียน", swNew: "เพิ่มโปรแกรม", swEdit: n => `แก้ไข ${n}`, swNone: "ยังไม่มีโปรแกรมในรายการ", swIn: "ติดตั้ง", swOut: "ถอนการติดตั้ง", swJobs: "คำสั่งติดตั้ง", swNoJobs: "ยังไม่มีคำสั่ง", swKinds: { pkg: "จากคลังโปรแกรม (winget และตัวจัดการแพ็กเกจ)", file: "จากไฟล์ติดตั้ง" }, swSrc: "แหล่งที่มา", swWin: "รหัส winget (Windows)", swLin: "ชื่อแพ็กเกจ (Linux)", swPkgH: "ค้นหารหัสได้ด้วยคำสั่ง winget search กรอกอย่างน้อยหนึ่งช่อง ระบบจะยอมรับข้อตกลงการใช้งานของโปรแกรมแทนผู้ใช้",
+    swFile: "ไฟล์ติดตั้ง", swChoose: "เลือกไฟล์", swFileH: "Windows: .msi, .exe · Linux: .deb, .rpm, .pkg.tar.zst · macOS: .pkg", swArgs: "ตัวเลือกของตัวติดตั้ง (สำหรับ .exe มักเป็น /S หรือ /quiet)", swMatch: "ชื่อในทะเบียนเครื่อง", swMatchH: "ใช้ตรวจสอบว่าเครื่องใดมีโปรแกรมนี้แล้ว หากไม่ระบุจะใช้ชื่อโปรแกรม", swDel: "ลบออกจากรายการ", swDelQ: n => `ยืนยันการลบ ${n} ออกจากรายการ`, swDelT: "โปรแกรมที่ติดตั้งไว้แล้วจะไม่ถูกถอน",
+    swQ: (op, n) => `${op === "remove" ? "ถอนการติดตั้ง" : "ติดตั้ง"} ${n}`, swOnly: op => op === "remove" ? "เฉพาะเครื่องที่มีโปรแกรมนี้" : "เฉพาะเครื่องที่ยังไม่มีโปรแกรมนี้", swWhen: "เวลา", swNow: "ทันที", swLater: "กำหนดวันและเวลา", swHave: n => `มีแล้ว ${n} เครื่อง`, swMiss: n => `ยังไม่มี ${n} เครื่อง`, swUnk: n => `ไม่มีข้อมูล ${n} เครื่อง`, swNobody: "ไม่มีเครื่องที่ต้องดำเนินการ", swStay: "เครื่องที่ออฟไลน์จะดำเนินการเมื่อกลับมาเชื่อมต่อภายใน 7 วัน",
+    swSt: ["รอ", "กำลังดำเนินการ", "สำเร็จ", "ไม่สำเร็จ", "ยกเลิกแล้ว"], swAt: x => `กำหนดเวลา ${x}`, swBy: x => `โดย ${x}`, swStop: "ยกเลิกเครื่องที่รอ", swRestart: "ต้องรีสตาร์ตเครื่อง", swSent: "ส่งคำสั่งแล้ว", swBad: { "": "ดำเนินการไม่สำเร็จ", past: "วันและเวลาที่ระบุผ่านไปแล้ว", "bad time": "กรุณาระบุวันและเวลา", "no name": "กรุณาระบุชื่อ", "too long": "ข้อความยาวเกินไป", "no package": "กรุณาระบุรหัสหรือชื่อแพ็กเกจอย่างน้อยหนึ่งช่อง", "bad package": "รหัสหรือชื่อแพ็กเกจไม่ถูกต้อง", "no file": "กรุณาเลือกไฟล์ติดตั้ง", "bad file": "ไฟล์ชนิดนี้ไม่ใช่ตัวติดตั้งที่รองรับ", size: "ไฟล์ว่างเปล่าหรือใหญ่กว่า 2 GB", disk: "พื้นที่ของเซิร์ฟเวอร์ไม่เพียงพอ", wrong: "รหัสผ่านไม่ถูกต้อง", "too many": "มีรายการมากเกินไป" },
+    swWhy: { "other system": "โปรแกรมนี้ไม่มีสำหรับระบบของเครื่อง", offline: "ออฟไลน์นานเกิน 7 วัน", "no answer": "ไม่มีการตอบสนอง", "not installed": "ไม่ได้ติดตั้งโปรแกรมนี้", "the helper has no full rights": "helper ไม่มีสิทธิเต็ม", "it can only be removed at the computer itself": "ต้องถอนที่เครื่องโดยตรง", "winget does not know this package": "ไม่พบรหัสนี้ใน winget", "this package has no installer for all users": "ไม่มีตัวติดตั้งสำหรับผู้ใช้ทุกคน", "winget is not on this computer": "ไม่มี winget บนเครื่องนี้", "another installation is running": "มีการติดตั้งอื่นทำงานอยู่", "it took longer than 30 minutes": "ใช้เวลานานเกิน 30 นาที", "not enough disk space": "พื้นที่ไม่เพียงพอ", "not possible on macOS": "ไม่รองรับบน macOS" },
     // maintenance, bookmarks, class templates, search
     mtBtn: "บำรุงรักษา", mtTag: "อยู่ระหว่างบำรุงรักษา", mtTitle: n => `การบำรุงรักษา: ${n}`, mtText: "รายละเอียด (ไม่บังคับ)", mtPh: "เช่น กำลังติดตั้งโปรแกรมใหม่", mtHint: "คำสั่งสำหรับกลุ่มหรือทุกเครื่องจะข้ามเครื่องนี้ และจะไม่มีการแจ้งเตือนเกี่ยวกับเครื่องนี้ ยังสั่งงานเป็นรายเครื่องได้ตามปกติ", mtLock: "ล็อกเครื่องและแสดงรายละเอียดนี้บนหน้าจอ", mtOn: "เริ่มบำรุงรักษา", mtSave: "บันทึก", mtOff: "สิ้นสุดการบำรุงรักษา",
     bkBtn: "บุ๊กมาร์ก", bkTitle: n => `บุ๊กมาร์ก: ${n}`, bkNone: "ยังไม่มีบุ๊กมาร์ก", bkNoneT: "ยังไม่มีบุ๊กมาร์กที่คุณครูใช้ได้ ผู้ดูแลระบบเป็นผู้สร้าง", bkNew: "สร้างบุ๊กมาร์ก", bkEdit: n => `แก้ไข ${n}`, bkKinds: { app: "โปรแกรม", site: "เว็บไซต์", cmd: "คำสั่ง" }, bkDel: "ลบ", bkRun: "เปิดใช้", bkName: "ชื่อที่แสดง", bkKind: "ประเภท", bkWhat: { app: "ชื่อโปรแกรม", site: "ที่อยู่เว็บไซต์", cmd: "คำสั่ง" }, bkPh: { app: "เช่น Google Chrome", site: "https://", cmd: "เช่น start ms-settings:" },
@@ -4943,6 +4979,12 @@
     poErr: { "no question": "กรุณาระบุคำถาม", answers: "ต้องมีตัวเลือก 2 ถึง 6 ข้อ", same: "มีตัวเลือกซ้ำกัน", "too long": "ข้อความมีความยาวเกินกำหนด", open: "มีคำถามที่ยังเปิดรับคำตอบอยู่ กรุณาปิดก่อน" },
   });
   Object.assign(TXT.en, {
+    // software
+    swList: "Programs that can be installed", swListH: "Set once, then installed on many computers. The computers need the helper", swNew: "Add a program", swEdit: n => `Edit ${n}`, swNone: "There are no programs in the list yet", swIn: "Install", swOut: "Uninstall", swJobs: "Installation orders", swNoJobs: "There are no orders yet", swKinds: { pkg: "From a catalogue (winget and package managers)", file: "From an installer file" }, swSrc: "Source", swWin: "winget ID (Windows)", swLin: "Package name (Linux)", swPkgH: "The command winget search shows the IDs. Fill in at least one. The license terms of the program are accepted for the users",
+    swFile: "Installer", swChoose: "Choose a file", swFileH: "Windows: .msi, .exe · Linux: .deb, .rpm, .pkg.tar.zst · macOS: .pkg", swArgs: "Options of the installer (often /S or /quiet for .exe)", swMatch: "Name in the inventory", swMatchH: "Used to see which computers have the program already. Without it, the name of the program is used", swDel: "Remove from the list", swDelQ: n => `Remove ${n} from the list?`, swDelT: "Programs that are installed already stay installed",
+    swQ: (op, n) => `${op === "remove" ? "Uninstall" : "Install"} ${n}`, swOnly: op => op === "remove" ? "Only where the program is installed" : "Only where the program is missing", swWhen: "Time", swNow: "At once", swLater: "At a date and time", swHave: n => `Installed on ${n}`, swMiss: n => `missing on ${n}`, swUnk: n => `not known for ${n}`, swNobody: "There is no computer left to do this on", swStay: "A computer that is offline does it when it is back, within 7 days",
+    swSt: ["Waiting", "In progress", "Done", "Did not work", "Cancelled"], swAt: x => `Scheduled for ${x}`, swBy: x => `by ${x}`, swStop: "Cancel the waiting ones", swRestart: "a restart is needed", swSent: "The order was sent", swBad: { "": "It did not work", past: "That date and time is already over", "bad time": "Fill in the date and time", "no name": "Please enter a name", "too long": "The text is too long", "no package": "Fill in at least one ID or package name", "bad package": "That is not a valid ID or package name", "no file": "Please choose an installer", "bad file": "This is not a supported installer", size: "The file is empty or larger than 2 GB", disk: "The server's disk is full", wrong: "Incorrect password", "too many": "There are too many" },
+    swWhy: { "other system": "there is none for this system", offline: "offline for more than 7 days", "no answer": "no answer", "not installed": "the program is not installed", "the helper has no full rights": "the helper has no full rights" },
     // maintenance, bookmarks, class templates, search
     mtBtn: "Maintenance", mtTag: "Under maintenance", mtTitle: n => `Maintenance: ${n}`, mtText: "Details (optional)", mtPh: "For example: new programs are being installed", mtHint: "Actions for a group or for all computers skip this computer, and there are no notifications about it. It can still be controlled on its own.", mtLock: "Lock the computer and show these details on its screen", mtOn: "Start maintenance", mtSave: "Save", mtOff: "End maintenance",
     bkBtn: "Bookmarks", bkTitle: n => `Bookmarks: ${n}`, bkNone: "There are no bookmarks yet", bkNoneT: "There are no bookmarks for teachers yet. Administrators create them", bkNew: "New bookmark", bkEdit: n => `Edit ${n}`, bkKinds: { app: "Program", site: "Website", cmd: "Command" }, bkDel: "Delete", bkRun: "Run", bkName: "Name", bkKind: "Type", bkWhat: { app: "Name of the program", site: "Address of the website", cmd: "Command" }, bkPh: { app: "For example Google Chrome", site: "https://", cmd: "For example start ms-settings:" },
@@ -5839,6 +5881,109 @@
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map(r => r.map(f).join(",")).join("\r\n")], { type: "text/csv" }));
     a.download = name.replace(/[^\p{L}\p{M}\p{N} _.-]/gu, "_"); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
+  // ---- software: what can be installed, and the orders
+  let soft = null, softBusy = false, swe = null, swFile = null, srun = null;      // swe: the one that is edited, "" a new one. srun: {op, item, name, key, inv}
+  async function swLoad() {
+    if (softBusy) return; softBusy = true;
+    try { const r = await fetch("/software", { cache: "no-store" }); if (r.ok) soft = await r.json(); } catch (e) {}
+    softBusy = false; if (page === "soft") render();
+  }
+  const swSub = i => (i.kind === "file" ? [i.file, fSize(i.size), i.args] : [i.win && `winget: ${i.win}`, i.lin && `Linux: ${i.lin}`]).filter(Boolean).join(" · ");
+  const swSaid = p => [t().swSt[p.st], p.st === 3 ? t().swWhy[p.why] || p.why : "", p.note === "restart" ? t().swRestart : ""].filter(Boolean).join(": ");
+  function swShow() {
+    if (!staff) { page = "home"; render(); return; }
+    if (!lastDt) return;
+    const T = t(), box = $("p-soft");
+    if (!soft || soft.rev !== lastDt.sw) swLoad();
+    if (!soft) { setHTML(box, `<div class="empty"><p>${esc(T.waiting)}</p></div>`); return; }
+    const items = soft.items.map(i => `<div class="grow"><div class="who"><b>${esc(i.name)}</b><span class="small">${esc(swSub(i))}</span></div>
+        <div class="acts">${actBtn("swin:" + i.id, "plus", T.swIn, false, i.name)}${actBtn("swout:" + i.id, "close", T.swOut, false, i.name)}${admin ? editBtn("swedit:" + i.id, T.swEdit(i.name)) : ""}</div></div>`).join("");
+    const jobs = soft.jobs.slice(0, 40).map(j => {
+      const v = Object.entries(j.pcs), n = T.swSt.map((x, i) => [x, v.filter(([, p]) => p.st === i).length]).filter(([, k]) => k), odd = v.filter(([, p]) => p.st === 3 || p.note), first = !v.some(([, p]) => p.st > 0) && j.at > lastDt.ts;
+      return `<div class="grow"><div class="who"><b>${esc(T.swQ(j.op, j.item.name))}</b><span class="small">${esc([first ? T.swAt(srvTime(j.at)) : srvTime(j.at), T.swBy(j.by), n.map(([x, k]) => `${x} ${k}`).join(", ")].join(" · "))}</span>
+          <details data-keep="sw${esc(j.id)}"${odd.length && v.length < 6 ? " open" : ""}><summary>${esc(v.length === 1 ? labelOf(v[0][0]) : T.selN(v.length))}</summary><ul class="small">${v.sort((a, b) => labelOf(a[0]).localeCompare(labelOf(b[0]), undefined, { numeric: true })).map(([id, p]) => `<li>${esc(`${labelOf(id)}: ${swSaid(p)}`)}</li>`).join("")}</ul></details></div>
+        <div class="acts">${v.some(([, p]) => !p.st) ? actBtn("swstop:" + j.id, "close", T.swStop, false, j.item.name) : ""}</div></div>`; }).join("");
+    const open = new Set([...box.querySelectorAll("details")].filter(d => d.open).map(d => d.dataset.keep)), shut = new Set([...box.querySelectorAll("details")].filter(d => !d.open).map(d => d.dataset.keep));
+    const was = box._html; setHTML(box, `<section class="panel">${secHead(T.swList, T.swListH, admin ? newBtn("swnew", T.swNew) : "")}${items || noRow(T.swNone)}</section><section class="panel">${secHead(T.swJobs)}${jobs || noRow(T.swNoJobs)}</section>`);
+    if (box._html !== was) for (const d of box.querySelectorAll("details")) if (open.has(d.dataset.keep)) d.open = true; else if (shut.has(d.dataset.keep)) d.open = false;
+  }
+  async function swStop(id) { const r = await post("/software/cancel", { id }); if (!r.ok && r.status !== 404) say({ key: "wkNo", id: "", bad: true }); swLoad(); }
+  const swKind = () => { const f = $("swkind").value === "file"; $("swpkg").hidden = f; $("swfil").hidden = !f; };
+  const swPicked = () => { const i = swe && soft.items.find(x => x.id === swe); $("swgot").textContent = swFile ? `${swFile.name} (${fSize(swFile.size)})` : i && i.file ? i.file : ""; };
+  function openSw(id) {
+    const T = t(), i = soft.items.find(x => x.id === id) || { name: "", kind: "pkg", win: "", lin: "", args: "", match: "" };
+    swe = id; swFile = null; $("swq").textContent = id ? T.swEdit(i.name) : T.swNew;
+    for (const [el, x] of [["swnamel", T.bkName], ["swkindl", T.swSrc], ["swwinl", T.swWin], ["swlinl", T.swLin], ["swpkgh", T.swPkgH], ["swfilel", T.swFile], ["swchoose", T.swChoose], ["swfileh", T.swFileH], ["swargsl", T.swArgs], ["swmatchl", T.swMatch], ["swmatchh", T.swMatchH], ["swminel", T.uMine], ["swdel", T.swDel], ["swcancel", T.mCancel], ["swsave", T.mSave], ["swerr", ""], ["swstat", ""]]) $(el).textContent = x;
+    $("swkind").innerHTML = Object.entries(T.swKinds).map(([k, v]) => opt(k, v)).join(""); $("swkind").value = i.kind; for (const k of ["name", "win", "lin", "args"]) $("sw" + k).value = i[k]; $("swmatch").value = i.match === i.name ? "" : i.match; $("swmine").value = $("swpick").value = ""; $("swdel").hidden = !id;
+    swKind(); swPicked(); $("swdlg").showModal(); $("swname").focus();
+  }
+  $("swkind").addEventListener("change", swKind); $("swchoose").addEventListener("click", () => $("swpick").click()); $("swpick").addEventListener("change", () => { swFile = $("swpick").files[0] || null; swPicked(); }); $("swcancel").addEventListener("click", () => $("swdlg").close());
+  $("swform").addEventListener("submit", async e => {
+    e.preventDefault(); const T = t(), kind = $("swkind").value, no = x => { $("swerr").textContent = T.swBad[x] || T.swBad[""]; $("swsave").disabled = false; $("swstat").textContent = ""; }; let f = "";
+    if (!$("swname").value.trim()) return no("no name"); if (!$("swmine").value) return no("wrong");
+    $("swsave").disabled = true; $("swerr").textContent = "";
+    if (kind === "file" && swFile) {
+      const r = await post("/software/new", { name: swFile.name, size: swFile.size }); if (!r.ok) return no(r.error); f = r.j.f;
+      for (let at = 0, tries = 0; at < swFile.size;) {
+        let a = null, j = null;
+        try { const body = await swFile.slice(at, at + FI_PIECE).arrayBuffer(); a = await fetch("/software/data", { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-File": f, "X-At": String(at) }, body }); j = await a.json(); } catch (x) { a = null; }
+        if (a && (a.ok || (a.status === 409 && j))) { at = j.have; tries = 0; $("swstat").textContent = T.upUp(swFile.name, Math.floor(at / swFile.size * 100)); } else if (a || ++tries > 5) return no(j && j.error); else await new Promise(x => setTimeout(x, 1000 * tries));
+      }
+    }
+    const r = await post("/software/item", { id: swe, kind, f, mine: $("swmine").value, ...Object.fromEntries(["name", "win", "lin", "args", "match"].map(k => [k, $("sw" + k).value.trim()])) });
+    if (!r.ok) { no(r.error); if (r.status === 429 && r.j) $("swerr").textContent = T.errLocked(r.j.retry_s); return; }
+    $("swsave").disabled = false; await swLoad(); $("swdlg").close();
+  });
+  $("swdel").addEventListener("click", async () => {
+    const T = t(), i = soft.items.find(x => x.id === swe); if (!i || !await ask({ title: T.swDelQ(i.name), body: T.swDelT, yes: T.swDel, no: T.mCancel, back: () => $("swdel") })) return;
+    const r = await post("/software/delete", { id: i.id }); if (!r.ok && r.status !== 404) { $("swerr").textContent = T.swBad[""]; return; }
+    await swLoad(); $("swdlg").close();
+  });
+  $("swdlg").addEventListener("close", () => { if ($("swdlg").open || swe === null) return; $("swmine").value = ""; const b = keyBtn(swe ? "swedit:" + swe : "swnew") || keyBtn("swnew"); swe = null; swFile = null; if (b) b.focus(NS); });
+  // which computers: the chosen ones, without those that have it already (or do not have it)
+  function srMs() {
+    const [kind] = cut($("srwho").value), all = pvFor($("srwho").value).filter(m => kind === "pc" || !inMaint(m)), f = srun.inv; if (!$("sronly").checked || !f) return all;
+    const has = new Set(f.found.flatMap(x => x.pcs.map(p => p.id))), unk = new Set(f.unknown);
+    return all.filter(m => srun.op === "remove" ? has.has(m.id) : !has.has(m.id) || unk.has(m.id));
+  }
+  function srShow() {
+    if (!srun) return;
+    const T = t(), f = srun.inv, ms = srMs(), later = $("srwhen").value === "at";
+    $("srinv").textContent = f ? [T.swHave(new Set(f.found.flatMap(x => x.pcs.map(p => p.id))).size), T.swMiss(f.none.length), f.unknown.length ? T.swUnk(f.unknown.length) : ""].filter(Boolean).join(" · ") : "";
+    $("srat").hidden = !later; $("srgo").disabled = !f || !ms.length || srun.busy;
+    $("srpv").innerHTML = ms.length > 1 ? pvHTML(srun.op, ms) : `<p>${esc(ms.length ? nm(ms[0]) : T.swNobody)}</p>`;
+  }
+  async function srLoad() {
+    const s = srun, [kind, target] = cut($("srwho").value); s.inv = null; srShow();
+    const r = await post("/inventory/find", { q: s.op === "remove" && s.name ? s.name : s.item.match, kind: kind === "pc" ? "all" : kind, target }); if (srun !== s || cut($("srwho").value).join() !== [kind, target].join()) return;
+    if (r.ok) { s.inv = r.j; if (s.name) s.inv.found = s.inv.found.filter(x => x.name === s.name); if (kind === "pc") s.inv = { found: s.inv.found.map(x => ({ ...x, pcs: x.pcs.filter(p => p.id === target) })), none: s.inv.none.filter(x => x === target), unknown: s.inv.unknown.filter(x => x === target) }; }
+    else s.inv = { found: [], none: [], unknown: lastDt.machines.map(m => m.id) };
+    srShow();
+  }
+  function openRun(key, op, id, name) {
+    const T = t(), item = soft && soft.items.find(x => x.id === id); if (!item && !name) return;
+    srun = { op, item, name: name || "", key, inv: null, busy: false }; const at = new Date(Date.parse(lastDt.clock + "Z") + 864e5).toISOString();
+    $("srq").textContent = T.swQ(op, name || item.name); $("srwhol").textContent = T.schWho; $("sronlyl").textContent = T.swOnly(op); $("srwhenl").textContent = T.swWhen; $("srdatel").textContent = T.schDate; $("srtimel").textContent = T.schTime; $("srstay").textContent = T.swStay; $("srcancel").textContent = T.mCancel; $("srgo").textContent = op === "remove" ? T.swOut : T.swIn; $("srerr").textContent = "";
+    whoOptions($("srwho"), "all:"); $("sronly").checked = true; $("srwhen").innerHTML = opt("", T.swNow) + opt("at", T.swLater); $("srdate").value = at.slice(0, 10); $("srtime").value = at.slice(11, 16);
+    // a file has no way back of its own: by the name in the inventory
+    $("srdlg").showModal(); $("srwho").focus(); srLoad();
+  }
+  $("srwho").addEventListener("change", srLoad); for (const i of ["sronly", "srwhen"]) $(i).addEventListener("change", srShow); $("srcancel").addEventListener("click", () => $("srdlg").close());
+  $("srform").addEventListener("submit", async e => {
+    e.preventDefault(); const s = srun, T = t(), ids = srMs().map(m => m.id), later = $("srwhen").value === "at"; if (!s.inv || !ids.length || s.busy) return;
+    if (later && (!$("srdate").value || !$("srtime").value)) { $("srerr").textContent = T.swBad["bad time"]; return; }
+    s.busy = true; srShow(); let r = null;
+    // removed by the names the inventory has for it: that works for every kind of installer
+    const names = s.name ? [s.name] : s.op === "remove" && s.item.kind === "file" ? [...new Set((s.inv ? s.inv.found : []).map(x => x.name))] : [""];
+    for (const n of names) {
+      const of = n && !s.name ? ids.filter(id => s.inv.found.some(x => x.name === n && x.pcs.some(p => p.id === id))) : ids; if (!of.length) continue;
+      r = await post("/software/run", { op: s.op, ...(n ? { name: n } : { item: s.item.id }), ids: of, ...(later ? { date: $("srdate").value, time: $("srtime").value } : {}) }); if (!r.ok) break;
+    }
+    s.busy = false; srShow();
+    if (!r || !r.ok) { $("srerr").textContent = r ? T.swBad[r.error] || T.swBad[""] : T.swNobody; return; }
+    $("srdlg").close(); swLoad(); go("soft", true);
+  });
+  $("srdlg").addEventListener("close", () => { if ($("srdlg").open || !srun) return; const b = keyBtn(srun.key); srun = null; if (b) b.focus(NS); });
   // ---- maintenance
   let mt = null;                              // {ids, key}
   function openMaint(key, ids) {
@@ -5962,7 +6107,7 @@
     if (!q || !lastDt) return out;
     for (const m of lastDt.machines) if (seHas(q, m.name, m.id, m.desc, staff && m.ip, m.os, m.maint, T[stOf(m)])) add("pc", nm(m), [T[stOf(m)], inMaint(m) ? T.mtTag : "", m.desc].filter(Boolean).join(" · "), () => { go("pcs", true); openPane(m.id); });
     for (const g of groupList()) if (seHas(q, g.name)) add("group", g.name, T.gCount ? scopeCount(g.id) : "", () => { ACT.tab(g.id); go("pcs", true); });
-    for (const p of PAGES) if ((p !== "inv" || staff) && seHas(q, T.nav[p], T.navSub[p])) add("page", T.nav[p], T.navSub[p] || "", () => go(p, true));
+    for (const p of PAGES) if ((!STAFF_ONLY.includes(p) || staff) && seHas(q, T.nav[p], T.navSub[p])) add("page", T.nav[p], T.navSub[p] || "", () => go(p, true));
     for (const b of blocklists() || []) if (seHas(q, b.name, b.apps.join(" "), (b.sites || []).join(" "))) add("list", b.name, T.nav.limit, pg("limit", "bflip:" + b.id));
     for (const f of focusLists() || []) if (seHas(q, f.name, f.apps.join(" "), f.sites.join(" "))) add("list", f.name, T.foTitle, pg("class", "foflip:" + f.id));
     for (const x of tpls()) if (seHas(q, x.name)) add("list", x.name, T.tpTitle, pg("class", "tpgo:" + x.id));
@@ -6128,7 +6273,7 @@
     const T = t(), f = ivFound, names = v => v.map(labelOf).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(", "); if (!f || !$("ivres")) return;
     if (f.bad) { $("ivres").textContent = T.ivFail; return; }
     const have = new Set(f.found.flatMap(x => x.pcs.map(p => p.id)));
-    $("ivres").innerHTML = `<h3>${esc(T.ivHave(have.size))}</h3>${f.found.length ? `<ul>${f.found.map(x => `<li><b>${esc(x.name)}</b> <span class="small">${esc(x.pcs.map(p => `${labelOf(p.id)}${p.ver ? ` (${p.ver})` : ""}`).join(", "))}</span></li>`).join("")}</ul>` : ""}
+    $("ivres").innerHTML = `<h3>${esc(T.ivHave(have.size))}</h3>${f.found.length ? `<ul>${f.found.map(x => `<li><b>${esc(x.name)}</b> ${x.pcs.some(p => (lastDt.machines.find(m => m.id === p.id) || {}).sw) ? `<button type="button" class="linkbtn" data-key="swrm:${esc(x.name)}">${esc(T.swOut)}</button> ` : ""}<span class="small">${esc(x.pcs.map(p => `${labelOf(p.id)}${p.ver ? ` (${p.ver})` : ""}`).join(", "))}</span></li>`).join("")}</ul>` : ""}
       ${f.none.length ? `<h3>${esc(T.ivMiss(f.none.length))}</h3><p>${esc(names(f.none))}</p>` : ""}${f.unknown.length ? `<h3>${esc(T.ivUnk(f.unknown.length))}</h3><p class="small">${esc(names(f.unknown))}</p>` : ""}`;
   }
   function invCsv() { csvSave(`${t().nav.inv}.csv`, [t().ivCols, ...invRows().map(invCells)]); }
