@@ -1,8 +1,15 @@
 #!/usr/bin/env python3
 """Virtual agents for testing Computer Inspector without real student PCs.
 
-Each virtual agent opens its own WebSocket to the server (like a real agent) and sends
-a metrics message every second, in the same JSON format as agent/main.cpp.
+Each virtual agent opens its own WebSocket to the server (like a real agent), says what it
+can do ("head") and sends a metrics message every second, in the same JSON format as
+agent/main.cpp. It answers the dashboard like a real one: made-up screens, messages, the
+lock, polls, files, programs, blocked programs, focus mode, shutdown and restart (it is
+back after 20 s). It only pretends: nothing on this computer is opened, locked or saved.
+What needs a real computer is refused: full resolution, control, the file manager, updates.
+
+When a feature adds something to "head" in agent/main.cpp, add it to Pc.head() here too,
+or the dashboard calls the virtual agents an older version.
 
 Ids follow the seat-map example: A-01..A-06, B-01..B-06, ... (6 per row), so
 layout.example.json works out of the box.
@@ -13,16 +20,168 @@ With --mix (the default) a few agents behave differently so every state shows up
   A-04  offline:  stops sending after --offline-after seconds
   A-05  jump:     download jumps to ~2000 KB/s after --jump-after seconds
                   (the history branch flags it once learning is over)
+  B-01  raises a hand, and B-02 writes, once students may write to the teacher
   LAB-X not in the seat map (only with --mix)
 Everyone else sends normal noise. Use --all-normal to turn the special cases off.
 
 Only the Python standard library is used. Ctrl+C stops all agents.
 """
-import argparse, json, os, random, sys, time
+import argparse, colorsys, fnmatch, hashlib, json, os, random, select, struct, sys, time
 
 # tls with the pin, the websocket client and signing in are shared with baseline_test.py
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ciproto import Agent, KeyStore, Refused, pin_from_args, join_key_from_args, BUILD
+
+# ---------- the made-up screen ----------
+W, H = 80, 45                       # blocks of 8x8 pixels: 640x360
+
+def jpeg(px):
+    """A JPEG whose 8x8 blocks each have one colour: px is W*H (r, g, b)."""
+    seg = lambda m, d: bytes([0xFF, m]) + struct.pack(">H", len(d) + 2) + d
+    out = [b"\xff\xd8", seg(0xDB, bytes([0] + [8] * 64)),
+           seg(0xC0, struct.pack(">BHHB", 8, H * 8, W * 8, 3) + bytes([1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0])),
+           seg(0xC4, bytes([0x00, 0, 0, 0, 10] + [0] * 12 + list(range(10)))),    # dc: 4 bits for each size
+           seg(0xC4, bytes([0x10, 1] + [0] * 15 + [0])),                          # ac: only "nothing more"
+           seg(0xDA, bytes([3, 1, 0, 2, 0, 3, 0, 0, 63, 0]))]
+    last, bits = [0, 0, 0], []
+    for r, g, b in px:
+        y = .299 * r + .587 * g + .114 * b
+        for c, v in enumerate((y - 128, (b - y) * .564, (r - y) * .713)):
+            v = max(-128, min(127, round(v)))
+            d, last[c] = v - last[c], v
+            n = abs(d).bit_length()
+            bits.append(f"{n:04b}" + (f"{d if d > 0 else d + (1 << n) - 1:0{n}b}" if n else "") + "0")
+    b = "".join(bits)
+    b += "1" * (-len(b) % 8)
+    return b"".join(out) + int(b, 2).to_bytes(len(b) // 8, "big").replace(b"\xff", b"\xff\0") + b"\xff\xd9"
+
+def screen(hue, wins, step, locked):
+    """A desktop with a taskbar, a window for each open program and a line that moves."""
+    col = lambda l, s: tuple(int(255 * v) for v in colorsys.hls_to_rgb(hue, l, s))
+    px = [(18, 24, 26) if locked else col(.3 + .3 * (i // W) / H, .45) for i in range(W * H)]
+    def box(x, y, w, h, c):
+        for j in range(max(0, y), min(H, y + h)):
+            for i in range(max(0, x), min(W, x + w)): px[j * W + i] = c
+    if locked:                      # a padlock
+        box(35, 14, 10, 8, (150, 160, 165)); box(37, 16, 6, 6, (18, 24, 26)); box(32, 21, 16, 12, (90, 200, 180))
+        return jpeg(px)
+    for k in range(wins):
+        x, y = 6 + 13 * k, 4 + 6 * k
+        box(x, y, 38, 24, (245, 246, 247)); box(x, y, 38, 2, col(.25, .5))
+        for l in range(4): box(x + 2, y + 5 + 4 * l, 30 - 5 * l, 1, (170, 176, 180))
+        if k == wins - 1: box(x + 2, y + 21, 1 + step % 34, 1, col(.4, .8))
+    box(0, H - 3, W, 3, (28, 32, 36))
+    for k in range(wins + 1): box(1 + 4 * k, H - 2, 2, 1, (230, 230, 230) if k else col(.6, .8))
+    return jpeg(px)
+
+# ---------- one virtual pc ----------
+PROGRAMS = {"windows": ["chrome", "winword", "excel", "powerpnt", "notepad", "mspaint"],
+            "linux": ["firefox", "libreoffice", "gedit", "gimp", "krita", "nautilus"]}
+
+class Pc(Agent):
+    def __init__(self, *a, osname, seed, role):
+        super().__init__(*a)
+        self.os, self.role, self.rnd = osname, role, random.Random(seed)
+        self.hue = self.rnd.random()
+        self.open = self.rnd.sample(PROGRAMS[osname], 2)
+        self.locked, self.words, self.block = False, "", []
+        self.away = 0                       # shut down: until then (inf: for good)
+        self.offline()
+
+    def offline(self):
+        """What ends with the connection."""
+        self.live, self.seq, self.shown, self.voted, self.chatted, self.n, self.todo = False, 0, None, "", False, 0, []
+
+    def put(self, m):
+        self.ws.send(json.dumps(m))
+
+    def connect(self):
+        self.offline()
+        super().connect()
+        self.head()
+        return self
+
+    def head(self):
+        """Like send_head in agent/main.cpp."""
+        self.put({"type": "head", "id": self.aid, "os": self.os, "cpu_model": "Virtual CPU", "core": 4, "ram_tot_mb": 8192,
+                  "thumb": True, "remote": False, "input": False, "draw": False,
+                  "locked": self.locked, **({"lock_text": self.words} if self.locked else {}),
+                  "block": True, "focus": "", "fs": True, "files": True, "desk": True, "poll": True,
+                  "build": {"sha": hashlib.sha256(b"virtual agent").hexdigest(), "os": self.os, "arch": "x64", "why": "a virtual agent"}})
+
+    def later(self, s, f):
+        self.todo.append((time.time() + s, f))
+
+    def tick(self):
+        """Answers that take a student or a computer some time."""
+        now = time.time()
+        due, self.todo = [f for t, f in self.todo if t <= now], [x for x in self.todo if x[0] > now]
+        for f in due: f()
+
+    def picture(self, fresh):
+        what = (tuple(self.open), int(time.time()) if self.live else int(time.time()) // 10, self.locked)
+        if what == self.shown and not fresh: return
+        self.shown = what
+        jpg = screen(self.hue, len(self.open), what[1], self.locked)
+        self.ws.send_bin(struct.pack(">BHHH", 0xA1, W * 8, H * 8, self.seq & 0xFFFF) + jpg)   # stream_proto.hpp
+        self.seq += 1
+
+    def ask(self, m):
+        self.n += 1
+        self.put({"n": self.n, **m})
+
+    def close_blocked(self):
+        for p in [p for p in self.open if any(fnmatch.fnmatch(p, b) for b in self.block)]:
+            self.open.remove(p)
+            self.put({"type": "blocked", "app": p, "why": ""})
+
+    def _handle(self, m):
+        t = m.get("type")
+        if t == "thumb": self.picture(m.get("fresh") is True)
+        elif t == "stream": self.live = m.get("on") is True
+        elif t == "block":
+            self.block = [x.lower().removesuffix(".exe") for x in m["apps"]]
+            self.close_blocked()
+        elif t == "desk": self.desk(m)
+        elif t == "files":
+            for f in m["list"]:
+                self.later(self.rnd.uniform(1, 4), lambda f=f: self.put({"type": "file_done", "f": f["f"], "ok": True, "why": "", "name": f["name"]}))
+        elif t == "fs": self.put({"type": "fs_ack", "n": m["n"], "ok": False, "why": "a virtual agent has no files"})
+        elif t == "control": self.control(m)
+        else: super()._handle(m)
+
+    def desk(self, m):
+        p = m.get("poll")
+        if p and p["open"] and p["mine"] < 0 and p["id"] != self.voted:
+            self.voted = p["id"]
+            self.later(self.rnd.uniform(2, 15), lambda: self.ask({"type": "vote", "p": p["id"], "i": self.rnd.randrange(len(p["opts"]))}))
+        if m.get("chat") and not self.chatted:
+            self.chatted = True
+            if self.role == "hand" and not m.get("hand"): self.later(3, lambda: self.ask({"type": "hand", "on": True}))
+            if self.role == "write" and not m.get("msgs"): self.later(5, lambda: self.ask({"type": "ask", "text": "ขออนุญาตสอบถามเรื่องการบ้านค่ะ / May I ask about the homework?"}))
+
+    def control(self, m):
+        a, text, why, more, end = m.get("action"), m.get("text", ""), "", {}, None
+        name = text.lower().removesuffix(".exe")
+        if a == "programs": more = {"programs": [{"name": p, "desc": p.capitalize()} for p in self.open]}
+        elif a == "installed": more = {"programs": [{"name": p.capitalize(), "key": p} for p in PROGRAMS[self.os]]}
+        elif a == "app_check": more = {"programs": [{"name": text}] if name in self.open else []}
+        elif a == "launch":
+            if name not in self.open: self.open.append(name)
+            more = {"programs": [{"name": name.capitalize(), "waits": False}]}
+        elif a in ("quit", "quit_force"):
+            if name in self.open: self.open.remove(name)
+        elif a in ("lock_on", "lock_off"):
+            self.locked, self.words = a == "lock_on", text
+            if self.locked: more = {"text": True}
+        elif a in ("shutdown", "reboot"): end = a
+        elif a != "message": why = "unknown action"
+        self.put({"type": "control_ack", "n": m["n"], "ok": not why, **({"why": why} if why else {}), **more})
+        if a == "launch": self.close_blocked()
+        if end:
+            self.put({"type": "event", "kind": "restart" if end == "reboot" else "off", "what": ""})
+            self.away = time.time() + 20 if end == "reboot" else float("inf")
+            print(f"  {self.aid}: {'restarting, back in 20 s' if end == 'reboot' else 'shut down'}")
 
 def seat_ids(n):
     out = []
@@ -58,7 +217,7 @@ def main():
     ids = seat_ids(a.count)
     role = {i: "normal" for i in ids}
     if not a.all_normal:
-        for mid, r in (("A-02", "warn"), ("A-03", "crit"), ("A-04", "offline"), ("A-05", "jump")):
+        for mid, r in (("A-02", "warn"), ("A-03", "crit"), ("A-04", "offline"), ("A-05", "jump"), ("B-01", "hand"), ("B-02", "write")):
             if mid in role:
                 role[mid] = r
         ids.append("LAB-X")
@@ -71,11 +230,13 @@ def main():
     if specials:
         desc = {"warn": "CPU ~85 % (warning)", "crit": "RAM ~93 % (critical)",
                 "offline": f"stops after {a.offline_after} s (offline 30 s later)",
-                "jump": f"download jumps to ~2000 KB/s after {a.jump_after} s"}
+                "jump": f"download jumps to ~2000 KB/s after {a.jump_after} s",
+                "hand": "raises a hand once students may write", "write": "writes to the teacher once students may"}
         for mid, r in specials.items():
             print(f"  {mid}: {desc[r]}")
     print("Ctrl+C to stop.")
 
+    pcs = {mid: Pc(a.host, a.port, pin, mid, store, join_key, osname=os_of[mid], seed=rnd.random(), role=role[mid]) for mid in ids}
     conns = {}
     warned = False
     start = time.time()
@@ -84,6 +245,12 @@ def main():
         while not a.seconds or sec < a.seconds:
             for mid in ids:
                 r = role[mid]
+                if time.time() < pcs[mid].away:
+                    if mid in conns:
+                        conns.pop(mid).close()
+                    continue
+                if pcs[mid].away:                      # after a restart everything is as new
+                    pcs[mid].away, pcs[mid].locked = 0, False
                 if r == "offline" and sec >= a.offline_after:
                     if mid in conns:
                         conns.pop(mid).close()
@@ -106,8 +273,10 @@ def main():
                        "disk": {"use_gb": 120.0, "tot_gb": 256.0, "per": 46.9}}
                 try:
                     if mid not in conns:
-                        conns[mid] = Agent(a.host, a.port, pin, mid, store, join_key).connect()
+                        conns[mid] = pcs[mid].connect()
                     conns[mid].send(msg)
+                    if conns[mid].live:
+                        conns[mid].picture(False)
                     warned = False
                 except Refused as e:
                     sys.exit(str(e))
@@ -120,7 +289,17 @@ def main():
                         print(f"Cannot reach the server at {a.host}:{a.port}, retrying every second...")
                         warned = True
             sec += 1
-            time.sleep(max(0, start + sec - time.time()))
+            # the rest of the second belongs to the dashboard: answer at once
+            while (left := start + sec - time.time()) > 0:
+                by = {c.ws.s: mid for mid, c in conns.items()}
+                got = select.select(list(by), [], [], min(left, .2))[0] if by else time.sleep(min(left, .2)) or []
+                for s, mid in by.items():
+                    try:
+                        if s in got:
+                            conns[mid].poll()
+                        conns[mid].tick()
+                    except (OSError, ValueError):
+                        conns.pop(mid).close()         # it connects again in the next second
     except KeyboardInterrupt:
         pass
     for s in conns.values():
