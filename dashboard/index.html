@@ -587,7 +587,7 @@
     #fdrop p { margin: 0 0 8px; }
     #fdrop.over, .card.over { outline: 3px solid var(--accent); outline-offset: 2px; }
     #fsent progress { display: block; width: 100%; height: 8px; margin: 6px 0; accent-color: var(--accent); }
-    #fsent .bad { color: var(--crit); }
+    #fsent .bad, .gbad { color: var(--crit); }
     #fdlg h3, #pdlg h3 { margin: 16px 0 4px; font-size: 16px; }
     .plist { list-style: none; margin: 8px 0 0; padding: 0; max-height: 230px; overflow-y: auto; }
     .plist li { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 0; }
@@ -1361,6 +1361,7 @@
     blTitle: "โปรแกรมและเว็บไซต์ที่จำกัดการเข้าถึง", blNew: "สร้างรายการจำกัดการเข้าถึง", blNewTitle: "จำกัดการเข้าถึงโปรแกรมและเว็บไซต์", blEditTitle: n => `แก้ไข ${n}`, blName: "ชื่อรายการ", blNameHint: "เช่น เกม",
     blApps: "โปรแกรม (ระบุบรรทัดละหนึ่งชื่อ)", blHint: "กรุณาระบุชื่อไฟล์ของโปรแกรม เช่น RobloxPlayerBeta.exe หรือใช้ * แทนส่วนที่เหลือ เช่น roblox* โปรแกรมที่ตรงกับรายการจะถูกปิดทันที งานที่ยังไม่ได้บันทึกในโปรแกรมดังกล่าวจะสูญหาย และระบบจะแจ้งให้นักเรียนทราบ",
     blSites: "เว็บไซต์ (ระบุบรรทัดละหนึ่งชื่อ)", blSitesHint: "เช่น youtube.com โดยครอบคลุมทุกชื่อที่อยู่ภายใต้ชื่อดังกล่าว ใช้งานได้เมื่อเปิดตัวกรองเว็บไซต์และตั้งค่าเครื่องของนักเรียนแล้ว", blHitSite: (a, w) => `จำกัดการเข้าถึงเว็บไซต์ ${a} เวลา ${w}`,
+    blNoWeb: "เว็บไซต์ในรายการนี้ยังไม่ถูกจำกัดการเข้าถึง: กรุณาเปิดใช้งานตัวกรองเว็บไซต์ด้านล่าง",
     wfOff: "ตัวกรองเว็บไซต์ปิดอยู่ เว็บไซต์ในรายการยังคงเข้าถึงได้", wfOn: (ip, up) => `ตัวกรองเว็บไซต์เปิดใช้งานที่ ${ip} ชื่ออื่นจะส่งต่อไปยัง ${up}`, wfBad: "ตัวกรองเว็บไซต์ไม่ทำงาน: ไม่สามารถเปิดพอร์ต 53 ได้ เนื่องจากมีโปรแกรมอื่นใช้งานอยู่หรือไม่ได้รับอนุญาต (โปรดดู README)", wfNoDns: "ตัวกรองเว็บไซต์ไม่พบ DNS server ปลายทาง กรุณาเลือกปุ่มแก้ไขเพื่อระบุ", wfTitle: "ตัวกรองเว็บไซต์", wfDns: "ส่งต่อไปยัง DNS server", wfDnsHint: "เว้นว่างไว้เพื่อใช้ค่าเดียวกับเครื่องนี้ หรือระบุหมายเลข IP เช่น 1.1.1.1", wfDnsBad: "กรุณาระบุหมายเลข IP ของ DNS server อื่นที่ไม่ใช่เครื่องนี้", wfCannot: x => `เว็บไซต์: ${x} ยังไม่ได้ใช้ตัวกรองเว็บไซต์ (โปรดดูวิธีตั้งค่าใน README)`,
     blFrom: "เลือกจากโปรแกรมที่เปิดอยู่บนเครื่อง", blShow: "แสดง", blNone: "ไม่พบโปรแกรมที่เปิดอยู่", blOn: "เปิดใช้งาน", blOff: "ปิดใช้งาน", blIsOn: "เปิดใช้งานอยู่", blIsOff: "ปิดใช้งานอยู่",
     blDel: "ลบ", blDelTitle: n => `ยืนยันการลบรายการ ${n}`, blCannot: x => `ไม่สามารถใช้งานบน ${x} ได้ (agent รุ่นเก่า หรือ --no-control)`,
@@ -1410,6 +1411,7 @@
     blTitle: "Restricted programs and websites", blNew: "New restriction list", blNewTitle: "Restrict programs and websites", blEditTitle: n => `Edit ${n}`, blName: "List name", blNameHint: "For example: Games",
     blApps: "Programs (one on each line)", blHint: "Enter the file name of the program, such as RobloxPlayerBeta.exe, or use * for the rest of a name, such as roblox*. Matching programs are closed immediately, unsaved work in them is lost, and the student is notified.",
     blSites: "Websites (one on each line)", blSitesHint: "For example youtube.com, which covers every name under it. Requires the website filter, on computers that have been set up for it.", blHitSite: (a, w) => `Access to ${a} was restricted at ${w}`,
+    blNoWeb: "The websites on this list are not restricted yet: please turn on the website filter below",
     wfOff: "The website filter is off: websites on the lists still open", wfOn: (ip, up) => `The website filter is on at ${ip} and passes other names on to ${up}`, wfBad: "The website filter does not run: port 53 could not be opened, another program uses it or it is not allowed (see the README)", wfNoDns: "The website filter found no real DNS server: set one with the pencil", wfTitle: "Website filter", wfDns: "Pass other names on to this DNS server", wfDnsHint: "Leave empty to use the same one as this computer, or give an IP address such as 1.1.1.1", wfDnsBad: "Give the IP address of a DNS server other than this computer", wfCannot: x => `websites: ${x} does not use the website filter yet (the README says how)`,
     blFrom: "Pick from what is open on", blShow: "Show", blNone: "No programs are open there", blOn: "Turn on", blOff: "Turn off", blIsOn: "on", blIsOff: "off",
     blDel: "Delete", blDelTitle: n => `Delete the list ${n}?`, blCannot: x => `does not work on ${x} (older agent, or --no-control)`,
@@ -1780,8 +1782,8 @@
     if (!list) return "";
     const row = b => {
       const ms = b.kind === "pc" ? lastDt.machines.filter(m => m.id === b.target) : membersOf(b.kind === "all" ? "*" : b.target);
-      const ws = b.sites || [], w = lastDt.web, off = b.on && ws.length && w && w.running ? ms.filter(m => !m.web && m.status !== "offline").map(nm) : [], no = b.on && b.apps.length ? ms.filter(m => !m.block && m.status !== "offline").map(nm) : [], k = esc(b.id);
-      return `<div class="grow"><div class="who"><b>${esc(b.name)} · ${esc(schWhoText(b))}</b><span class="small">${esc(b.on ? T.blIsOn : T.blIsOff)} · ${esc([...b.apps, ...ws].join(", "))}${off.length ? `<br>${esc(T.wfCannot(off.join(", ")))}` : ""}${no.length ? `<br>${esc(T.blCannot(no.join(", ")))}` : ""}</span></div>
+      const ws = b.sites || [], w = lastDt.web, dead = b.on && ws.length && !(w && w.running), off = b.on && ws.length && !dead ? ms.filter(m => !m.web && m.status !== "offline").map(nm) : [], no = b.on && b.apps.length ? ms.filter(m => !m.block && m.status !== "offline").map(nm) : [], k = esc(b.id);
+      return `<div class="grow"><div class="who"><b>${esc(b.name)} · ${esc(schWhoText(b))}</b><span class="small">${esc(b.on ? T.blIsOn : T.blIsOff)} · ${esc([...b.apps, ...ws].join(", "))}${dead ? `<br><span class="gbad">${esc(T.blNoWeb)}</span>` : ""}${off.length ? `<br><span class="gbad">${esc(T.wfCannot(off.join(", ")))}</span>` : ""}${no.length ? `<br><span class="gbad">${esc(T.blCannot(no.join(", ")))}</span>` : ""}</span></div>
         <div class="acts"><button type="button" class="btn" data-key="bflip:${k}"${busy.has("b:" + b.id) ? " disabled" : ""} aria-label="${esc(`${b.on ? T.blOff : T.blOn}: ${b.name}`)}">${esc(b.on ? T.blOff : T.blOn)}</button><button type="button" class="btn edit" data-key="bedit:${k}" aria-label="${esc(T.blEditTitle(b.name))}" title="${esc(T.blEditTitle(b.name))}">${ICON.pencil}</button></div></div>`;
     };
     return `<h3>${esc(T.blTitle)}</h3>${list.map(row).join("")}<div><button type="button" class="linkbtn" data-key="bnew">+ ${esc(T.blNew)}</button></div>${webHTML()}`;
