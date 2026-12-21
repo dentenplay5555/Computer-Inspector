@@ -320,7 +320,7 @@ int main(int argc, char *argv[]) {
         } else if (type=="stream") {
           if (!authed) break;            // only a signed-in connection may start viewing
           streamer.handle(m);            // checks every field itself
-        } else if (type=="remote"||type=="remote_ack"||type=="remote_key"||type=="remote_ctl"||type=="remote_in"||type=="remote_screen") {
+        } else if (type=="remote"||type=="remote_ack"||type=="remote_key"||type=="remote_ctl"||type=="remote_in"||type=="remote_screen"||type=="remote_draw") {
           if (authed) remote.handle(type,m);
         } else if (type=="block") {
           if (!authed||no_control||!m.contains("apps")||!m["apps"].is_array()) break;

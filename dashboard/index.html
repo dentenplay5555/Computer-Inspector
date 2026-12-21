@@ -504,6 +504,17 @@
     .rbar h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #rbox { position: relative; flex: 1; min-height: 0; background: #000; border-radius: 8px; overflow: hidden; }
     #rcv { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    /* the teacher's pen */
+    #rink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    #rdraw[aria-pressed="true"] { background: var(--accent); border-color: transparent; color: var(--panel); }
+    #rbox.ink { outline: 3px solid var(--accent); outline-offset: -1px; }
+    #rbox.ink #rcv { cursor: crosshair; touch-action: none; }
+    #rpens { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    #rpens[hidden] { display: none; }
+    #rpens .pen { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border: 1px solid var(--muted); border-radius: 8px; background: var(--panel); cursor: pointer; }
+    #rpens .pen span { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgb(0 0 0 / .45); }
+    #rpens .pen[aria-pressed="true"] { border-color: var(--text); box-shadow: inset 0 0 0 2px var(--text); }
+    #rbox #rpens { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); padding: 8px; border-radius: 10px; background: var(--panel); }
     /* one button for each monitor of that computer */
     .scr { display: inline-flex; border: 1px solid var(--muted); border-radius: 8px; overflow: hidden; }
     .scr button { min-width: 44px; min-height: 44px; padding: 0 12px; border: 0; border-left: 1px solid var(--muted); background: var(--panel); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
@@ -918,10 +929,12 @@
         <div class="scr" id="rscr" role="group" hidden></div>
         <button type="button" class="btn" id="rwin" hidden></button>
         <button type="button" class="btn" id="rctl" aria-pressed="false" hidden></button>
+        <button type="button" class="btn" id="rdraw" aria-pressed="false" hidden></button>
         <button type="button" class="btn" id="rfull"></button>
         <button type="button" class="btn primary" id="rclose"></button>
       </div>
-      <div id="rbox" tabindex="-1"><canvas id="rcv" width="16" height="9"></canvas><p id="rmsg" role="status"></p></div>
+      <div id="rpens" role="group" hidden></div>
+      <div id="rbox" tabindex="-1"><canvas id="rcv" width="16" height="9"></canvas><canvas id="rink" aria-hidden="true"></canvas><p id="rmsg" role="status"></p></div>
       <p class="small" id="rstat"></p>
     </dialog>
     <dialog class="ask" id="fdlg" aria-labelledby="fq">
@@ -2807,6 +2820,7 @@
   }
   // the monitors from left to right; nothing to choose with only one (or an older agent or server)
   function hdScreens(s, m) {
+    if (s.screen && s.screen !== m.screen) inkGone(s);      // the lines were for the other monitor
     s.screens = Array.isArray(m.screens) ? m.screens : []; s.screen = m.screen;
     const T = t(), g = $("rscr"), had = g.contains(document.activeElement);
     g.hidden = s.screens.length < 2;
@@ -2847,14 +2861,15 @@
     $("rclose").textContent = T.watchStop;
     $("rwin").textContent = T.hdWin;
     $("rctl").hidden = !lastDt.machines.find(x => x.id === id).input;
+    $("rdraw").hidden = !lastDt.machines.find(x => x.id === id).draw;
     $("rstat").textContent = "";
     $("rscr").hidden = true; $("rscr").replaceChildren();
     hdMsg(T.hdWait);
     $("rdlg").showModal();
     $("rclose").focus();
-    const s = rv = { id, need: true, codec: "", errs: 0, dec: null, dead: false, paused: false, w: 0, h: 0, ws: null, ctl: false, note: "",
+    const s = rv = { id, need: true, codec: "", errs: 0, dec: null, dead: false, paused: false, w: 0, h: 0, ws: null, ctl: false, note: "", ink: false, lines: [], cur: null, lineN: 0,
       mac: lastDt.machines.find(x => x.id === id).os === "macos" };
-    hdCtlShow(s);
+    hdCtlShow(s); inkShow();
     if (!("VideoDecoder" in window)) { s.dead = true; hdMsg(T.hdNoCodec); return; }
     const ws = s.ws = new WebSocket(`${location.protocol === "http:" ? "ws" : "wss"}://${location.host}/remote?id=${encodeURIComponent(id)}`);
     ws.binaryType = "arraybuffer";
@@ -2864,15 +2879,17 @@
       if (rv !== s || s.dead) return;
       if (typeof e.data !== "string") return hdFrame(s, e.data);
       let m; try { m = JSON.parse(e.data); } catch (x) { return; }
-      if (m.state === "stat") { s.errs = 0; if (s.w && !s.paused) $("rstat").textContent = `${t().hdStat({ ...m, w: s.w, h: s.h })} · ${s.note || (s.ctl ? t().hdCtlHint : t().watchNote)}`; }
+      if (m.state === "stat") { s.errs = 0; if (s.w && !s.paused) $("rstat").textContent = `${t().hdStat({ ...m, w: s.w, h: s.h })} · ${s.note || (s.ctl ? t().hdCtlHint : s.ink ? t().inkHint : t().watchNote)}`; }
       else if (m.state === "on") { s.paused = false; hdScreens(s, m); }
       else if (m.state === "screens") hdScreens(s, m);
       else if (m.state === "paused") { s.paused = true; hdMsg(t().hdPaused); }
       else if (m.state === "control") {
         s.ctl = m.on === true;
         s.note = !s.ctl && m.why ? (m.why === "permission" ? t().hdCtlPerm : t().hdCtlNo) : "";
-        hdCtlShow(s);
+        if (s.ctl) s.ink = false;
+        hdCtlShow(s); inkShow();
       }
+      else if (m.state === "draw") { inkGone(s); s.ink = false; s.note = t().inkNo(m.why || ""); $("rstat").textContent = s.note; inkShow(); }
       else if (m.state === "refused") hdFail(s, t().hdRefused);
       else if (m.state === "failed") hdFail(s, t().hdFailed(m.why || ""));
     };
@@ -2881,7 +2898,7 @@
   function closeHd() {
     if (!rv) return;
     const s = rv; rv = null;
-    s.ctl = false; hdCtlShow(s);
+    s.ctl = false; hdCtlShow(s); inkShow();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     if (s.ws) s.ws.close();
     if (s.dec && s.dec.state !== "closed") s.dec.close();
@@ -3016,6 +3033,92 @@
   $("rdlg").addEventListener("cancel", e => { if (rv && rv.ctl) e.preventDefault(); });   // escape goes to the other computer
   $("rctl").addEventListener("click", () => { if (rv) { hdLetGo(); rv.send({ type: "ctl", on: !rv.ctl }); } });
   $("rwin").addEventListener("click", () => { hdIn(["k", 0xE05B, 1], ["k", 0xE05B, 0]); $("rbox").focus(); });
+
+  // the teacher's pen: lines go to the student's screen while they are drawn (agent/draw.hpp has
+  // the units), and show here at once, also before they come back in the picture
+  const INKS = [["e11d48", "inkRed"], ["facc15", "inkYel"], ["22c55e", "inkGrn"], ["3b82f6", "inkBlu"]], INK_W = 6;
+  let ink = INKS[0][0], inkRaf = 0;
+  function inkShow() {
+    const s = rv, T = t(), on = !!s && s.ink, bar = $("rpens"), had = bar.contains(document.activeElement);
+    $("rdraw").textContent = on ? T.inkOff : T.inkOn; $("rdraw").setAttribute("aria-pressed", String(on));
+    $("rbox").classList.toggle("ink", on);
+    bar.hidden = !on && !(s && s.lines.length);
+    bar.setAttribute("aria-label", T.inkBar);
+    const any = !!s && s.lines.length > 0;
+    setHTML(bar, INKS.map(([c, k]) => `<button type="button" class="pen" data-key="ink:${c}" data-ink="${c}" aria-pressed="${on && c === ink}" aria-label="${esc(T[k])}" title="${esc(T[k])}"><span style="background:#${c}"></span></button>`).join("") +
+      `<button type="button" class="btn" data-key="ink:undo" data-ink="undo"${any ? "" : " disabled"}>${esc(T.inkUndo)}</button><button type="button" class="btn" data-key="ink:clear" data-ink="clear"${any ? "" : " disabled"}>${esc(T.inkClear)}</button>`);
+    if (had && !bar.contains(document.activeElement)) (bar.hidden ? $("rclose") : bar.querySelector(`[data-ink="${ink}"]`)).focus();
+    inkDraw();
+  }
+  function inkDraw() {
+    if (inkRaf) return;
+    inkRaf = requestAnimationFrame(() => {
+      inkRaf = 0;
+      const c = $("rink"), z = window.devicePixelRatio || 1, W = Math.round(c.clientWidth * z), H = Math.round(c.clientHeight * z), v = $("rcv");
+      if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+      const g = c.getContext("2d");
+      g.clearRect(0, 0, W, H);
+      if (!rv) return;
+      const k = Math.min(W / v.width, H / v.height), w = v.width * k, h = v.height * k, x = (W - w) / 2, y = (H - h) / 2;
+      g.lineCap = g.lineJoin = "round"; g.lineWidth = Math.max(2, INK_W * h / 1000);
+      for (const l of rv.lines) {
+        g.strokeStyle = "#" + l.c; g.beginPath();
+        for (let i = 0; i < l.p.length; i += 2) g.lineTo(x + l.p[i] / 10000 * w, y + l.p[i + 1] / 10000 * h);
+        if (l.p.length === 2) g.lineTo(x + l.p[0] / 10000 * w, y + l.p[1] / 10000 * h);
+        g.stroke();
+      }
+    });
+  }
+  function inkGone(s) { clearTimeout(s.inkT); s.inkT = 0; s.cur = null; s.lines = []; if (rv === s) inkShow(); }
+  function inkFlush(s) {
+    clearTimeout(s.inkT); s.inkT = 0;
+    const l = s.cur;
+    while (l && l.at < l.p.length) { const p = l.p.slice(l.at, l.at + 1000); l.at += p.length; s.send({ type: "draw", op: "p", id: l.id, p }); }
+  }
+  function inkTo(s, e) {
+    const [, x, y] = hdPos(e), l = s.cur, X = Math.round(x / 65535 * 10000), Y = Math.round(y / 65535 * 10000), n = l.p.length;
+    if (n && l.p[n - 2] === X && l.p[n - 1] === Y) return;
+    l.p.push(X, Y);
+    if (!s.inkT) s.inkT = setTimeout(() => inkFlush(s), 16);
+  }
+  function inkEnd() { const s = rv; if (!s || !s.cur) return; inkFlush(s); s.cur = null; inkShow(); }
+  $("rcv").addEventListener("pointerdown", e => {
+    const s = rv;
+    if (!s || !s.ink || s.cur || e.button || s.paused || s.dead) return;
+    e.preventDefault(); $("rcv").setPointerCapture(e.pointerId);
+    s.cur = { id: ++s.lineN, c: ink, p: [], at: 0, by: e.pointerId }; s.lines.push(s.cur);
+    s.send({ type: "draw", op: "s", id: s.cur.id, c: ink, w: INK_W });
+    inkTo(s, e); inkDraw();
+  });
+  $("rcv").addEventListener("pointermove", e => {
+    const s = rv;
+    if (!s || !s.cur || s.cur.by !== e.pointerId) return;
+    const all = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    for (const x of all.length ? all : [e]) inkTo(s, x);
+    inkDraw();
+  });
+  for (const k of ["pointerup", "pointercancel"]) $("rcv").addEventListener(k, e => { if (rv && rv.cur && rv.cur.by === e.pointerId) inkEnd(); });
+  function inkUndo() { const s = rv; if (!s || !s.lines.length) return; inkEnd(); s.send({ type: "draw", op: "u", id: s.lines.pop().id }); inkShow(); }
+  $("rdraw").addEventListener("click", () => {
+    const s = rv;
+    if (!s) return;
+    inkEnd(); s.ink = !s.ink; s.note = "";
+    if (s.ink && s.ctl) { hdLetGo(); s.send({ type: "ctl", on: false }); }
+    inkShow();
+  });
+  $("rpens").addEventListener("click", e => {
+    const b = e.target.closest("[data-ink]"), s = rv, k = b && b.dataset.ink;
+    if (!b || !s) return;
+    if (k === "undo") return inkUndo();
+    if (k === "clear") { inkEnd(); s.send({ type: "draw", op: "c" }); return inkGone(s); }
+    ink = k;
+    if (!s.ink) { $("rdraw").click(); return; }
+    inkShow();
+  });
+  window.addEventListener("keydown", e => { if (rv && !rv.ctl && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === "KeyZ" && rv.lines.length) { e.preventDefault(); inkUndo(); } });
+  new ResizeObserver(inkDraw).observe($("rbox"));
+  // full screen shows only the picture: the pens go with it
+  document.addEventListener("fullscreenchange", () => { if (document.fullscreenElement === $("rbox")) $("rbox").append($("rpens")); else $("rbox").before($("rpens")); });
 
   // host control: POST /control waits for the computer's answer (up to 4 s), so the notice
   // says what really happened there
@@ -3817,6 +3920,8 @@
     T.nKind = { ask: ask_, hand, ...T.nKind }; T.tlCats = { ...T.tlCats, ask: cat };
     T.evText = (k, p, w) => tell[k] ? tell[k](p, w) : old(k, p, w);
   }
+  Object.assign(TXT.th, { inkOn: "วาด", inkOff: "หยุดวาด", inkBar: "ปากกา", inkRed: "สีแดง", inkYel: "สีเหลือง", inkGrn: "สีเขียว", inkBlu: "สีน้ำเงิน", inkUndo: "ย้อนกลับ", inkClear: "ลบทั้งหมด", inkNo: w => `วาดบนหน้าจอนี้ไม่ได้${w ? ` (${w})` : ""}`, inkHint: "ลากบนภาพเพื่อวาด นักเรียนเห็นเส้นบนหน้าจอและยังใช้เครื่องได้" });
+  Object.assign(TXT.en, { inkOn: "Draw", inkOff: "Stop drawing", inkBar: "Pens", inkRed: "Red", inkYel: "Yellow", inkGrn: "Green", inkBlu: "Blue", inkUndo: "Undo", inkClear: "Clear", inkNo: w => `Cannot draw on this screen${w ? ` (${w})` : ""}`, inkHint: "Drag on the picture to draw. The student sees the lines and can go on working" });
   // the file manager. man: what it shows, null: closed. clip: copied or cut, on one computer only
   let man = null, clip = null;
   const mWhy = w => t().fmWhy[w] || w;

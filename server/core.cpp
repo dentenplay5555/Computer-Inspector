@@ -437,7 +437,7 @@ bool core::start(std::string&err) {
             else view_open(me,state->getRemoteIp(),msg->openInfo.uri,h("Cookie"),h("Origin"),h("Host"));
           } else if (msg->type==ix::WebSocketMessageType::Message) {
             term_msg(*me,msg->str,msg->binary);
-            if (!msg->binary&&msg->str.size()<=1024) view_msg(*me,msg->str);
+            if (!msg->binary&&msg->str.size()<=8192) view_msg(*me,msg->str);   // the longest: 1024 numbers of a line
           } else if (msg->type==ix::WebSocketMessageType::Close) {
             std::string id,term;
             {

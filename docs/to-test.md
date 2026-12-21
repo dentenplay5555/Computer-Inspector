@@ -92,6 +92,18 @@ a teacher refused, the log.
 - [ ] Windows: the lockout after wrong passwords, and deleting an account that is logged in
 - [ ] The dashboard used for a whole day: the logout after 30 minutes without use does not get in the way
 
+## Drawing on the screen
+
+Done (2026-12-21): lines, undo, clear, many long lines, the end of the view, and the mouse going through, on Windows 10,
+Hyprland (nested) and X11 (Xwayland). On macOS the same except the mouse. `tests/draw_test.py` on macOS and Arch.
+
+- [ ] macOS: click on something that lies under a line
+- [ ] Two monitors: draw on the second one, then change the monitor
+- [ ] Full screen in the dashboard: the pens lie at the bottom of the picture
+- [ ] Draw with a finger or a pen on a tablet
+- [ ] KDE and Sway; GNOME must say that it cannot
+- [ ] Over a full-screen game or film
+
 ## Student messages and raised hands
 
 Done (2026-12-20): `tests/chat_test.py` on macOS and Arch. Windows 10: the page, the shortcut, a message, a file, a hand.
