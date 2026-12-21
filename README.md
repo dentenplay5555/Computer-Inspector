@@ -112,6 +112,11 @@ To fill the dashboard without real PCs, start virtual agents in a second termina
 ./test.sh -n 30 --all-normal
 ```
 
+They answer the dashboard like current agents: made-up screens, messages, the lock, polls,
+files, programs, blocked programs, focus mode, shutdown and restart. They only pretend, so
+nothing on this computer changes. Full resolution, control, the file manager and updates need a
+real agent.
+
 They send the same JSON as the real agent, over TLS with the same pin check, join and
 sign in like it (keys in `build/virtual_agents.keys.json`), follow key rotation, and
 reconnect if the server restarts. On the server PC they read the pin from
