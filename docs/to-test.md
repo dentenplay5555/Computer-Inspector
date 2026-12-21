@@ -259,6 +259,8 @@ after a change of the server's address, without administrator rights (refused, a
 
 - [ ] The setup by the agent on Windows 11 and on a physical PC, and what antivirus says about it
 - [ ] A whole class set up at once
+- [ ] A start script that asks for administrator rights (exit code 3), from the student account
+- [ ] An update from the dashboard on a PC that is not set up: the agent warns and stays connected
 - [ ] The dashboard against the real server, in a browser
 - [ ] A whole class of real PCs, and how often pages in the background cause the message
 - [ ] A page that is already open when a list is turned on

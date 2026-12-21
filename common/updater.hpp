@@ -26,6 +26,7 @@ public:
   std::string sha() const {return sha_;}     // of the program that is running
   std::string cannot() const;                // "" or why it cannot be replaced
   std::string failed() const {return failed_;}   // why the last update went back
+  bool updated() const {return updated_||!failed_.empty();}   // the first start since an update, or after one went back
   void told();                               // the server knows that now
   void begin(const std::string&sha,uint64_t size,const std::filesystem::path&other={});   // other: not this program but that one
   void piece(const std::string&bin);
@@ -50,5 +51,5 @@ private:
   std::ofstream out_;
   std::unique_ptr<sum> sum_;
   std::thread th_; std::atomic<bool> busy_{false};
-  bool trial_=false; int age_=0,tidy_=0;
+  bool trial_=false,updated_=false; int age_=0,tidy_=0;
 };

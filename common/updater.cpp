@@ -131,6 +131,7 @@ bool Updater::start() {
   sha_=sha_of(p);
   fs::remove(with(p,".new"),e);
   failed_=take(with(p,".bad"));
+  updated_=fs::exists(with(p,".old"),e)||fs::exists(with(p,".trial"),e);
   if (!fs::exists(with(p,".trial"),e)) {fs::remove(with(p,".old"),e); return true;}
   const int n=std::atoi(take(with(p,".trial")).c_str());
   if (n>=3) return !back("the new program ended again and again");

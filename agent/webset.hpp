@@ -7,6 +7,9 @@
 // sets this windows pc up for the server's website filter (README "Blocked websites"): runs
 // setup/web-filter.ps1, which is compiled in, when the server asks for it. needs an agent that
 // was started as administrator. webset_win.cpp
+// "" if this pc can be started as it is, else why it needs an administrator: it is not set up, and
+// without those rights it would look watched while no website is blocked
+std::string web_needs_admin(const std::string&host);
 class WebSet {
 public:
   // said: the answer for the server, from another thread

@@ -987,6 +987,16 @@ to the real DNS server.
    Restart the browsers on the PC afterwards. `--no-web-setup` or `--no-control` turns this off for
    an agent; the server's own computer is left out.
 
+   Until a PC is set up for this server, its agent **does not start without administrator rights**:
+   it says so and ends with exit code 3, as it could not block any website. Once set up, it runs
+   without them. An agent that was just updated from the dashboard only warns, until it is next
+   started. A start script can ask for the rights only when they are needed:
+
+   ```
+   build\agent.exe --host 192.168.1.20 --pin <agent pin>
+   if %errorlevel%==3 powershell -NoProfile -Command "Start-Process -Verb RunAs '%~f0'"
+   ```
+
    Without an agent that runs as administrator, once by hand (`setup/web-filter.ps1`):
 
    ```

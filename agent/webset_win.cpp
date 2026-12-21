@@ -43,17 +43,17 @@ std::wstring text(HKEY k,const std::wstring&sub,const wchar_t*name) {
   wchar_t b[600]; DWORD n=sizeof b;
   return RegGetValueW(k,sub.c_str(),name,RRF_RT_REG_SZ,nullptr,b,&n)==ERROR_SUCCESS?std::wstring(b):std::wstring();
 }
-// does the script's dns rule lead to this address
+// does the script's dns rule lead to this address. "": is there one at all
 bool rule_to(const std::string&ip) {
   HKEY k;
-  if (ip.empty()||RegOpenKeyExW(HKEY_LOCAL_MACHINE,RULES,0,KEY_READ,&k)!=ERROR_SUCCESS) return false;
+  if (RegOpenKeyExW(HKEY_LOCAL_MACHINE,RULES,0,KEY_READ,&k)!=ERROR_SUCCESS) return false;
   bool yes=false;
   for (DWORD i=0;!yes;i++) {
     wchar_t name[256]; DWORD n=256;
     if (RegEnumKeyExW(k,i,name,&n,nullptr,nullptr,nullptr,nullptr)!=ERROR_SUCCESS) break;
     if (text(k,name,L"Comment")!=TAG) continue;
     const std::wstring to=text(k,name,L"GenericDNSServers");
-    yes=to.substr(0,to.find(L';'))==wide(ip);
+    yes=ip.empty()||to.substr(0,to.find(L';'))==wide(ip);
   }
   RegCloseKey(k);
   return yes;
@@ -78,6 +78,12 @@ std::string ps_text(const std::string&s) {     // for powershell
 struct handle {HANDLE h=nullptr; void close() {if (h) CloseHandle(h); h=nullptr;} ~handle() {close();}};
 }
 
+std::string web_needs_admin(const std::string&host) {
+  if (elevated()) return "";
+  const std::string ip=address(host);
+  if (ip.rfind("127.",0)==0||(!ip.empty()&&own_address(ip))||rule_to(ip)) return "";
+  return rule_to("")?"this computer is set up for a server at another address":"this computer is not set up for the website filter yet";
+}
 WebSet::WebSet(std::string host,std::string pin,std::string cannot,std::function<void(const json&)> said)
   :host_(std::move(host)),pin_(std::move(pin)),cannot_(std::move(cannot)),said_(std::move(said)) {}
 WebSet::~WebSet() {
@@ -85,7 +91,8 @@ WebSet::~WebSet() {
   if (th_.joinable()) th_.join();
 }
 json WebSet::state() const {
-  return {{"why",!cannot_.empty()?cannot_:elevated()?"":"not admin"},{"on",rule_to(address(host_))},{"guard",guard_there()},{"has",!guard_file().empty()}};
+  const std::string ip=address(host_);
+  return {{"why",!cannot_.empty()?cannot_:elevated()?"":"not admin"},{"on",!ip.empty()&&rule_to(ip)},{"guard",guard_there()},{"has",!guard_file().empty()}};
 }
 void WebSet::run(int http_port) {
   if (busy_.exchange(true)) return;

@@ -2,7 +2,7 @@
 """Tests updates: copies of build/server, build/agent and build/helper in a temporary folder. The
 "new" programs are the same ones with a few bytes added, and scripts that fail in different ways.
 Takes about 4 minutes: once the server is gone after the swap, and the old program comes back after 2 minutes.
-macOS and Linux. Needs ports 8080 and 8081 free. Only the Python standard library is used.
+macOS and Linux. Needs ports 8080 and 8081 free (CI_PORT=8280: 8280 and 8281). Only the Python standard library is used.
 """
 import hashlib, http.client, json, os, shutil, signal, socket, struct, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -12,7 +12,8 @@ def check(what, ok, more=""):
     global bad_n
     bad_n += not ok
     print(("ok    " if ok else "WRONG ") + what + (f"  [{more}]" if more != "" and not ok else ""), flush=True)
-for port in (8080, 8081):
+PORT = int(os.environ.get("CI_PORT", 8080))
+for port in (PORT, PORT + 1):
     with socket.socket() as k:
         if k.connect_ex(("127.0.0.1", port)) == 0: sys.exit(f"port {port} is in use: a server is running already")
 tmp = os.path.realpath(tempfile.mkdtemp(prefix="ci-upd-"))
@@ -25,10 +26,10 @@ for n in ("osascript", "notify-send"):
 exe = os.path.join(srvdir, "server"); shutil.copy(os.path.join(BUILD, "server"), exe); shutil.copy(os.path.join(BUILD, "agent"), agdir)
 shutil.copytree(os.path.join(BUILD, "..", "dashboard"), os.path.join(srvdir, "dashboard"))
 subprocess.run([exe, "--set-password"], input="test-password\ntest-password\n", text=True, capture_output=True)
-def serve(): return subprocess.Popen([exe], cwd=srvdir, stdout=open(os.path.join(tmp, "log"), "a"), stderr=subprocess.STDOUT)
+def serve(): return subprocess.Popen([exe, "--port", str(PORT), "--http-port", str(PORT + 1)], cwd=srvdir, stdout=open(os.path.join(tmp, "log"), "a"), stderr=subprocess.STDOUT)
 srv, ag, hlp = serve(), None, None
 def call(ck, path, body=None, raw=None, **h):
-    c = http.client.HTTPSConnection("127.0.0.1", 8081, context=TLS, timeout=30)
+    c = http.client.HTTPSConnection("127.0.0.1", PORT + 1, context=TLS, timeout=30)
     post = body is not None or raw is not None
     c.request("POST" if post else "GET", path, raw if raw is not None else json.dumps(body) if post else None,
               {"Content-Type": "application/json" if raw is None else "application/octet-stream", "Cookie": ck, **{k.replace("_", "-"): str(v) for k, v in h.items()}})
@@ -60,15 +61,15 @@ def upload(data, mine="test-password"):
     if r[0] != 200: return r
     f, at = r[1]["f"], 0
     while at < len(data):
-        c = http.client.HTTPSConnection("127.0.0.1", 8081, context=TLS, timeout=20)
+        c = http.client.HTTPSConnection("127.0.0.1", PORT + 1, context=TLS, timeout=20)
         c.request("POST", "/updates/data", data[at:at + 4000000], {"Content-Type": "application/octet-stream", "X-File": f, "X-At": str(at), "Cookie": adm})
         a = c.getresponse(); j = json.loads(a.read()); r = (a.status, j); c.close()
         if a.status != 200: return r
         at = j["have"]
     return r
 def left(d, n): return sorted(x for x in os.listdir(d) if x.startswith(n + "."))
-def run(d, n, *more): return subprocess.Popen([os.path.join(d, n), "--host", "127.0.0.1", "--pin", pin, "--id", "PC-1", *more], cwd=d, env={**os.environ, "HOME": home, "PATH": fake + ":" + os.environ["PATH"]}, stdin=subprocess.DEVNULL, stdout=open(os.path.join(tmp, n + ".log"), "a"), stderr=subprocess.STDOUT)
-up = lambda: socket.socket().connect_ex(("127.0.0.1", 8081)) == 0
+def run(d, n, *more): return subprocess.Popen([os.path.join(d, n), "--host", "127.0.0.1", "--port", str(PORT), "--pin", pin, "--id", "PC-1", *more], cwd=d, env={**os.environ, "HOME": home, "PATH": fake + ":" + os.environ["PATH"]}, stdin=subprocess.DEVNULL, stdout=open(os.path.join(tmp, n + ".log"), "a"), stderr=subprocess.STDOUT)
+up = lambda: socket.socket().connect_ex(("127.0.0.1", PORT + 1)) == 0
 ag = hp = None
 AG, HP = os.path.join(agdir, "agent"), os.path.join(tmp, "hp", "helper")
 try:
