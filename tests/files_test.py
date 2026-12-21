@@ -77,7 +77,10 @@ try:
     for name, want in (("../../evil.txt", "evil.txt"), ("a\\b\\c.txt", "c.txt"), (".bashrc", "bashrc"), ("NUL.txt", "_NUL.txt"), ("x\u202Efdp.exe", "xfdp.exe"), ("q?:*.txt", "q___.txt"), ("ยาว" * 100 + ".docx", None)):
         f = send(name, b"n"); until(lambda: info(f).get("over"))
         check(f"name {name[:14]!r}", (want is None and any(x.endswith(".docx") and len(x.encode()) <= 180 for x in os.listdir(down))) or (want and got(want) == b"n"), os.listdir(down))
-    check("nothing outside the folder", sorted(os.listdir(tmp)) == sorted(set(os.listdir(tmp)) - {"evil.txt"}) and set(os.listdir(home)) <= {".config", "Library", os.path.basename(down)}, os.listdir(home))
+    seen = {os.path.relpath(os.path.join(d, x), home) for d, _, fs in os.walk(home) for x in fs if not d.startswith(down)}
+    # the system's programs keep files of their own there (flatpak, the list of the user's folders)
+    seen = {x for x in seen if not x.startswith((".config/", ".local/share/flatpak/", ".cache/", "Library/")) or os.path.basename(x) in ("evil.txt", "c.txt", "bashrc", "xfdp.exe")}
+    check("nothing outside the folder", sorted(os.listdir(tmp)) == sorted(set(os.listdir(tmp)) - {"evil.txt"}) and not seen, sorted(seen))
     os.symlink(f"{tmp}/outside", f"{down}/link.txt"); f = send("link.txt", b"n"); until(lambda: info(f).get("over"))
     check("a link with that name is not followed", not os.path.exists(f"{tmp}/outside") and got("link (2).txt") == b"n")
     time.sleep(4); n0 = open(f"{tmp}/notices").read().count("NOTICE"); fs = [send(f"many{i}.txt", b"x") for i in range(5)]; time.sleep(6)

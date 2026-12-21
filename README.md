@@ -61,7 +61,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Full-resolution view, mouse and keyboard on macOS (13+)
 - [x] Several monitors: all in the previews, one at a time in the full-resolution view
 - [x] Chat with the teacher from an icon in the notification area, with an icon of its own
-- [ ] The teacher's screen shown to the students in a window, which asks before it is closed
+- [x] The teacher's screen shown to the students in a window, which asks before it is closed
 - [x] Class sessions: start, pause, resume, end, and a saved report (attendance, disconnections, raised hands, files, polls, actions)
 - [x] A student's message in the overview opens the chat with that student
 - [x] Processes: the most memory, processor and network use, with name, path, start time and whether they respond
@@ -253,6 +253,7 @@ accounts**. As long as there is only one account, logging in asks for the passwo
 | | Teacher | IT staff | Administrator |
 |---|---|---|---|
 | See the computers, their screens and history; full-resolution view with mouse and keyboard | yes | yes | yes |
+| Show the own screen to the students | yes | yes | yes |
 | Messages, files, locks, waking, shutdown and restart, focus mode, polls, groups, names, seat map | yes | yes | yes |
 | Turn a block list that is there on or off | yes | yes | yes |
 | Make, change and delete block lists | no | yes | yes |
@@ -261,6 +262,8 @@ accounts**. As long as there is only one account, logging in asks for the passwo
 | Technical details (address, system, hardware) of a computer | no | yes | yes |
 | Add a computer (pin and join key), remove, add back, revoke a key | no | yes | yes |
 | Processes, network check and inventory | no | yes | yes |
+| Install and uninstall programs from the list | no | yes | yes |
+| Change that list | no | no | yes |
 | Turn the website filter on, its DNS servers | no | yes | yes |
 | Whether agents start by themselves | no | yes | yes |
 | Which notifications there are, for everyone | no | no | yes |
@@ -382,9 +385,10 @@ The menu on the left has seven pages:
 |---|---|
 | **Overview** | how many computers are connected, what is going on in class, what needs attention, the newest events, and the actions for all computers |
 | **Computers** | every computer as a list, as screens or on the room map; groups; one computer's details |
-| **Class activities** | messages from students and raised hands, focus mode, polls |
+| **Class activities** | class sessions and templates, the teacher's screen, messages from students and raised hands, focus mode, polls |
 | **Access restrictions** | restricted programs and websites, the website filter |
 | **Power** | shut down, restart or wake, now or at a set time |
+| **Inventory**, **Software** | what the computers have, installing and removing programs (IT staff and administrators) |
 | **Timeline** | everything that happened and who did it |
 | **Settings** | theme, language, password, notifications, log out; adding computers, accounts and updates for those who may |
 
@@ -752,6 +756,28 @@ starts runs only the bookmarks that teachers may use.
 
 Requests: `POST /template` (`id` or "", `name`, `kind`: "all" or "group", `target`, `lists`, `focus`, `marks`, `chat`, `text`),
 `/template/delete` (`id`), and `/lesson/start` with `template`. The snapshot has them in `templates`. Test: `tests/tools_test.py`.
+
+### Showing your screen
+
+**Class activities > Show your screen** puts the teacher's screen in a window on all computers, a group or one of them. The browser
+asks which screen, window or tab to show; there is no sound. The dashboard must stay open, and a bar at the bottom of every page says
+on how many computers it is shown and has the button to stop. It needs a browser on a computer, phones cannot do it.
+
+The students can move the window, make it larger (F11 on Linux) and work beside it. **Closing it asks first**, and the dashboard shows
+who closed it; one button shows it to them again. The window goes away when the teacher stops, logs out or closes the dashboard.
+
+- Pictures (JPEG, 1280 or 1920 pixels wide) go to the server at most five times a second, and only when something changed. Each
+  computer gets the newest one once it has shown the one before, so a slow connection skips pictures and delays nobody else.
+  A slide needs almost nothing; a video on the whole screen can need 5 to 10 Mbit/s for each computer
+- A computer that comes later gets the window too. One under maintenance does not, nor the teacher's own (unless it is chosen alone).
+  A computer shows one teacher's screen at a time
+- Only the last picture is kept, in memory, while it is shown. The log has who showed it to whom and for how long, and who closed it
+- Linux: an X11 window, which Wayland desktops show through XWayland. The agent needs the libraries for the full-resolution view
+  (X11 and libavcodec) and Pango when it is built
+- `--no-control` refuses it
+
+It is a websocket, `/share`: `{"type":"start","kind":"all"|"group"|"pc","target":""}`, then a JPEG after every `{"type":"next"}`;
+`{"type":"again"}` for those who closed it. The snapshot has it in `shares`. Test: `tests/share_test.py`.
 
 ### Student messages
 

@@ -346,3 +346,13 @@ Windows VM with the real helper as an administrator: a made-up `.exe` (options, 
 - [ ] Windows: an `.msi`, and programs with Inno Setup and NSIS
 - [ ] Linux: a real package, with pacman and with apt
 - [ ] macOS: a `.pkg`
+
+## Showing the teacher's screen
+
+Done (2026-12-21): `tests/share_test.py`; the dashboard with a made-up capture; the window with its question on Windows (as a student),
+on Linux (Hyprland, XWayland) and on macOS (there the question was seen, but its buttons were not pressed).
+
+- [ ] A real capture in Chrome, Edge and Firefox, also with the dashboard behind a full-screen presentation
+- [ ] macOS: both buttons of the question
+- [ ] A whole class over Wi-Fi: how many pictures arrive
+- [ ] GNOME and KDE

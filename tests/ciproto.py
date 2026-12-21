@@ -113,7 +113,14 @@ class WS:
         if len(b) < i + n:
             return None
         self.buf = b[i + n:]
-        return op, b[i:i + n]
+        data = b[i:i + n]
+        if op < 0x8:                    # the server sends long messages in parts
+            if op: self.part = [op, []]
+            self.part[1].append(data)
+            if not b[0] & 0x80:
+                return self._frame()
+            op, data = self.part[0], b"".join(self.part[1])
+        return op, data
 
     def recv(self, timeout=None):
         """Next text frame as a string; None when nothing arrived within timeout."""
