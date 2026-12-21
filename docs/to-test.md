@@ -92,6 +92,16 @@ a teacher refused, the log.
 - [ ] Windows: the lockout after wrong passwords, and deleting an account that is logged in
 - [ ] The dashboard used for a whole day: the logout after 30 minutes without use does not get in the way
 
+## Polls
+
+Done (2026-12-21): a question to Windows 10, Arch (Hyprland, Firefox) and macOS at once; it opened by itself on Windows and
+Arch, answers from all three, the result. `tests/poll_test.py` on macOS and Arch.
+
+- [ ] macOS: the question opens in the browser (the page and the answer are tested, the window was not looked at)
+- [ ] An agent started as administrator on Windows: a notice with the address, no browser
+- [ ] A whole classroom at once
+- [ ] A student with a full-screen game or film: does the question come to the front
+
 ## Drawing on the screen
 
 Done (2026-12-21): lines, undo, clear, many long lines, the end of the view, and the mouse going through, on Windows 10,

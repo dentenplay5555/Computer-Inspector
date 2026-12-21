@@ -64,7 +64,7 @@ try:
     a, b = Pc("LAB-1"), Pc("LAB-10", disk=97)
     time.sleep(2.2)
     on = api("/snapshot")[1]["notify"]
-    check("which are on at first", on == {"off": True, "restart": True, "crash": True, "storage": True, "uac": True, "login": True, "app": False, "offline": False, "block": False}, on)
+    check("which are on at first", on == {"off": True, "restart": True, "crash": True, "storage": True, "uac": True, "login": True, "ask": True, "hand": True, "app": False, "offline": False, "block": False}, on)
     n = notices()
     check("full disk: told once", [(x["pc"], x["what"]) for x in n if x["kind"] == "storage"] == [("LAB-10", "97% full")], n)
     now = int(time.time() * 1000)

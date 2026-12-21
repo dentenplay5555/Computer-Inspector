@@ -78,6 +78,13 @@ int main(int argc,char*argv[]) {
       catch (const std::exception&) {std::cerr<<"--learn-min needs minutes, using 15\n";}
     }
     else if (a=="--history-dir"&&i+1<argc) srv.hist.dir=argv[++i];
+    else if ((a=="--port"||a=="--http-port")&&i+1<argc) {
+      // for the agents (8080) and for the dashboard (8081)
+      int v=0;
+      try {v=std::stoi(argv[++i]);} catch (const std::exception&) {}
+      if (v<1||v>65535) {std::cerr<<a<<" needs a number from 1 to 65535\n"; return 1;}
+      (a=="--port"?srv.ws_port:srv.http_port)=v;
+    }
     else if (a=="--no-history-files") srv.hist.dir.clear();
     else if ((a=="--rotate-hours"||a=="--rotate-minutes")&&i+1<argc) {
       // how old a pc's key may get before it is replaced (default 24 hours; 0 = never)

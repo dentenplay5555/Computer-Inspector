@@ -116,6 +116,17 @@ std::string launch_app(const std::string&key,std::string&name,bool&waits) {
   return rc==0||waits?"":"the system could not start it";
 }
 
+bool open_url(const std::string&url) {
+  if (geteuid()==0) return false;
+  std::thread([url]{
+#ifdef __APPLE__
+    start({"open",url});
+#else
+    start({"xdg-open",url});
+#endif
+  }).detach();
+  return true;
+}
 std::string ask_close(const std::vector<proc>&v) {
 #ifdef __APPLE__
   bool any=false;

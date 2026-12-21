@@ -10,3 +10,4 @@ __pycache__/
 shared-files/
 updates/
 student-messages/
+polls.json

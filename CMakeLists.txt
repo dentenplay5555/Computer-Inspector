@@ -277,6 +277,7 @@ add_executable(server
   server/outbox.cpp
   server/wake.cpp
   server/chat.cpp
+  server/poll.cpp
   server/updates.cpp
   common/updater.cpp
   server/webfilter.cpp
@@ -363,6 +364,7 @@ if (SERVER_GUI)
     server/outbox.cpp
     server/wake.cpp
     server/chat.cpp
+    server/poll.cpp
     server/updates.cpp
     common/updater.cpp
     server/webfilter.cpp

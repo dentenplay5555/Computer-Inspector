@@ -48,6 +48,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Launch and quit programs on a computer, for administrators
 - [x] Messages and files from students to the teacher, and raised hands
 - [x] Drawing on a student's screen
+- [x] Polls: a question to the students, with the answers counted live
 - [x] Updates for agents and helpers from the dashboard, with a way back when a new one fails
 - [x] Wake on LAN, for one computer, a group or the whole room
 - [x] Services: list, start, stop, restart, and how they start, for administrators
@@ -332,7 +333,11 @@ Server options (`server` only; `server_gui` uses the defaults):
 ```
 ./build/server --learn-min 15 --history-dir history   # defaults
 ./build/server --no-history-files                     # keep history in memory only
+./build/server --port 8180 --http-port 8181           # other ports for the agents and the dashboard
 ```
+
+With other ports, the agents need `--port` too ("Add a computer" shows the whole command), and so does the helper.
+The guard of the website filter always asks port 8081, so that filter needs the default.
 
 Test: `tests/baseline_test.py` (see the docstring); results are in `docs/`.
 ## Managing computers
@@ -673,6 +678,22 @@ It is off until a teacher turns it on under "Messages from students".
 
 The dashboard uses `POST /chat/on`, `/chat/get`, `/chat/say`, `/chat/file`, `/chat/clear` and `/chat/hand`.
 `python3 tests/chat_test.py` tests it on macOS and Linux.
+
+### Polls
+
+"Ask the students" in the dashboard sends a question with 2 to 6 answers to all computers, a group or one computer.
+
+- The question opens by itself in the student's browser, on the page of "Student messages" (which need not be on), and
+  there is a notice. An agent that runs as administrator or root does not open a browser: the notice has the address.
+- A student chooses one answer and can change it until the poll ends. The page says that the teacher sees which
+  computer answered what.
+- "Results" shows the numbers live, who answered what and who has not answered yet. The newest 20 polls are kept in
+  `polls.json`, also over a restart. One can be open at a time.
+- "Students see the result when the poll ends" shows them the numbers, without names, for 5 minutes.
+- Agents from before this, or with `--no-control`, cannot be asked; "Results" lists them.
+
+The dashboard uses `GET /polls` and `POST /poll`, `/poll/end` and `/poll/delete`. All roles may use them.
+`python3 tests/poll_test.py` tests it on macOS and Linux, with `CI_PORT=8280` beside a running server.
 
 ### Updates
 

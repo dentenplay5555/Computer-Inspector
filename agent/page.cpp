@@ -1,5 +1,6 @@
 #include "page.hpp"
 #include "desk.hpp"
+#include "launch.hpp"
 #include "receive.hpp"
 #include <ixwebsocket/IXHttpServer.h>
 #include <chrono>
@@ -54,7 +55,6 @@ void Page::open() {
     s->start();
     srv_=std::move(s);
     std::cout<<"The student's page: http://127.0.0.1:"<<p<<std::endl;
-    shortcut(true);
     return;
   }
   std::cerr<<"The student's page could not be opened: no free port"<<std::endl;
@@ -93,7 +93,16 @@ void Page::shortcut(bool on) {
 #endif
   if (p.empty()) return;
   std::error_code e;
-  if (!on) {fs::remove(p,e); return;}
+  if (!on) {
+    // not the one of another agent on this computer, whose page is open
+    std::ifstream f(p,std::ios::binary);
+    const std::string old((std::istreambuf_iterator<char>(f)),{});
+    f.close();
+    const size_t k=old.find("http://127.0.0.1:");
+    const int at=k==std::string::npos?0:std::atoi(old.c_str()+k+17);
+    if (!at||at==port_||!taken(at)) fs::remove(p,e);
+    return;
+  }
   {
     std::ifstream f(p,std::ios::binary);
     if (f&&std::string((std::istreambuf_iterator<char>(f)),{})==s) return;
@@ -112,7 +121,8 @@ void Page::shortcut(bool on) {
 }
 void Page::set(const json&m) {
   const bool on=m.contains("on")&&m["on"]==true;
-  std::string news;
+  const bool chat=m.contains("chat")?m["chat"]==true:on;   // an older server has no polls
+  std::string news,ask;
   {
     std::lock_guard<std::mutex> l(mu_);
     state_=m;
@@ -126,12 +136,27 @@ void Page::set(const json&m) {
     last_=top;
     if (first_) news.clear();                // from before this start
     first_=false;
+    if (m.contains("poll")&&m["poll"].is_object()) {
+      const json&p=m["poll"];
+      const std::string id=field(p,"id");
+      // asked once, and not again when this program starts anew after the answer
+      if (id!=asked_&&p.contains("open")&&p["open"]==true&&p.contains("mine")&&p["mine"]==-1) ask=field(p,"q");
+      asked_=id;
+    }
   }
   // not while the student has the page in front
   if (on&&!news.empty()&&now_s()-looked_>4) desk_notify("Computer Inspector","ครูตอบว่า / Your teacher: "+news);
   std::lock_guard<std::mutex> l(life_);
   if (on) open();
-  else {if (srv_) std::cout<<"The student's page is closed"<<std::endl; close(); shortcut(false);}
+  else {if (srv_) std::cout<<"The student's page is closed"<<std::endl; close();}
+  if (on&&!srv_) return;                     // no free port
+  shortcut(on&&chat);
+  if (ask.empty()||!on||now_s()-looked_<=4) return;
+  // the question comes up by itself. as administrator or root only the notice does
+  const std::string url="http://127.0.0.1:"+std::to_string(port_)+"/";
+  std::string why;
+  const bool up=is_student(why)&&open_url(url);
+  desk_notify("Computer Inspector","ครูถามว่า / Your teacher asks: "+ask+(up?"":"\n"+url));
 }
 void Page::ack(const json&m) {
   if (!m.contains("n")||!m["n"].is_number_unsigned()) return;
@@ -180,7 +205,8 @@ std::shared_ptr<ix::HttpResponse> Page::http(const std::shared_ptr<ix::HttpReque
     if (u!="/state") return reply(404,{{"why","not found"}});
     if (rq->uri=="/state?front") looked_=now_s();
     std::lock_guard<std::mutex> l(mu_);
-    return reply(200,{{"online",online_.load()},{"hand",state_.is_object()&&state_.contains("hand")&&state_["hand"]==true},{"msgs",state_.is_object()&&state_.contains("msgs")?state_["msgs"]:json::array()}});
+    return reply(200,{{"online",online_.load()},{"hand",state_.is_object()&&state_.contains("hand")&&state_["hand"]==true},{"msgs",state_.is_object()&&state_.contains("msgs")?state_["msgs"]:json::array()},
+      {"chat",!(state_.is_object()&&state_.contains("chat"))||state_["chat"]==true},{"poll",state_.is_object()&&state_.contains("poll")?state_["poll"]:json()}});
   }
   if (rq->method!="POST") return reply(405,{{"why","method"}});
   const std::string type=h("Content-Type");
@@ -194,6 +220,7 @@ std::shared_ptr<ix::HttpResponse> Page::http(const std::shared_ptr<ix::HttpReque
     const json j=json::parse(rq->body,nullptr,false);
     if (!j.is_object()) return reply(400,{{"why","bad"}});
     if (u=="/say") a=ask({{"type","ask"},{"text",field(j,"text")}});
+    else if (u=="/vote"&&j.contains("i")&&j["i"].is_number_unsigned()) a=ask({{"type","vote"},{"p",field(j,"p")},{"i",j["i"]}});
     else if (u=="/hand") a=ask({{"type","hand"},{"on",j.contains("on")&&j["on"]==true}});
     else if (u=="/file"&&j.contains("size")&&j["size"].is_number_unsigned()) a=ask({{"type","ask_file"},{"name",field(j,"name")},{"size",j["size"]}});
     else return reply(404,{{"why","not found"}});

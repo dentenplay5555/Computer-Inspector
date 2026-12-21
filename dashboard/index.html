@@ -632,6 +632,16 @@
     #chlist .small { display: block; margin: 0; }
     #chlist .btn { margin-top: 6px; }
     #chtext { width: 100%; min-height: 72px; }
+    /* polls */
+    #podlg, #pndlg { width: min(620px, calc(100vw - 32px)); }
+    #poq { white-space: pre-wrap; overflow-wrap: anywhere; }
+    #posums { margin: 16px 0 0; display: flex; flex-direction: column; gap: 14px; }
+    #posums p { margin: 0; overflow-wrap: anywhere; }
+    #posums .top { display: flex; gap: 12px; justify-content: space-between; font-weight: 600; }
+    #posums .top span { flex: none; font-variant-numeric: tabular-nums; }
+    #posums .bar { height: 12px; margin: 4px 0; background: var(--track); border-radius: 6px; overflow: hidden; }
+    #posums .bar i { display: block; height: 100%; background: var(--accent); }
+    #ponopts input { margin-bottom: 8px; }
     /* updates */
     #updlg { width: min(680px, calc(100vw - 32px)); }
     #uppcs { max-height: min(40vh, 380px); overflow: auto; }
@@ -820,6 +830,38 @@
           <span class="grow"></span>
           <button type="button" class="btn" id="chclose"></button>
           <button type="submit" class="btn primary" id="chsend"></button>
+        </div>
+      </form>
+    </dialog>
+    <dialog class="ask" id="podlg" aria-labelledby="poq">
+      <form method="dialog">
+        <h2 id="poq"></h2>
+        <p class="small" id="poinfo"></p>
+        <div id="powhich"><label for="posel" id="posell"></label><select id="posel"></select></div>
+        <div id="posums" tabindex="0" role="group" aria-labelledby="poq"></div>
+        <p class="err" id="poerr" role="alert"></p>
+        <div class="acts">
+          <button type="button" class="btn danger" id="podel"></button>
+          <span class="grow"></span>
+          <button type="button" class="btn" id="poend"></button>
+          <button type="button" class="btn primary" id="poclose"></button>
+        </div>
+      </form>
+    </dialog>
+    <dialog class="ask" id="pndlg" aria-labelledby="pnq">
+      <form id="pnform" novalidate>
+        <h2 id="pnq"></h2>
+        <label for="pntext" id="pntextl"></label>
+        <textarea id="pntext" maxlength="300" rows="2"></textarea>
+        <div role="group" aria-labelledby="pnoptsl"><label id="pnoptsl"></label><div id="ponopts"></div></div>
+        <button type="button" class="linkbtn" id="pnmore"></button>
+        <label for="pnwho" id="pnwhol"></label><select id="pnwho"></select>
+        <label class="sw" for="pnshow"><span id="pnshowl"></span><input type="checkbox" role="switch" id="pnshow"></label>
+        <p class="small" id="pnhint"></p>
+        <p class="err" id="pnerr" role="alert"></p>
+        <div class="acts">
+          <button type="button" class="btn" id="pncancel"></button>
+          <button type="submit" class="btn primary" id="pnsend"></button>
         </div>
       </form>
     </dialog>
@@ -1557,6 +1599,7 @@
   let isLocal = false;          // this browser is on the server computer (first set-up only)
   let gateErr = "";             // message under the set-up / login form
   let polling = false;
+  let agentPort = 8080;         // where the agents connect
   let serverIp = "";            // the server's own network address, for a logged-in teacher
   let joinKey = "";             // join key, for a logged-in teacher
   let pin = "";                 // agent pin, for a logged-in teacher
@@ -1647,7 +1690,7 @@
         <div class="acts">${b("gmsg", T.msgBtn, on)}${b("gfile", T.fiBtn, ms.length)}${b("glock", T.lockBtn, on && ms.some(m => !m.locked && m.status !== "offline"))}${b("gunlock", T.unlockBtn, lk)}${zz ? b("gwake", T.wkBtn, true) : ""}${schedules() ? b("gsch", T.schBtn, ms.length) : ""}${gid === "*" ? "" :
           `<button type="button" class="btn edit" data-key="gedit:${k}" aria-label="${esc(T.gEditTitle(groupName(gid)))}" title="${esc(T.gEditTitle(groupName(gid)))}">${ICON.pencil}</button>`}</div></div>`;
     };
-    return ["*", ...groupList().map(g => g.id)].map(row).join("") + `<button type="button" class="linkbtn" data-key="gnew">+ ${esc(T.gNew)}</button>` + schedHTML() + blockHTML() + chatHTML();
+    return ["*", ...groupList().map(g => g.id)].map(row).join("") + `<button type="button" class="linkbtn" data-key="gnew">+ ${esc(T.gNew)}</button>` + schedHTML() + blockHTML() + chatHTML() + pollHTML();
   }
   // messages from students, and raised hands; null: the running server is from before this
   const chats = () => lastDt && lastDt.chat && lastDt.chat.pcs ? lastDt.chat : null;
@@ -1661,6 +1704,19 @@
       ${up.map((m, i) => `<div class="grow"><div class="who"><b>${i + 1}. ${ICON.hand} ${esc(nm(m))}</b><span class="small">${esc(T.chHand(srvTime(chatOf(m.id).hand, true)))}</span></div>
         <div class="acts"><button type="button" class="btn" data-key="hlow:${esc(m.id)}" aria-label="${esc(`${T.chLow}: ${nm(m)}`)}">${esc(T.chLow)}</button></div></div>`).join("")}
       ${up.length > 1 ? `<div><button type="button" class="linkbtn" data-key="hlowall">${esc(T.chLowAll)}</button></div>` : ""}`;
+  }
+  // polls; null: the running server is from before this
+  const pollNow = () => lastDt && lastDt.polls ? lastDt.polls : null;
+  const pollSay = p => {
+    const T = t(), n = Object.keys(p.votes).length;
+    return `${p.kind === "group" && !groupList().some(g => g.id === p.target) ? p.to : schWhoText(p)} · ${p.ended ? T.poDone(n) : T.poGot(n, n + p.wait.length)}`;
+  };
+  function pollHTML() {
+    const T = t(), s = pollNow(), p = s && s.last;
+    if (!s) return "";
+    return `<h3>${esc(T.poTitle)}</h3>${p ? `<div class="grow"><div class="who"><b>${esc(p.q)}</b><span class="small">${esc(pollSay(p))}</span></div>
+        <div class="acts"><button type="button" class="btn" data-key="poshow" aria-label="${esc(`${T.poShow}: ${p.q}`)}">${esc(T.poShow)}</button>${p.ended ? "" : `<button type="button" class="btn" data-key="poend"${busy.has("poll") ? " disabled" : ""} aria-label="${esc(`${T.poEnd}: ${p.q}`)}">${esc(T.poEnd)}</button>`}</div></div>` : ""}
+      ${p && !p.ended ? "" : `<div><button type="button" class="linkbtn" data-key="ponew">+ ${esc(T.poNew)}</button></div>`}`;
   }
   const handTag = m => chatOf(m.id).hand && m.status !== "offline" ? `<span class="ltag htag">${ICON.hand}${esc(t().chTag)}</span>` : "";
   const chatBtn = m => { const c = chatOf(m.id), T = t(); return can && chats() && (chats().on || c.all) ? `<button type="button" class="btn" data-key="chat:${esc(m.id)}">${esc(T.chBtn)}${c.fresh ? ` <span class="num">${c.fresh}</span>` : ""}</button>` : ""; };
@@ -2448,6 +2504,7 @@
     const gh = ed || tlOn ? "" : groupsHTML();
     $("groups").hidden = !gh;
     setHTML($("groups"), gh);
+    poShow();
     const ms = lastDt ? lastDt.machines : [];
     const n = { ok: 0, warn: 0, crit: 0, offline: 0 };
     for (const m of ms) if (m.status in n) n[m.status]++;
@@ -3922,6 +3979,18 @@
   }
   Object.assign(TXT.th, { inkOn: "วาด", inkOff: "หยุดวาด", inkBar: "ปากกา", inkRed: "สีแดง", inkYel: "สีเหลือง", inkGrn: "สีเขียว", inkBlu: "สีน้ำเงิน", inkUndo: "ย้อนกลับ", inkClear: "ลบทั้งหมด", inkNo: w => `วาดบนหน้าจอนี้ไม่ได้${w ? ` (${w})` : ""}`, inkHint: "ลากบนภาพเพื่อวาด นักเรียนเห็นเส้นบนหน้าจอและยังใช้เครื่องได้" });
   Object.assign(TXT.en, { inkOn: "Draw", inkOff: "Stop drawing", inkBar: "Pens", inkRed: "Red", inkYel: "Yellow", inkGrn: "Green", inkBlu: "Blue", inkUndo: "Undo", inkClear: "Clear", inkNo: w => `Cannot draw on this screen${w ? ` (${w})` : ""}`, inkHint: "Drag on the picture to draw. The student sees the lines and can go on working" });
+  Object.assign(TXT.th, {
+    poTitle: "แบบสำรวจ", poNew: "ถามนักเรียน", poGot: (n, m) => `ตอบแล้ว ${n} จาก ${m} เครื่อง`, poDone: n => `ปิดแล้ว ตอบ ${n} เครื่อง`, poShow: "ผลคำตอบ", poEnd: "ปิดคำถาม", poDel: "ลบ", poDelQ: "ลบคำถามนี้และคำตอบทั้งหมดไหม", poClose: "ปิดหน้าต่าง",
+    poWait: "ยังไม่ตอบ", poOld: "ถามไม่ได้ agent เก่าเกินไปหรือห้ามควบคุม", poWhich: "คำถาม", poQ: "คำถาม", poOpts: "คำตอบให้เลือก", poAns: n => `คำตอบที่ ${n}`, poMore: "เพิ่มคำตอบ", poRes: "ให้นักเรียนเห็นผลเมื่อปิดคำถาม", poAsk: "ถาม",
+    poHint: "คำถามเปิดขึ้นบนหน้าจอนักเรียนเอง คุณเห็นว่าเครื่องไหนตอบอะไร และนักเรียนรู้ว่าคุณเห็น",
+    poErr: { "no question": "ยังไม่ได้เขียนคำถาม", answers: "ต้องมีคำตอบ 2 ถึง 6 ข้อ", same: "มีคำตอบซ้ำกัน", "too long": "ข้อความยาวเกินไป", open: "ยังมีคำถามที่เปิดอยู่ ปิดก่อน" },
+  });
+  Object.assign(TXT.en, {
+    poTitle: "Polls", poNew: "Ask the students", poGot: (n, m) => `${n} of ${m} answered`, poDone: n => `Closed, ${n} answered`, poShow: "Results", poEnd: "End poll", poDel: "Delete", poDelQ: "Delete this question and all its answers?", poClose: "Close",
+    poWait: "No answer yet", poOld: "Cannot be asked, their agent is too old or does not allow control", poWhich: "Question", poQ: "Question", poOpts: "Answers to choose from", poAns: n => `Answer ${n}`, poMore: "Add an answer", poRes: "Students see the result when the poll ends", poAsk: "Ask",
+    poHint: "The question opens on the students' screens by itself. You see which computer answered what, and the students are told so.",
+    poErr: { "no question": "Write a question first", answers: "It needs 2 to 6 answers", same: "Two answers are the same", "too long": "The text is too long", open: "Another poll is still open. End it first" },
+  });
   // the file manager. man: what it shows, null: closed. clip: copied or cut, on one computer only
   let man = null, clip = null;
   const mWhy = w => t().fmWhy[w] || w;
@@ -4366,6 +4435,9 @@
     if (b.dataset.key === "wflip") return flipWeb();
     if (b.dataset.key === "wedit") return openWeb();
     if (b.dataset.key === "chflip") return chatFlip();
+    if (b.dataset.key === "ponew") return openPoll();
+    if (b.dataset.key === "poshow") return openPolls();
+    if (b.dataset.key === "poend") return endPoll(pollNow().last.id);
     if (b.dataset.key === "hlowall") return post("/chat/hand", { all: true });
     if (b.dataset.key === "snew") return openSched("snew", "all:");
     const [kind, gid] = cut(b.dataset.key);
@@ -4492,7 +4564,7 @@
       }
       pin = typeof j.pin === "string" ? j.pin : "";
       joinKey = typeof j.join_key === "string" ? j.join_key : "";
-      serverIp = typeof j.ip === "string" ? j.ip : "";
+      serverIp = typeof j.ip === "string" ? j.ip : ""; agentPort = Number(j.port) || 8080;
       authState = j.setup_needed ? "setup" : j.logged_in ? "in" : "login";
     } else if (authState === "unknown") {
       authState = "login"; gateErr = "errNet";
@@ -4536,7 +4608,7 @@
   const serverHost = () => /^(localhost|127\.|\[?::1)/.test(location.hostname) || !location.hostname ? serverIp || "<server-ip>" : location.hostname;
   function agentCmd(prog, host, id) {
     const q = id.replace(/["'`$\\%]/g, "").trim();
-    return `${prog} --host ${host} --pin ${pin || "<pin>"} --join-key ${joinKey || "<join key>"}${q ? ` --id ${/^[\w.-]+$/.test(q) ? q : `"${q}"`}` : ""}`;
+    return `${prog} --host ${host}${agentPort === 8080 ? "" : ` --port ${agentPort}`} --pin ${pin || "<pin>"} --join-key ${joinKey || "<join key>"}${q ? ` --id ${/^[\w.-]+$/.test(q) ? q : `"${q}"`}` : ""}`;
   }
   function addCmds() {
     const host = $("nhost").value.replace(/[^\w.:\[\]-]/g, "") || "<server-ip>", id = $("nid").value;
@@ -4723,6 +4795,97 @@
   });
   $("chclose").addEventListener("click", () => $("chdlg").close());
   $("chdlg").addEventListener("close", () => { if ($("chdlg").open) return; const b = chId !== null && keyBtn("chat:" + chId); chId = null; clearTimeout(chTimer); if (b) b.focus(); });
+  // ---- polls. poId: the one on the screen, null: closed
+  let poId = null, poList = [];
+  const poOf = id => { const l = pollNow() && pollNow().last; return l && l.id === id ? l : poList.find(p => p.id === id); };
+  function poShow() {
+    if (poId === null) return;
+    const T = t(), p = poOf(poId);
+    if (!p) return;
+    const n = Object.keys(p.votes).length, names = ids => ids.map(labelOf).sort((a, b) => a.localeCompare(b, lang, { numeric: true })).join(", ");
+    $("poq").textContent = p.q;
+    $("poinfo").textContent = `${pollSay(p)} · ${p.by} · ${srvTime(p.at, true)}`;
+    setHTML($("posums"), p.opts.map((o, i) => {
+      const pc = n ? Math.round(p.sums[i] / n * 100) : 0, who = Object.keys(p.votes).filter(k => p.votes[k] === i);
+      return `<div><p class="top">${esc(o)}<span>${p.sums[i]} (${pc}%)</span></p><div class="bar" aria-hidden="true"><i style="width:${pc}%"></i></div>${who.length ? `<p class="small">${esc(names(who))}</p>` : ""}</div>`;
+    }).join("") + (p.wait.length ? `<p class="small">${esc(`${T.poWait}: ${names(p.wait)}`)}</p>` : "") + (p.old.length ? `<p class="small">${esc(`${T.poOld}: ${names(p.old)}`)}</p>` : ""));
+    $("powhich").hidden = poList.length < 2;
+    $("posell").textContent = T.poWhich;
+    setHTML($("posel"), poList.map(x => opt(x.id, `${srvTime(x.at, true)} · ${x.q.length > 60 ? x.q.slice(0, 60) + "…" : x.q}`)).join(""));
+    $("posel").value = poId;
+    $("poend").hidden = !!p.ended; $("poend").textContent = T.poEnd; $("podel").textContent = T.poDel; $("poclose").textContent = T.poClose;
+  }
+  async function poLoad() {
+    try {
+      const r = await fetch("/polls", { cache: "no-store" }), j = r.ok ? await r.json() : null;
+      if (j && Array.isArray(j.polls)) poList = j.polls;
+    } catch (e) {}
+    poShow();
+  }
+  function openPolls() {
+    const l = pollNow() && pollNow().last;
+    if (!l) return;
+    poId = l.id; poList = [l]; $("poerr").textContent = "";
+    poShow(); $("podlg").showModal(); $("poclose").focus(); poLoad();
+  }
+  async function endPoll(id) {
+    busy.add("poll"); render();
+    const r = await post("/poll/end", { id });
+    busy.delete("poll");
+    const l = pollNow() && pollNow().last;
+    if (r.ok && l && l.id === id) l.ended = Date.now();
+    else if (!r.ok && poId !== null) $("poerr").textContent = t().wkNo();
+    else if (!r.ok) notice = { key: "wkNo", id: "", bad: true };
+    render();
+    if (poId !== null) { await poLoad(); $("poclose").focus(); } else { const b = keyBtn("poshow"); if (b) b.focus(); }
+  }
+  $("posel").addEventListener("change", () => { poId = $("posel").value; $("poerr").textContent = ""; poShow(); });
+  $("poend").addEventListener("click", () => endPoll(poId));
+  $("poclose").addEventListener("click", () => $("podlg").close());
+  $("podel").addEventListener("click", async () => {
+    const T = t(), p = poOf(poId);
+    if (!p || !await ask({ title: T.poDelQ, body: p.q, yes: T.poDel, no: T.rmNo, back: () => $("podel") })) return;
+    const r = await post("/poll/delete", { id: p.id });
+    if (!r.ok && r.status !== 404) { $("poerr").textContent = T.wkNo(); return; }
+    $("podlg").close();
+  });
+  $("podlg").addEventListener("close", () => { if ($("podlg").open) return; poId = null; const b = keyBtn("poshow") || keyBtn("ponew"); if (b) b.focus(); });
+  // a new one
+  const pnOpts = () => [...$("ponopts").querySelectorAll("input")];
+  function pnMore(focus) {
+    const n = pnOpts().length + 1, i = document.createElement("input");
+    i.type = "text"; i.maxLength = 100; i.setAttribute("aria-label", t().poAns(n)); i.placeholder = t().poAns(n);
+    $("ponopts").append(i); $("pnmore").hidden = n >= 6;
+    if (focus) i.focus();
+  }
+  function openPoll() {
+    const T = t();
+    $("pnq").textContent = T.poNew; $("pntextl").textContent = T.poQ; $("pnoptsl").textContent = T.poOpts; $("pnmore").textContent = `+ ${T.poMore}`;
+    $("pnwhol").textContent = T.schWho; $("pnshowl").textContent = T.poRes; $("pnhint").textContent = T.poHint;
+    $("pncancel").textContent = T.mCancel; $("pnsend").textContent = T.poAsk; $("pnsend").disabled = false; $("pnerr").textContent = "";
+    $("pntext").value = ""; $("ponopts").replaceChildren(); $("pnshow").checked = false;
+    for (let i = 0; i < 3; i++) pnMore();
+    whoOptions($("pnwho"), "all:");
+    $("pndlg").showModal(); $("pntext").focus();
+  }
+  $("pnmore").addEventListener("click", () => pnMore(true));
+  $("pncancel").addEventListener("click", () => $("pndlg").close());
+  $("pndlg").addEventListener("close", () => { if ($("pndlg").open) return; const b = keyBtn("ponew") || keyBtn("poshow"); if (b) b.focus(); });
+  $("pnform").addEventListener("submit", async e => {
+    e.preventDefault();
+    const T = t(), q = $("pntext").value, opts = pnOpts().map(i => i.value.trim()).filter(Boolean), [kind, id] = cut($("pnwho").value);
+    const bad = (w, el) => { $("pnerr").textContent = T.poErr[w] || T.wkNo(); el.focus(); };
+    if (!q.trim()) return bad("no question", $("pntext"));
+    if (opts.length < 2) return bad("answers", pnOpts().find(i => !i.value.trim()));
+    if (new Set(opts).size < opts.length) return bad("same", pnOpts()[0]);
+    $("pnsend").disabled = true;
+    const r = await post("/poll", { q, opts, show: $("pnshow").checked, ...(kind === "all" ? { all: true } : kind === "group" ? { group: id } : { id }) });
+    $("pnsend").disabled = false;
+    if (!r.ok) return bad(r.error, $("pnsend"));
+    // shown at once, the server's own numbers follow within a second
+    if (pollNow()) lastDt.polls = { n: lastDt.polls.n + 1, last: { id: r.j.id, q, opts, kind, target: id, to: "", by: "", at: Date.now(), ended: 0, show: false, sums: opts.map(() => 0), votes: {}, wait: [], old: [] } };
+    render(); $("pndlg").close();
+  });
   // ---- updates, for administrators
   let upD = null, upNew = [], upTimer = 0, upBusy = false;
   const upSys = b => `${{ windows: "Windows", macos: "macOS", linux: "Linux" }[b.os] || b.os} ${b.arch}`;
