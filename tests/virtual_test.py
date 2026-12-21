@@ -50,6 +50,12 @@ def until(f, s=10):
 def picture(path):
     c = http.client.HTTPSConnection("127.0.0.1", HTTP, context=TLS, timeout=10); c.request("GET", path, headers={"Cookie": adm}); r = c.getresponse(); d = r.read(); c.close()
     return d if r.status == 200 else b""
+def font(p):                                 # before logging in, as the login page needs it too
+    c = http.client.HTTPSConnection("127.0.0.1", HTTP, context=TLS, timeout=10); c.request("GET", p); r = c.getresponse(); return r.status, r.getheader("Content-Type"), r.read()
+FD = os.path.join(BUILD, "..", "dashboard", "fonts"); fs = sorted(f for f in os.listdir(FD) if f.endswith(".woff2"))
+page = open(os.path.join(FD, "..", "index.html"), encoding="utf8").read()
+check("fonts: all served as they are, and used by the page", len(fs) == 6 and all(font("/fonts/" + f) == (200, "font/woff2", open(os.path.join(FD, f), "rb").read()) and f"/fonts/{f}" in page for f in fs), fs)
+check("fonts: nothing else is", all(font(p)[0] != 200 for p in ("/fonts/", "/fonts/.woff2", "/fonts/LICENSE.txt", "/fonts/../index.html", "/fonts/..%2f..%2fauth.json", "/fonts/../../auth.json", "/fonts/x.woff2")))
 def pcs(): return {m["id"]: m for m in call(adm, "/snapshot")[1]["machines"]}
 def control(i, a, text=""): return call(adm, "/control", {"id": i, "action": a, "text": text})
 def app(**o): return call(adm, "/app", {"id": "A-01", **o})

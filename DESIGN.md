@@ -45,8 +45,9 @@ Status is a dot and a word, never colour alone: green normal, amber watch, red c
 
 ## Type
 
-IBM Plex Sans, then IBM Plex Sans Thai, Noto Sans Thai and the system's font. The fonts are used when the viewing computer
-has them; they are not in the repository, and a classroom may have no internet to download them.
+IBM Plex Sans, then IBM Plex Sans Thai (OFL), in 400, 600 and 700. A computer that has them installed uses its own; the
+others get them from the server (`dashboard/fonts/`), so no internet is needed. Noto Sans Thai and the system's font are
+only there in case that fails.
 Page heading 25 px, section heading 17 to 18 px, body 15 px, buttons 14 px, secondary text 13 to 14 px.
 
 ## Layout

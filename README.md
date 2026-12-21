@@ -365,6 +365,8 @@ The menu on the left has seven pages:
 - **Several:** tick them in the list. The bar above the list says whom its buttons apply to: the ticked computers, else
   the group whose tab is open, else all computers.
 - **Icons** say what they are when they are pointed at or reached with the keyboard.
+- **Font:** IBM Plex Sans and IBM Plex Sans Thai. Browsers get them from the server (`dashboard/fonts/`, about 320 KB) when
+  the computer does not have them, so keep that folder beside `index.html`. No internet is needed.
 - The result of an action appears at the bottom right. The page stays where it is.
 
 ## Managing computers
