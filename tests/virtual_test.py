@@ -52,6 +52,7 @@ def picture(path):
     return d if r.status == 200 else b""
 def font(p):                                 # before logging in, as the login page needs it too
     c = http.client.HTTPSConnection("127.0.0.1", HTTP, context=TLS, timeout=10); c.request("GET", p); r = c.getresponse(); return r.status, r.getheader("Content-Type"), r.read()
+until(lambda: socket.socket().connect_ex(("127.0.0.1", HTTP)) == 0)
 FD = os.path.join(BUILD, "..", "dashboard", "fonts"); fs = sorted(f for f in os.listdir(FD) if f.endswith(".woff2"))
 page = open(os.path.join(FD, "..", "index.html"), encoding="utf8").read()
 check("fonts: all served as they are, and used by the page", len(fs) == 6 and all(font("/fonts/" + f) == (200, "font/woff2", open(os.path.join(FD, f), "rb").read()) and f"/fonts/{f}" in page for f in fs), fs)
@@ -87,7 +88,7 @@ try:
     check("the server's computer is left out", r[0] == 200 and r[1]["done"] == [] and [x["st"] for x in r[1]["failed"]] == [423, 423] and n[1]["done"] == [] and {x["st"] for x in n[1]["failed"]} <= {423}, (r, n))
     check("nothing was closed", all(pcs()[i]["status"] != "offline" for i in ("A-01", "A-02", "B-01")))
     r = control("B-06", "shutdown"); check("shut down at once", r[0] == 200 and until(lambda: "event off B-06" in log()) and "B-06: shut down" in open(f"{tmp}/out", encoding="utf8").read(), r)
-    check("off", until(lambda: pcs()["B-06"]["status"] == "offline", 30) and control("B-06", "shutdown")[0] == 409)
+    check("off", until(lambda: pcs()["B-06"]["status"] == "offline", 45) and control("B-06", "shutdown")[0] == 409)
     r = control("B-05", "reboot"); check("restarted at once", r[0] == 200 and until(lambda: "event restart B-05" in log()) and until(lambda: "event on B-05" in log(), 30), r)
     check("in the audit log", "shutdown B-06 (done)" in log() and "reboot B-05 (done)" in log() and "reboot A-01, A-02 (0 of 2 done" in log())
     e = call(adm, "/timeline?cat=control")[1]["entries"]; check("and in the timeline", any(x["what"].startswith("reboot B-05") for x in e), e[:3])

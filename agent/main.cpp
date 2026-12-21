@@ -10,6 +10,7 @@
 #include "metric.hpp"
 #include "pin.hpp"
 #include "keystore.hpp"
+#include "autostart.hpp"
 #include "stream.hpp"
 #include "desk.hpp"
 #include "lock.hpp"
@@ -34,9 +35,11 @@
 #include "common/keys.hpp"
 #include "common/exedir.hpp"
 #include <ixwebsocket/IXSocketTLSOptions.h>
+#include <filesystem>
 #include <fstream>
 #include <mutex>
 #include <string>
+#include <vector>
 #include <stdexcept>
 #ifdef _WIN32
   constexpr const char* osname="windows";
@@ -74,7 +77,11 @@ int main(int argc, char *argv[]) {
   bool no_remote=false;                  // --no-remote: refuse the full-resolution view
   bool no_control=false;                 // --no-control: refuse messages, locking, shutdown, blocking programs, mouse and keyboard
   [[maybe_unused]] bool no_web_setup=false;   // --no-web-setup: does not point windows at the website filter by itself
+  bool no_autostart=false,background=false;   // --no-autostart: is not started by itself. --background: it was
+  std::vector<std::string> rest;         // for the next start by itself: all but the secrets and what depends on the folder
   for (int i=1;i<argc;i++) {
+    const int from=i;
+    bool keep=true;
     if (std::string(argv[i])=="--server"&&i+1<argc) surl=argv[++i];
     else if (std::string(argv[i])=="--id"&&i+1<argc) {
       if (std::strlen(argv[i+1])<=100) {id=argv[++i]; id_given=true;}
@@ -91,9 +98,10 @@ int main(int argc, char *argv[]) {
       }
     }
     else if (std::string(argv[i])=="--host"&&i+1<argc) host=argv[++i];
-    else if (std::string(argv[i])=="--pin"&&i+1<argc) pin=argv[++i];
-    else if (std::string(argv[i])=="--join-key"&&i+1<argc) joinkey=argv[++i];
+    else if (std::string(argv[i])=="--pin"&&i+1<argc) {pin=argv[++i]; keep=false;}
+    else if (std::string(argv[i])=="--join-key"&&i+1<argc) {joinkey=argv[++i]; keep=false;}
     else if (std::string(argv[i])=="--join-key-file"&&i+1<argc) {
+      keep=false;
       // on the server pc itself: the join key from the server's agents.json
       std::ifstream f(argv[++i]);
       json jf=json::parse(f,nullptr,false);
@@ -103,17 +111,27 @@ int main(int argc, char *argv[]) {
       }
       joinkey=jf["join_key"].get<std::string>();
     }
-    else if (std::string(argv[i])=="--key-file"&&i+1<argc) keyfile=argv[++i];
+    else if (std::string(argv[i])=="--key-file"&&i+1<argc) {keyfile=std::filesystem::absolute(argv[++i]).string(); keep=false;}
     else if (std::string(argv[i])=="--no-view") no_view=true;
     else if (std::string(argv[i])=="--no-control") no_control=true;
     else if (std::string(argv[i])=="--no-remote") no_remote=true;
     else if (std::string(argv[i])=="--no-web-setup") no_web_setup=true;
+    else if (std::string(argv[i])=="--no-autostart") no_autostart=true;
+    else if (std::string(argv[i])=="--background") {background=true; keep=false;}
     else if (std::string(argv[i])=="--monitor"&&i+1<argc) set_monitor(argv[++i]);
     else if (std::string(argv[i])=="--pin-file"&&i+1<argc) {
       // on the server pc itself: take the pin from the server's certificate file
       std::string err;
+      keep=false;
       if (!pin_from_cert_file(argv[++i],pin,err)) {std::cerr<<"Error: "<<err<<'\n'; return 2;}
     }
+    if (keep) rest.insert(rest.end(),argv+from,argv+i+1);
+  }
+  if (background) hide_console();
+  Single single(keyfile);
+  if (!single.wait(5000)) {
+    std::cerr<<"Error: the agent is running on this computer already. End it first to start it with other options.\n";
+    return 4;
   }
   // updates from the server (README "Updates")
   std::atomic<bool> authed{false},fresh{false};   // fresh: start again, as the new program
@@ -122,7 +140,7 @@ int main(int argc, char *argv[]) {
       ws.send(json{{"type","update_done"},{"ok",why.empty()},{"why",why}}.dump());
       if (why.empty()) {std::this_thread::sleep_for(std::chrono::milliseconds(500)); fresh=true; r=0;}
     });
-  if (!updater.start()) {Updater::again(argv); return 1;}
+  if (!updater.start()) {single.release(); Updater::again(argv); return 1;}
   // the server is only trusted with its certificate pin (shown in the server window and log)
   if (pin.empty()) {
     std::cerr<<"Error: --pin is missing. Copy it from the server window or the server log\n"
@@ -158,12 +176,13 @@ int main(int argc, char *argv[]) {
   }
 #ifdef _WIN32
   if (const std::string why=no_control||no_web_setup?"":web_needs_admin(host);!why.empty()) {
-    // after an update from the server it goes on: nobody is there to start it again
-    std::cerr<<(updater.updated()?"Warning: ":"Error: ")<<why<<".\n"
+    // after an update from the server or when started by itself it goes on: nobody is there to start it again
+    const bool on=updater.updated()||background;
+    std::cerr<<(on?"Warning: ":"Error: ")<<why<<".\n"
                "       Start the agent once as administrator (right-click, Run as administrator) while the\n"
                "       website filter is on. After that it needs no administrator rights.\n"
                "       --no-web-setup starts it without the website filter.\n";
-    if (!updater.updated()) {ix::uninitNetSystem(); return 3;}   // 3: a start script can ask for the rights
+    if (!on) {ix::uninitNetSystem(); return 3;}   // 3: a start script can ask for the rights
   }
 #endif
   std::string pem,info;
@@ -171,7 +190,7 @@ int main(int argc, char *argv[]) {
     pin_result pr=fetch_pinned_cert(host,std::atoi(port.c_str()),pin,pem,info);
     if (pr==pin_result::ok) break;
     std::cerr<<(pr==pin_result::mismatch?"Error: NOT connecting: ":"Waiting for the server: ")<<info<<'\n';
-    for (int k=0;k<3;k++) if (updater.tick(false)) {ix::uninitNetSystem(); Updater::again(argv); return 1;}
+    for (int k=0;k<3;k++) if (updater.tick(false)) {ix::uninitNetSystem(); single.release(); Updater::again(argv); return 1;}
     for (int k=0;k<30&&r;k++) std::this_thread::sleep_for(std::chrono::milliseconds(100));
   }
   if (!r) {ix::uninitNetSystem(); return 0;}
@@ -233,6 +252,10 @@ int main(int argc, char *argv[]) {
   Receiver receiver([&ws](const std::string&f,uint64_t at){ws.send(json{{"type","file_get"},{"f",f},{"at",at}}.dump());},file_done,desk_notify);
   // the file manager, with the student's rights
   Filer filer([&ws](const std::string&s){ws.send(s);},[&ws](const std::string&s){ws.sendBinary(s);},to_trash);
+  // the server's own computer is left out: its agent is for trying things out, and the server does not start there by itself
+  for (const std::string&a:{std::string("--background"),std::string("--pin"),pin}) rest.push_back(a);
+  if (keyfile!=exe_dir()+"/agent.key") {rest.push_back("--key-file"); rest.push_back(keyfile);}
+  Autostart autostart(no_control?"no-control":no_autostart?"no-autostart":host.rfind("127.",0)==0||host=="localhost"?"own":"",keyfile,rest);
   const std::string focus_no=focus_cannot();   // asked once: from the focus thread after this
 #ifdef _WIN32
   WebSet webset(host,pin,no_control?"no-control":no_web_setup?"no-web-setup":"",[&ws](const json&a){ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));});
@@ -263,6 +286,7 @@ int main(int argc, char *argv[]) {
     a["files"]=true;                        // takes files, or says why not
     a["desk"]=!no_control;                  // has the student's page
     a["poll"]=!no_control;                  // which shows polls too
+    a["autostart"]=true;                    // can be told to start by itself, or says why not
 #ifdef _WIN32
     a["web_setup"]=webset.state();          // is it set up for the website filter
 #endif
@@ -328,6 +352,7 @@ int main(int argc, char *argv[]) {
           if (nk.key.empty()||!save_key(keyfile,nk)) {std::cerr<<"Error: cannot save the new key to "<<keyfile<<"; keeping the old one\n"; break;}
           sk=nk;
           ws.send(json{{"type","rekeyed"},{"sig",hmac_hex(sk.key,msg_rekey(nonce,id))}}.dump());
+          autostart.keep_key();
           std::cout<<"Key rotated\n";
         } else if (type=="denied") {
           authed=false;
@@ -373,6 +398,11 @@ int main(int argc, char *argv[]) {
           // where to is never the server's choice: always to this one, which is pinned
           if (authed) webset.run(m.contains("http")&&m["http"].is_number_unsigned()&&m["http"].get<uint64_t>()<65536?m["http"].get<int>():8081);
 #endif
+        } else if (type=="autostart") {
+          if (!authed||!m.contains("on")||!m["on"].is_boolean()) break;
+          json a=autostart.set(m["on"].get<bool>());
+          a["type"]="autostart";
+          ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));
         } else if (type=="ask_ack") {
           if (authed) page.ack(m);
         } else if (type=="restart") {
@@ -507,6 +537,6 @@ int main(int argc, char *argv[]) {
   ws.stop();
   set_lock(false);
   ix::uninitNetSystem();
-  if (fresh) {Updater::again(argv);}
+  if (fresh) {single.release(); Updater::again(argv);}
   return refused?3:0;
 }

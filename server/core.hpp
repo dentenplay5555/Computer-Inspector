@@ -51,6 +51,7 @@ struct mah {
   std::string ws_ca;                         // certificate for the blocked page: "" is off, no, ff: firefox was not restarted since, ok
   std::string ws,ws_why; bool ws_guard=false;   // set up for the filter: "" is no windows, old, own, no, todo, run, bad or ok
   bool web=false;          // it looks up names through the website filter
+  std::string as,as_why;   // does its agent start by itself: "" is not known, old, own, on, off
   bool helper=false;       // its helper is connected (remote terminal)
   bool wake=false;         // its hardware address is known (Wake on LAN)
   bool svc=false;          // its helper can manage services
@@ -215,7 +216,7 @@ private:
   void send_stream(const std::string&id,bool on,int fps,int q,int w);  // call without mu_
   // tries: sign-in attempts on this connection; one that has not signed in after 10 s is closed
   struct prog {std::string sha,os,arch,why;};   // a program that can be updated. why: what is in the way
-  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false,svc=false; prog self; std::string side; bool desk=false,poll=false,focus=false; int64_t ask_at=0; int asks=0;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager. svc: a helper that knows the services
+  struct conn {std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false,svc=false; prog self; std::string side; bool desk=false,poll=false,focus=false; int64_t ask_at=0; int asks=0; bool autostart=false;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager. svc: a helper that knows the services
   std::map<const void*,conn> conns_;  // agent connections, guarded by mu_
   std::unique_ptr<agent_keys> keys_;  // agents.json; has its own lock
   std::unique_ptr<auth> auth_;        // auth.json, sessions, audit.log; has its own lock
@@ -288,6 +289,11 @@ private:
   void web_head(const std::string&id,const nlohmann::json&j);
   // tells the agents to begin. ids: these, or all that need it when empty. returns how many. without mu_
   int push_webset(const std::vector<std::string>&ids,bool again,bool retry=false);
+  // agents that start by themselves (README "Starting by itself")
+  std::atomic<bool> autostart_{true};        // saved
+  struct starter {bool old=false,on=false; std::string why;};
+  std::map<std::string,starter> starts_;     // guarded by mu_, memory only: what the agents said
+  void push_autostart(const std::string&only);   // "": to all. call without mu_
   std::mutex push_mu_;
   outbox out_;                               // files for the computers; has its own lock
   void push_files(const std::vector<std::string>&ids);   // tells their agents which files wait for them. call without mu_

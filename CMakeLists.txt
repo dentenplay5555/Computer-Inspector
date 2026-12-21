@@ -197,6 +197,7 @@ add_executable(agent
   agent/metric.cpp
   agent/pin.cpp
   agent/keystore.cpp
+  agent/autostart.cpp
   agent/receive.cpp
   agent/netid.cpp
   agent/page.cpp
