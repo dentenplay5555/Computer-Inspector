@@ -2778,6 +2778,21 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     head["Content-Type"]="text/html; charset=utf-8";
     return std::make_shared<ix::HttpResponse>(200,"OK",ix::HttpErrorCode::Ok,head,by);
   }
+  if (!post&&u.rfind("/fonts/",0)==0) {
+    // for computers without the dashboard's font. only these names, so nothing else can be read
+    static const std::set<std::string> have={"IBMPlexSans-Regular","IBMPlexSans-SemiBold","IBMPlexSans-Bold","IBMPlexSansThai-Regular","IBMPlexSansThai-SemiBold","IBMPlexSansThai-Bold"};
+    const std::string f=u.substr(7), ext=".woff2";
+    std::string by;
+    if (f.size()>ext.size()&&f.compare(f.size()-ext.size(),ext.size(),ext)==0&&have.count(f.substr(0,f.size()-ext.size()))) {
+      std::queue<std::string> tried;
+      const std::string path=find_dash(tried);
+      if (!path.empty()) by=read_f(path.substr(0,path.rfind('/'))+"/fonts/"+f);
+    }
+    if (by.empty()) return reply(404,"Not Found",{{"error","no such font"}});
+    head["Content-Type"]="font/woff2";
+    head["Cache-Control"]="public, max-age=2592000";
+    return std::make_shared<ix::HttpResponse>(200,"OK",ix::HttpErrorCode::Ok,head,by);
+  }
   if (!post&&u=="/me") {
     json me={{"local",is_local(ip)},{"logged_in",in},{"setup_needed",!auth_->has_password()}};
     me["need_name"]=auth_->accounts().size()>1;
