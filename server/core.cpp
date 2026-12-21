@@ -202,7 +202,7 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
       {"id",m.id},{"ip",m.ip},{"os",m.os},
       {"status",status_of(m,n)},
       {"cpu",m.cpu},{"ram",m.ram},{"disk",m.disk},
-      {"rx",m.rx},{"tx",m.tx},{"maint",m.maint?json(m.maint_text):json()},{"look",m.look},{"health",m.health},{"crashes",m.crashes},{"hangs",m.hangs},{"crash_at",m.crash_at},
+      {"rx",m.rx},{"tx",m.tx},{"maint",m.maint?json(m.maint_text):json()},{"look",m.look},{"sw",m.sw},{"health",m.health},{"crashes",m.crashes},{"hangs",m.hangs},{"crash_at",m.crash_at},
       {"age",n-m.l_s},
       {"abn",h.abnormal(m.id,n)},
       {"learn",h.learning(m.id,n)},
@@ -433,6 +433,7 @@ bool core::start(std::string&err) {
   polls_.open(exe_dir()+"/polls.json");
   lessons_.open(exe_dir()+"/lessons.json");
   inv_.open(exe_dir()+"/inventory.json");
+  sw_.open(std::filesystem::u8path(exe_dir()));
   load_crashes();
   // the report of a class session has what teachers did: "name (address)" in the log
   auth_->heard=[this](const std::string&by,const std::string&what){
@@ -564,13 +565,13 @@ void core::loop() {
     std::vector<mah> snp=machines();
     {
       const auto hs=helpers();
-      std::set<std::string> fs,sv,ma,lo;
-      {std::lock_guard<std::mutex> lock(mu_); for (auto&[k,c]:conns_) if (c.authed) {if (c.fs) fs.insert(c.id); if (c.svc) sv.insert(c.id); if (c.look) lo.insert(c.id);} for (auto&[k,v]:macs_) ma.insert(k);}
-      for (auto&m:snp) {m.helper=hs.count(m.id)>0; m.fs=fs.count(m.id)>0; m.hfs=fs.count(hp::key_id(m.id))>0; m.svc=sv.count(hp::key_id(m.id))>0; m.wake=ma.count(m.id)>0; m.look=lo.count(m.id)>0;}
+      std::set<std::string> si,fs,sv,ma,lo;
+      {std::lock_guard<std::mutex> lock(mu_); for (auto&[k,c]:conns_) if (c.authed) {if (c.fs) fs.insert(c.id); if (c.svc) sv.insert(c.id); if (c.sw) si.insert(c.id); if (c.look) lo.insert(c.id);} for (auto&[k,v]:macs_) ma.insert(k);}
+      for (auto&m:snp) {m.helper=hs.count(m.id)>0; m.fs=fs.count(m.id)>0; m.hfs=fs.count(hp::key_id(m.id))>0; m.svc=sv.count(hp::key_id(m.id))>0; m.sw=si.count(hp::key_id(m.id))>0; m.wake=ma.count(m.id)>0; m.look=lo.count(m.id)>0;}
     }
     int64_t n=now_ms();
     watch_pcs(snp,n);
-    inv_tick();
+    inv_tick(); sw_tick();
     std::vector<mrow> rows;
     rows.reserve(snp.size());
     for (const auto&m:snp) {
@@ -675,6 +676,7 @@ void core::loop() {
       {lesson l; sn["lesson"]=lessons_.running(l)?lessons::say(l,false):json();}
       std::error_code ec;
       const auto sz=std::filesystem::file_size(exe_dir()+"/audit.log",ec);
+      sn["sw"]=sw_.rev();
       sn["log"]=ec?0:(uint64_t)sz;           // grows: there is something new for the timeline
       std::string pl=sn.dump(-1,' ',false,json::error_handler_t::replace);
       // teachers: without wrong passwords and removed computers, which are for the others
@@ -1654,6 +1656,28 @@ void core::load_crashes() {
   }
   std::lock_guard<std::mutex> lock(mu_);
   bad_=std::move(m);
+}
+void core::sw_ended(const software::end&e) {
+  const std::string what=std::string(e.j.op=="remove"?"software removed: ":"software installed: ")+e.j.it.name+" on "+e.pc+(e.why.empty()?"":" did not work: "+e.why.substr(0,200));
+  if (auth_) auth_->audit("server",e.why.empty()?what:"software: "+e.j.it.name+" on "+e.pc+": "+(e.j.op=="remove"?"removing":"installing")+" did not work: "+e.why.substr(0,200));
+  if (!e.why.empty()) return;
+  // what is there now
+  std::shared_ptr<ix::WebSocket> to;
+  if (wsr_) for (const auto&c:wsr_->getClients()) {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto i=conns_.find(c.get()); if (i!=conns_.end()&&i->second.authed&&i->second.look&&!i->second.helper&&i->second.id==e.pc) {to=c; break;}
+  }
+  if (to) to->send(json{{"type","look"},{"n",0},{"what","inv"}}.dump());
+}
+void core::sw_tick() {
+  std::map<std::string,std::pair<std::string,std::string>> here; std::map<std::string,std::shared_ptr<ix::WebSocket>> hs=helpers();
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    for (auto&[id,c]:hs) {auto i=conns_.find(c.get()); if (i!=conns_.end()&&i->second.sw&&!removed_.count(id)) here[id]={i->second.self.os,i->second.nonce};}
+  }
+  std::vector<software::end> ended;
+  for (auto&o:sw_.tick(now_ms(),here,ended)) hs[o.pc]->send(o.msg.dump(-1,' ',false,json::error_handler_t::replace));
+  for (auto&e:ended) sw_ended(e);
 }
 void core::inv_tick() {
   std::shared_ptr<ix::WebSocket> to;
@@ -2897,7 +2921,7 @@ void core::helper_msg(ix::WebSocket&ws,const std::string&,const std::string&id,c
   auto str=[&](const char*k){return j.contains(k)&&j[k].is_string()?j[k].get<std::string>():std::string();};
   const std::string pc=id.substr(0,id.size()-hp::key_id("").size());
   if (type=="can") {
-    {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()&&j.contains("files")&&j["files"]==true) {it->second.files=1; it->second.fs=true; it->second.svc=j.contains("services")&&j["services"]==true;}}
+    {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()&&j.contains("files")&&j["files"]==true) {it->second.files=1; it->second.fs=true; it->second.svc=j.contains("services")&&j["services"]==true; it->second.sw=j.contains("install")&&j["install"]==true;}}
     upd_head(ws,j);
     return push_files({pc});
   }
@@ -2910,6 +2934,17 @@ void core::helper_msg(ix::WebSocket&ws,const std::string&,const std::string&id,c
     if (!j.contains("at")||!j["at"].is_number_unsigned()) return;
     const std::string p=out_.piece(pc,true,str("f"),j["at"].get<uint64_t>(),now_ms());
     if (!p.empty()) ws.sendBinary(p);
+    return;
+  }
+  if (type=="sw_get") {
+    if (!j.contains("at")||!j["at"].is_number_unsigned()) return;
+    const std::string p=sw_.piece(pc,str("job"),j["at"].get<uint64_t>());
+    if (!p.empty()) ws.sendBinary(p);
+    return;
+  }
+  if (type=="sw_done") {
+    software::end e;
+    if (sw_.ended(pc,str("job"),j.contains("ok")&&j["ok"]==true?"":str("why").empty()?"failed":str("why").substr(0,500),str("note").substr(0,40),now_ms(),e)) sw_ended(e);
     return;
   }
   if (type=="file_done") return file_ended(pc,true,str("f"),j.contains("ok")&&j["ok"]==true?"":str("why").empty()?"failed":str("why").substr(0,200));
@@ -2982,13 +3017,13 @@ static bool soon(const std::string&date,const std::string&time) {
 // who may do what: the lowest role for a path. what is not here is for administrators, so
 // something new is never open by accident. the same table is in README "Accounts ..."
 static int role_for(bool post,const std::string&path) {
-  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/files",TEACHER},{"/inventory",STAFF},{"/polls",TEACHER},{"/lessons",TEACHER},{"/layout.json",TEACHER}};
+  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/files",TEACHER},{"/inventory",STAFF},{"/software",STAFF},{"/polls",TEACHER},{"/lessons",TEACHER},{"/layout.json",TEACHER}};
   static const std::map<std::string,int> POST={
     {"/logout",TEACHER},{"/password",TEACHER},
     {"/watch",TEACHER},{"/unwatch",TEACHER},{"/thumbs",TEACHER},{"/control",TEACHER},{"/programs",TEACHER},
     {"/file",TEACHER},{"/file/data",TEACHER},{"/file/cancel",TEACHER},{"/wake",TEACHER},
     {"/chat/get",TEACHER},{"/chat/say",TEACHER},{"/chat/file",TEACHER},{"/chat/clear",TEACHER},{"/chat/on",TEACHER},{"/chat/hand",TEACHER},
-    {"/look",STAFF},{"/maint",STAFF},{"/bookmark",ADMIN},{"/bookmark/delete",ADMIN},{"/bookmark/run",TEACHER},{"/template",TEACHER},{"/template/delete",TEACHER},{"/inventory/get",STAFF},{"/inventory/find",STAFF},{"/lesson/start",TEACHER},{"/lesson/pause",TEACHER},{"/lesson/end",TEACHER},{"/lesson/get",TEACHER},{"/lesson/delete",TEACHER},
+    {"/look",STAFF},{"/software/item",ADMIN},{"/software/new",ADMIN},{"/software/data",ADMIN},{"/software/delete",ADMIN},{"/software/run",STAFF},{"/software/cancel",STAFF},{"/maint",STAFF},{"/bookmark",ADMIN},{"/bookmark/delete",ADMIN},{"/bookmark/run",TEACHER},{"/template",TEACHER},{"/template/delete",TEACHER},{"/inventory/get",STAFF},{"/inventory/find",STAFF},{"/lesson/start",TEACHER},{"/lesson/pause",TEACHER},{"/lesson/end",TEACHER},{"/lesson/get",TEACHER},{"/lesson/delete",TEACHER},
     {"/poll",TEACHER},{"/poll/end",TEACHER},{"/poll/delete",TEACHER},
     {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
     {"/focus",TEACHER},{"/focus/run",TEACHER},{"/focus/delete",TEACHER},
@@ -3078,7 +3113,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     return reply(200,"OK",l);
   }
   json j;
-  if (post&&(u=="/file/data"||u=="/updates/data")) {
+  if (post&&(u=="/file/data"||u=="/updates/data"||u=="/software/data")) {
     // a piece of a file. this type is not sent cross-site without asking first either
     auto ct=rq->headers.find("Content-Type");
     if (ct==rq->headers.end()||ct->second!="application/octet-stream") return reply(415,"Unsupported Media Type",{{"error","needs application/octet-stream"}});
@@ -3540,6 +3575,85 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     return reply(200,"OK",got);
   }
   if (post?(u=="/update"||u=="/updates/new"||u=="/updates/data"||u=="/updates/delete"):u=="/updates") return upd_http(u,post,rq,j,ip,by,who.name,reply);
+  if (u=="/software"&&!post) return reply(200,"OK",sw_.say());
+  if (post&&u=="/software/new") {
+    std::string f; const std::string why=!j.contains("size")||!j["size"].is_number_unsigned()?"size":sw_.begin(who.name,str("name"),j["size"].get<uint64_t>(),f);
+    if (!why.empty()) return reply(why=="disk"?507:400,"Error",{{"error",why}});
+    return reply(200,"OK",{{"ok",true},{"f",f}});
+  }
+  if (post&&u=="/software/data") {
+    auto h=[&](const char*k){auto i=rq->headers.find(k); return i==rq->headers.end()?std::string():i->second;};
+    const std::string a=h("X-At");
+    if (a.empty()||a.size()>12||a.find_first_not_of("0123456789")!=std::string::npos) return reply(400,"Bad Request",{{"error","needs X-File and X-At"}});
+    uint64_t have=0; bool ready=false;
+    const std::string why=sw_.data(who.name,h("X-File"),std::stoull(a),rq->body,have,ready);
+    if (!why.empty()) return reply(why=="unknown"?404:why=="at"?409:why=="disk"?507:400,"Error",{{"error",why},{"have",have}});
+    return reply(200,"OK",{{"ok",true},{"have",have},{"ready",ready}});
+  }
+  if (post&&u=="/software/item") {
+    software::item i; std::string why;
+    i.id=str("id"); i.kind=str("kind"); i.win=str("win"); i.lin=str("lin"); i.args=str("args").substr(0,500);
+    i.name=clean_message(str("name"),why,60); std::replace(i.name.begin(),i.name.end(),'\n',' ');
+    if (!why.empty()) return reply(400,"Bad Request",{{"error",why=="empty message"?"no name":"too long"}});
+    i.match=str("match").empty()?i.name:clean_message(str("match"),why,100);
+    if (i.kind!="pkg"&&i.kind!="file") return reply(400,"Bad Request",{{"error","bad kind"}});
+    for (unsigned char c:i.args) if (c<32) return reply(400,"Bad Request",{{"error","bad arguments"}});
+    if (i.kind=="pkg") {
+      if (i.win.empty()&&i.lin.empty()) return reply(400,"Bad Request",{{"error","no package"}});
+      for (const std::string&x:{i.win,i.lin}) if (!x.empty()&&(x.size()>120||!std::isalnum((unsigned char)x[0])||x.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+._:@/-")!=std::string::npos)) return reply(400,"Bad Request",{{"error","bad package"}});
+    }
+    // the password again: it will run on the computers with full rights
+    why.clear(); int retry=0;
+    if (!auth_->verify(ip,who.name,str("mine"),why,retry)) {
+      auth_->audit(by,"software not saved (wrong password)");
+      return why=="locked"?reply(429,"Too Many Requests",{{"error",why},{"retry_s",retry}}):reply(403,"Forbidden",{{"error","wrong"}});
+    }
+    why=sw_.set(i,str("f"));
+    if (!why.empty()) return reply(why=="unknown"?404:why=="disk"?507:400,"Error",{{"error",why}});
+    auth_->audit(by,"software \""+i.name+"\" saved: "+(i.kind=="file"?i.file+" ("+size_say(i.size)+", sha-256 "+i.sha.substr(0,16)+")"+(i.args.empty()?"":" "+i.args):(i.win.empty()?"":"winget "+i.win+" ")+(i.lin.empty()?"":"package "+i.lin)));
+    return reply(200,"OK",{{"ok",true},{"id",i.id}});
+  }
+  if (post&&u=="/software/delete") {
+    std::string name; if (!sw_.drop(str("id"),name)) return reply(404,"Not Found",{{"error","unknown"}});
+    auth_->audit(by,"software \""+name+"\" deleted from the list");
+    return reply(200,"OK",{{"ok",true}});
+  }
+  if (post&&u=="/software/run") {
+    // "item", or "name" as in the inventory to remove it; "ids", "group" or "all"; at once, or at "date" and "time"
+    software::job x; x.op=str("op"); x.by=who.name; x.made=x.at=now;
+    if (x.op!="install"&&x.op!="remove") return reply(400,"Bad Request",{{"error","needs \"op\""}});
+    if (!str("item").empty()) {
+      if (!sw_.find(str("item"),x.it)) return reply(404,"Not Found",{{"error","unknown"}});
+      if (x.op=="remove"&&x.it.kind=="file") return reply(400,"Bad Request",{{"error","by name"}});    // as the inventory calls it
+    } else {
+      if (x.op!="remove"||str("name").empty()||str("name").size()>200) return reply(400,"Bad Request",{{"error","needs \"item\""}});
+      x.it.kind="name"; x.it.name=str("name");
+    }
+    if (!str("date").empty()) {
+      std::tm tm{}; std::istringstream in(str("date")+" "+str("time")); in>>std::get_time(&tm,"%Y-%m-%d %H:%M"); tm.tm_isdst=-1;
+      const std::time_t at=in.fail()?(std::time_t)-1:std::mktime(&tm);
+      if (at==(std::time_t)-1) return reply(400,"Bad Request",{{"error","bad time"}});
+      x.at=(int64_t)at*1000;
+      if (x.at<now-60000) return reply(400,"Bad Request",{{"error","past"}});
+      if (x.at>now+366ll*24*3600*1000) return reply(400,"Bad Request",{{"error","bad time"}});
+    }
+    std::vector<std::string> ids; const bool all=j.contains("all")&&j["all"]==true;
+    if (j.contains("ids")&&j["ids"].is_array()&&j["ids"].size()<=1000) {
+      std::vector<std::string> every; std::string w; pick("all","",every,w,true);
+      for (auto&e:every) if (std::find(j["ids"].begin(),j["ids"].end(),json(e))!=j["ids"].end()) {ids.push_back(e); if (ids.size()<=20) x.to+=(x.to.empty()?"":", ")+e;}
+      if (ids.size()>20) x.to+=" and "+std::to_string(ids.size()-20)+" more";
+    } else if (!pick(all?"all":"group",str("group"),ids,x.to)) return reply(404,"Not Found",{{"error","unknown group"}});
+    if (ids.empty()) return reply(404,"Not Found",{{"error","unknown id"}});
+    for (auto&e:ids) x.pcs[e];
+    const std::string why=sw_.add(x); if (!why.empty()) return reply(400,"Bad Request",{{"error",why}});
+    auth_->audit(by,std::string("software to ")+(x.op=="remove"?"remove":"install")+": "+x.it.name+" on "+x.to+(x.at>now?" at "+local_text(x.at,"%Y-%m-%d %H:%M"):""));
+    return reply(200,"OK",{{"ok",true},{"id",x.id},{"n",ids.size()}});
+  }
+  if (post&&u=="/software/cancel") {
+    software::job x; if (!sw_.cancel(str("id"),x)) return reply(404,"Not Found",{{"error","unknown"}});
+    auth_->audit(by,"software cancelled: "+x.it.name+" on "+x.to);
+    return reply(200,"OK",{{"ok",true}});
+  }
   if (post&&u=="/maint") {
     // under maintenance or not: "id" or "ids"
     if (!j.contains("on")||!j["on"].is_boolean()) return reply(400,"Bad Request",{{"error","needs \"on\""}});

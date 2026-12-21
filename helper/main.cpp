@@ -6,6 +6,7 @@
 //   --foreground    on windows: not as a service, for trying things out
 #include "term.hpp"
 #include "service.hpp"
+#include "install.hpp"
 #include "agent/json.hpp"
 #include "agent/keystore.hpp"
 #include "agent/pin.hpp"
@@ -162,6 +163,8 @@ static void work() {
   Filer filer([&ws](const std::string&s){ws.send(s);},[&ws](const std::string&s){ws.sendBinary(s);},nullptr,services);
   Receiver receiver([&ws](const std::string&f,uint64_t at){ws.send(dump({{"type","file_get"},{"f",f},{"at",at}}));},
     [&ws](const std::string&f,const std::string&why,const std::string&name){ws.send(dump({{"type","file_done"},{"f",f},{"ok",why.empty()},{"why",why},{"name",name}}));});
+  Installer inst([&ws](const std::string&job,uint64_t at){ws.send(dump({{"type","sw_get"},{"job",job},{"at",at}}));},
+    [&ws](const std::string&job,const std::string&why,const std::string&note){ws.send(dump({{"type","sw_done"},{"job",job},{"ok",why.empty()},{"why",why},{"note",note}}));});
   std::string nonce; std::atomic<bool> authed{false};
   ws.setOnMessageCallback([&](const ix::WebSocketMessagePtr&msg){
     if (msg->type==ix::WebSocketMessageType::Close||msg->type==ix::WebSocketMessageType::Error) {
@@ -174,6 +177,7 @@ static void work() {
       std::string t,d;
       if (authed&&!msg->str.empty()&&msg->str[0]=='U') updater.piece(msg->str);
       else if (authed&&!msg->str.empty()&&msg->str[0]=='F') receiver.piece(msg->str);
+      else if (authed&&!msg->str.empty()&&msg->str[0]=='I') inst.piece(msg->str);
       else if (authed&&hp::unpack(msg->str,t,d)) if (auto s=find(t)) s->t->write(d);
       return;
     }
@@ -201,7 +205,7 @@ static void work() {
       std::error_code ec; std::filesystem::remove(joinfile,ec);
       authed=true;
       std::cout<<"Signed in as the helper of "<<id<<std::endl;
-      json can={{"type","can"},{"files",true},{"services",true},{"build",{{"sha",updater.sha()},{"os",CI_OS},{"arch",CI_ARCH},{"why",updater.cannot()}}}};
+      json can={{"type","can"},{"files",true},{"services",true},{"install",true},{"build",{{"sha",updater.sha()},{"os",CI_OS},{"arch",CI_ARCH},{"why",updater.cannot()}}}};
       if (const std::string a=Updater::sha_of(agent_file());!a.empty()) can["agent"]=a;
       if (!updater.failed().empty()) {can["update_failed"]=updater.failed(); updater.told();}
       ws.send(dump(can));
@@ -220,6 +224,10 @@ static void work() {
     else if (type=="update") {
       const bool a=m.contains("agent")&&m["agent"]==true;
       if (m.contains("size")&&m["size"].is_number_unsigned()) updater.begin(str("sha"),m["size"].get<uint64_t>(),a?agent_file():std::filesystem::path());
+    }
+    else if (type=="sw") {
+      const uint64_t n=m.contains("size")&&m["size"].is_number_unsigned()?m["size"].get<uint64_t>():0;
+      inst.order({str("job"),str("op"),str("kind"),str("what"),str("file"),str("sha"),str("args"),n});
     }
     else if (type=="fs") {if (m.contains("n")&&m["n"].is_number_unsigned()) filer.push(m);}
     else if (type=="files") {

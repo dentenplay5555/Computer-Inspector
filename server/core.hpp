@@ -27,6 +27,7 @@
 #include "poll.hpp"
 #include "lesson.hpp"
 #include "inventory.hpp"
+#include "software.hpp"
 #include "common/stream_proto.hpp"
 #include "common/remote_proto.hpp"
 #include "common/helper_proto.hpp"
@@ -56,6 +57,7 @@ struct mah {
   std::string as,as_why;   // does its agent start by itself: "" is not known, old, own, on, off
   bool helper=false;       // its helper is connected (remote terminal)
   bool wake=false;         // its hardware address is known (Wake on LAN)
+  bool sw=false;           // its helper can install software
   bool svc=false;          // its helper can manage services
   bool fs=false,hfs=false; // the file manager works there, through the agent and through the helper
   double cpu=0,ram=0,disk=0,rx=0,tx=0;
@@ -222,7 +224,7 @@ private:
   void send_stream(const std::string&id,bool on,int fps,int q,int w);  // call without mu_
   // tries: sign-in attempts on this connection; one that has not signed in after 10 s is closed
   struct prog {std::string sha,os,arch,why;};   // a program that can be updated. why: what is in the way
-  struct conn {bool look=false; std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false,svc=false; prog self; std::string side; bool desk=false,poll=false,focus=false; int64_t ask_at=0; int asks=0; bool autostart=false;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager. svc: a helper that knows the services
+  struct conn {bool look=false,sw=false; std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false,svc=false; prog self; std::string side; bool desk=false,poll=false,focus=false; int64_t ask_at=0; int asks=0; bool autostart=false;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager. svc: a helper that knows the services
   std::map<const void*,conn> conns_;  // agent connections, guarded by mu_
   std::unique_ptr<agent_keys> keys_;  // agents.json; has its own lock
   std::unique_ptr<auth> auth_;        // auth.json, sessions, audit.log; has its own lock
@@ -359,6 +361,8 @@ private:
   void load_crashes();
   inventory inv_;                            // its own lock
   std::map<std::string,int64_t> inv_ask_;    // when a computer was last asked by itself; guarded by mu_
+  software sw_;
+  void sw_tick(); void sw_ended(const software::end&e);
   void inv_tick();                           // asks for inventories that are missing or a day old, one a second
   // website filter. never take web_mu_ while holding mu_: stopping the filter waits for its
   // threads, and they take mu_

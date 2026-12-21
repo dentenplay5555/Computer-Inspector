@@ -83,7 +83,7 @@ bool load_or_make_cert(const std::string& dir,tls_id& out,std::string& err) {
 
   unsigned char serial[16];
   mbedtls_ctr_drbg_random(&c.rng,serial,sizeof serial);
-  serial[0]&=0x7f;   // positive
+  serial[0]=(unsigned char)((serial[0]&0x7f)|0x40);   // positive, and no zero in front: that is not valid, browsers and openssl refuse it
   mbedtls_x509write_crt_set_version(&c.w,MBEDTLS_X509_CRT_VERSION_3);
   mbedtls_x509write_crt_set_md_alg(&c.w,MBEDTLS_MD_SHA256);
   mbedtls_x509write_crt_set_subject_key(&c.w,&c.key);

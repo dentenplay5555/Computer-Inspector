@@ -180,7 +180,8 @@ def pin_norm(p):
 
 # ---------- one signed-in agent ----------
 class Agent:
-    def __init__(self, host, port, pin, aid, store, join_key):
+    def __init__(self, host, port, pin, aid, store, join_key, role=""):       # role: "helper"
+        self.role, self.sid = role, aid + ("#helper" if role else "")
         self.host, self.port, self.pin, self.aid, self.store, self.join_key = host, port, pin, aid, store, join_key
         self.ws = None
         self.rotations = 0
@@ -198,15 +199,15 @@ class Agent:
     def _join(self):
         if not self.join_key:
             raise Refused(f"{self.aid} has not joined and there is no join key (--join-key, or build/agents.json)")
-        self.ws.send(json.dumps({"type": "join", "id": self.aid,
-                                 "proof": sign(norm_join(self.join_key), f"ci-join|{self.nonce}|{self.aid}")}))
+        self.ws.send(json.dumps({"type": "join", "id": self.aid, "role": self.role,
+                                 "proof": sign(norm_join(self.join_key), f"ci-join|{self.nonce}|{self.sid}")}))
 
     def connect(self):
         self.ws = WS(self.host, self.port, "/agent", self.pin)
         self.nonce = self._wait({"hello"})["nonce"]
         key = self.store.get(self.aid)
         if key:
-            self.ws.send(json.dumps({"type": "auth", "id": self.aid, "sig": sign(key, f"ci-auth|{self.nonce}|{self.aid}")}))
+            self.ws.send(json.dumps({"type": "auth", "id": self.aid, "role": self.role, "sig": sign(key, f"ci-auth|{self.nonce}|{self.sid}")}))
         else:
             self._join()
         while True:
@@ -228,7 +229,7 @@ class Agent:
         if m.get("type") == "rekey":
             # save first, then confirm; until the server sees the confirmation it keeps the old key
             self.store.set(self.aid, m["key"])
-            self.ws.send(json.dumps({"type": "rekeyed", "sig": sign(m["key"], f"ci-rekey|{self.nonce}|{self.aid}")}))
+            self.ws.send(json.dumps({"type": "rekeyed", "sig": sign(m["key"], f"ci-rekey|{self.nonce}|{self.sid}")}))
             self.rotations += 1
 
     def poll(self):

@@ -336,3 +336,13 @@ On the Windows VM, as the student account: commands (Thai text, exit code, a lon
 
 - [ ] A bookmark for a program and for a website that opens in front of the student, on Windows, Linux and macOS
 - [ ] A template for a real lesson, from the start to the end
+
+## Installing software
+
+Done (2026-12-21): `tests/software_test.py` on macOS and on Arch, there with the real helper as root and a made-up pacman. On the
+Windows VM with the real helper as an administrator: a made-up `.exe` (options, exit codes, restart, removal) and PuTTY from winget.
+
+- [ ] Windows: the same with the helper as a service (as SYSTEM), above all winget
+- [ ] Windows: an `.msi`, and programs with Inno Setup and NSIS
+- [ ] Linux: a real package, with pacman and with apt
+- [ ] macOS: a `.pkg`

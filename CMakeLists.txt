@@ -268,11 +268,11 @@ endif()
 
 # helper: a service with full rights on a student pc, for the remote terminal
 if(WIN32)
-  set(HELPER_PLATFORM helper/term_win.cpp helper/service_win.cpp)
+  set(HELPER_PLATFORM helper/term_win.cpp helper/service_win.cpp helper/install_win.cpp)
 else()
-  set(HELPER_PLATFORM helper/term_posix.cpp helper/service_posix.cpp)
+  set(HELPER_PLATFORM helper/term_posix.cpp helper/service_posix.cpp helper/install_posix.cpp)
 endif()
-add_executable(helper helper/main.cpp ${HELPER_PLATFORM} agent/receive.cpp common/filer.cpp common/updater.cpp agent/pin.cpp agent/keystore.cpp common/tlspin.cpp common/keys.cpp common/exedir.cpp)
+add_executable(helper helper/main.cpp helper/install.cpp ${HELPER_PLATFORM} agent/receive.cpp common/filer.cpp common/updater.cpp agent/pin.cpp agent/keystore.cpp common/tlspin.cpp common/keys.cpp common/exedir.cpp)
 target_link_libraries(helper PRIVATE ixwebsocket ${MBEDTLS_LIBS})
 target_include_directories(helper PRIVATE ${CMAKE_SOURCE_DIR})
 target_compile_options(helper PRIVATE ${WARN_FLAGS})
@@ -300,6 +300,7 @@ add_executable(server
   server/poll.cpp
   server/lesson.cpp
   server/inventory.cpp
+  server/software.cpp
   server/updates.cpp
   common/updater.cpp
   server/webfilter.cpp
@@ -390,6 +391,7 @@ if (SERVER_GUI)
     server/poll.cpp
     server/lesson.cpp
   server/inventory.cpp
+  server/software.cpp
     server/updates.cpp
     common/updater.cpp
     server/webfilter.cpp
