@@ -95,7 +95,7 @@ try:
     a.web = fresh(); a.a.close(); a.join(); check("tried by itself after a new connection", a.asked() is not None); a.done("No answer from 10.0.0.1.")
     check("failed", until(lambda: st("PC-A") == "bad")); check("and then left alone", a.asked() is None)
     a.web = fresh(on=True, has=False); a.a.close(); a.join(); check("complete without a guard.exe", a.asked() is None and until(lambda: st("PC-A") == "ok") and not ws("PC-A")["ws_guard"])
-    a.web = fresh(on=True); a.a.close(); a.join(); check("a missing guard is added", a.asked() is not None); a.done(); until(lambda: st("PC-A") == "ok")
+    a.web = fresh(on=True); a.a.close(); a.join(); check("a missing guard is added", a.asked() is not None); a.done(); time.sleep(1.5)     # the snapshot is up to a second old
     r = call(adm, "/websetup", {"all": True}); check("all of them", r == (200, {"ok": True, "n": 1}) and a.asked() is not None, r); a.done()
     for i in ("PC-B", "PC-C", "PC-D", "nope"): check("refused for " + i, call(adm, "/websetup", {"id": i})[0] == 409)
     check("no target", call(adm, "/websetup", {})[0] == 400)
