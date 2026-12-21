@@ -90,6 +90,7 @@ try:
     packets(.1); r = call(adm, "/wake", {"id": "PC-A"}); check("one computer", r == (200, {"ok": True, "ids": ["PC-A"]}) and seen({A}), r)
     r = call(adm, "/wake", {"group": gid}); check("a group: both cards of PC-B", r[0] == 200 and r[1]["ids"] == ["PC-B"] and seen({B, B2}), r)
     check("unknown ones", call(adm, "/wake", {"group": "g99"})[0] == 404 and call(adm, "/wake", {"id": "nobody"})[0] == 409 and call(adm, "/wake", {})[0] == 400)
+    r = call(adm, "/wake", {"ids": ["PC-A", "nobody"]}); check("some of them", r[0] == 200 and r[1]["ids"] == ["PC-A"], r)
     srv.send_signal(signal.SIGINT); srv.wait(10); srv = serve(); check("after a new start of the server", until(up)); adm = login("test-password", "admin")
     check("they can still be woken, though not seen yet", until(lambda: asleep() == ["PC-A", "PC-B"]) and machine("PC-A") == {}, asleep())
     r = call(adm, "/wake", {"all": True}); check("all of them", r[0] == 200 and r[1]["ids"] == ["PC-A", "PC-B"] and seen({A, B, B2}), r)

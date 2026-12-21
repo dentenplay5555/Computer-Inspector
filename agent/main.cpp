@@ -424,7 +424,7 @@ int main(int argc, char *argv[]) {
             why=text.size()>4000?"bad message":set_lock(action=="lock_on",text);
           }
           else if (action=="shutdown"||action=="reboot") {
-            std::cout<<(action=="reboot"?"Restarting":"Shutting down")<<" (scheduled by the teacher)"<<std::endl;
+            std::cout<<(action=="reboot"?"Restarting":"Shutting down")<<" (asked for by the teacher)"<<std::endl;
             why=desk_power(action=="reboot");
             if (!why.empty()) std::cerr<<"Error: that did not work: "<<why<<'\n';
           }
