@@ -88,8 +88,7 @@
     #nav button[aria-current] { background: var(--accent-soft); font-weight: 600; }
     #nav button[aria-current] svg { color: var(--text); }
     #nav .num { margin-left: auto; }
-    .foot { margin-top: auto; padding-top: 12px; }
-    .conn { display: flex; align-items: center; gap: 10px; padding: 8px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); }
+    .foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); }
     .me span { min-width: 0; line-height: 1.3; overflow-wrap: anywhere; }
     .me small { display: block; color: var(--muted); font-size: 12px; }
     #shade { display: none; }
@@ -156,10 +155,9 @@
 
     /* identity motif: a status is always a dot plus a word, never color alone */
     .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; background: var(--off); }
-    .ok .dot, .dot.ok, .dot.live { background: var(--ok); }
+    .ok .dot, .dot.ok { background: var(--ok); }
     .warn .dot, .dot.warn { background: var(--warn-line); }
-    .crit .dot, .dot.crit, .dot.lost { background: var(--crit); }
-    .dot.wait { background: var(--muted); }
+    .crit .dot, .dot.crit { background: var(--crit); }
     .offline .dot, .dot.offline { background: none; box-shadow: inset 0 0 0 2px var(--off); }
     .state { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; white-space: nowrap; }
     .state.ok { color: var(--ok); } .state.warn { color: var(--warn); }
@@ -266,6 +264,7 @@
     .tile .prev { margin: 0; }
     .tile .shut { display: grid; place-items: center; aspect-ratio: 16 / 9; padding: 8px; border-radius: 6px; background: var(--off-bg); color: var(--muted); font-size: 13px; text-align: center; }
     .tile .l1 { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+    .tile .l1 label { display: grid; place-items: center; min-height: var(--tap); }
     .tile .l1 .pcname { flex: 1; min-width: 0; }
     .tile .l2 { display: flex; align-items: center; gap: 2px 10px; min-height: var(--tap); }
     .tile .l2 .st { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 14px; }
@@ -852,7 +851,6 @@
     <div class="brand"><b>Computer Inspector</b><span data-t="subtitle"></span></div>
     <nav id="nav"></nav>
     <div class="foot">
-      <div class="conn" role="status"><span class="dot wait" id="conndot"></span><span id="conntext"></span></div>
       <button type="button" class="me" id="acct"></button>
     </div>
   </aside>
@@ -1398,7 +1396,6 @@
       cards: "การ์ด", map: "ผังห้อง",
       langCode: "EN", langLabel: "เปลี่ยนเป็นภาษาอังกฤษ (English)",
       dark: "เปลี่ยนเป็นโหมดมืด", light: "เปลี่ยนเป็นโหมดสว่าง",
-      connecting: "กำลังเชื่อมต่อเซิร์ฟเวอร์...", connected: "เชื่อมต่อแล้ว",
       lost: "ขาดการเชื่อมต่อ กำลังเชื่อมต่อใหม่... ข้อมูลด้านล่างอาจไม่เป็นปัจจุบัน",
       ok: "ปกติ", warn: "เฝ้าระวัง", crit: "วิกฤต", offline: "ออฟไลน์",
       waiting: "กำลังรอข้อมูลจากเซิร์ฟเวอร์...",
@@ -1469,7 +1466,6 @@
       cards: "Cards", map: "Room map",
       langCode: "TH", langLabel: "Switch to Thai (ภาษาไทย)",
       dark: "Switch to dark mode", light: "Switch to light mode",
-      connecting: "Connecting to the server...", connected: "Connected",
       lost: "Connection lost, reconnecting... The data below may be out of date.",
       ok: "Normal", warn: "Watch", crit: "Critical", offline: "Offline",
       waiting: "Waiting for data from the server...",
@@ -3157,8 +3153,6 @@
     $("nav").setAttribute("aria-label", T.navLabel);
     setHTML($("nav"), NAV.map(([g, l]) => `<h2>${esc(T.nav[g])}</h2>${l.map(p => `<button type="button" data-key="go:${p}"${p === page ? ' aria-current="page"' : ""}>${ICON[NAV_ICON[p]]}<span>${esc(T.nav[p])}</span>${p === "class" && hands ? `<span class="num">${hands}</span>` : ""}</button>`).join("")}`).join(""));
     setHTML($("acct"), ICON.user + `<span>${esc(me || T.acct)}<small>${esc(T.role[myRole] || "")}</small></span>`);
-    $("conndot").className = "dot " + ({ connecting: "wait", connected: "live", lost: "lost" })[conn];
-    if ($("conntext").textContent !== T[conn === "lost" ? "connecting" : conn]) $("conntext").textContent = T[conn === "lost" ? "connecting" : conn];
     $("lost").hidden = conn !== "lost";
     $("lost").textContent = T.lost;
     const hour = lastDt && lastDt.clock ? Number(lastDt.clock.slice(11, 13)) : new Date().getHours();
