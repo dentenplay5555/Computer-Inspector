@@ -11,4 +11,5 @@ shared-files/
 updates/
 student-messages/
 polls.json
+lessons.json
 webca.pem

@@ -62,7 +62,7 @@ Status: `[x]` done, `[ ]` planned.
 - [x] Several monitors: all in the previews, one at a time in the full-resolution view
 - [x] Chat with the teacher from an icon in the notification area, with an icon of its own
 - [ ] The teacher's screen shown to the students in a window, which asks before it is closed
-- [ ] Class sessions: start, pause, resume, end, and a saved report (attendance, disconnections, raised hands, files, polls, actions)
+- [x] Class sessions: start, pause, resume, end, and a saved report (attendance, disconnections, raised hands, files, polls, actions)
 - [x] A student's message in the overview opens the chat with that student
 - [ ] Processes: the most memory, processor and network use, with name, path, start time and whether they respond
 - [ ] Network diagnostics: latency, packet loss, quality, gateway, DNS, interfaces; failures at the same time shown as one
@@ -716,6 +716,23 @@ too soon, `501` the agent is too old, `502` failed on the computer (`why` says h
 `504` no answer. With `"ids": [...]`, `"group": "<group id>"` or `"all": true` instead of `"id"` the answer is
 `200` with `{"done": [ids], "failed": [{"id", "st", "why"}]}`, where `st` is one of the codes above, or `423` for the server's own computer, which is not shut down along with others.
 `"notext": [ids]` names computers that were locked but cannot show the message.
+
+### Class sessions
+
+**Class activities**, **Start a class session** records a lesson for all computers or one group: give it a name, pause it for a break,
+resume it, end it. One runs at a time. The report then has
+
+- **attendance**: since when each computer was connected, for how long, how often and when it was disconnected, and which ones never came
+- raised hands, files that students sent, and the results of polls that ended during the session
+- what teachers did: messages, locks, files, restrictions and the like, with time and name (the first 500)
+
+Time and disconnections count only while the session is not paused. A disconnection is a connection that ended, whether the
+computer was shut down, lost the network or its agent was closed. It is about computers, not people: the server does not know who sits there.
+Reports are under **Session reports**, can be downloaded for a spreadsheet (CSV) and deleted. The server keeps the newest 100 in
+`lessons.json`, also a session that was running when it was restarted. One that nobody ends is ended after 12 hours.
+
+The dashboard uses `POST /lesson/start` (`name`, `kind` "all" or "group", `target`), `/lesson/pause` (`on`), `/lesson/end`,
+`/lesson/get` and `/lesson/delete` (`id`), and `GET /lessons`. Test: `tests/lesson_test.py`.
 
 ### Student messages
 

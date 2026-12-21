@@ -297,6 +297,7 @@ add_executable(server
   server/wake.cpp
   server/chat.cpp
   server/poll.cpp
+  server/lesson.cpp
   server/updates.cpp
   common/updater.cpp
   server/webfilter.cpp
@@ -385,6 +386,7 @@ if (SERVER_GUI)
     server/wake.cpp
     server/chat.cpp
     server/poll.cpp
+    server/lesson.cpp
     server/updates.cpp
     common/updater.cpp
     server/webfilter.cpp

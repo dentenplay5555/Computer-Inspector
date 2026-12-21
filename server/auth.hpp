@@ -9,6 +9,7 @@
 //  - wrong passwords: 5 for one name from one address locks that out for 1 min, doubling up to
 //    15 min; 30 from one address in all does the same
 //  - audit.log next to the executable: one line per login, change, join, ...
+#include <functional>
 #include <cstdint>
 #include <map>
 #include <mutex>
@@ -53,6 +54,7 @@ public:
 
   // one line in audit.log: time, address, what happened
   void audit(const std::string& ip,const std::string& what);
+  std::function<void(const std::string&,const std::string&)> heard;   // the same, after it was written. set before the server starts
 
   static constexpr int64_t IDLE_MS=30LL*60*1000, MAX_MS=12LL*60*60*1000;
 
