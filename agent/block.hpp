@@ -19,6 +19,7 @@ struct proc {
 // block_win.cpp, block_posix.cpp: programs of this desktop session's user. known: pid and name
 // of ones already looked at, for which the slow part (reading the file) is skipped
 std::vector<proc> proc_list(const std::set<std::string>&known);
+proc proc_of(int pid);                       // one of them; name empty: not to be seen
 std::string proc_key(const proc&p);
 std::string proc_end(const proc&p,bool again);   // "" or why not. again: it was asked before
 struct open_app {std::string name,desc;};

@@ -158,6 +158,17 @@ try:
     api("/blocklist", {**L, "kind": "pc", "target": "WEB-1", "on": False}); check("list off: opens again", parse(udp(LAN, query("youtube.com")))[2] != [LAN])
     api("/blocklist", {**L, "kind": "pc", "target": "WEB-1", "on": True}); time.sleep(1)
 
+    # focus mode: only its websites open
+    f = api("/focus", {"id": "", "name": "Exam", "kind": "pc", "target": "WEB-1", "apps": [], "sites": ["python.org", "youtube.com"], "mins": 5})[1]["id"]
+    n0 = len(told); api("/focus/run", {"id": f, "on": True, "mins": 5}); at = lambda n: parse(udp(LAN, query(n)))[2]
+    check("focus: its websites open", at("python.org") not in ([], [LAN]) and at("www.python.org") != [LAN])
+    check("focus: others do not", [at(n) for n in ("wikipedia.org", "www.google.com", "notpython.org")] == [[LAN]] * 3)
+    check("focus: a blocked one stays blocked", at("youtube.com") == [LAN])
+    check("focus: what windows looks up to find the internet", at("www.msftconnecttest.com") != [LAN])
+    check("focus: the guard's list", guard() == (200, {"sites": ["example.com", "youtube.com"], "only": ["python.org"]}), guard())
+    with open(os.path.join(tmp, "audit.log"), encoding="utf-8") as h: check("focus: nothing about each name", "wikipedia" not in h.read())
+    api("/focus/run", {"id": f, "on": False}); check("focus over: opens again", at("wikipedia.org") != [LAN] and "only" not in guard()[1])
+
     api("/webfilter", {"on": False, "dns": "1.1.1.1"}); check("filter off: the guard's list is empty", guard() == (200, {"sites": []}), guard())
     api("/webfilter", {"on": True, "dns": "1.1.1.1"})
     srv.send_signal(2); srv.wait(15); check("stops", srv.returncode == 0, srv.returncode)

@@ -102,6 +102,22 @@ Arch, answers from all three, the result. `tests/poll_test.py` on macOS and Arch
 - [ ] A whole classroom at once
 - [ ] A student with a full-screen game or film: does the question come to the front
 
+## Focus mode
+
+Done (2026-12-21): Windows 10 (Notepad and Calculator hidden, also when opened during focus mode, and back at the end),
+macOS 27 (Calculator, hidden again when opened again), Arch in a nested Hyprland (also: the agent stopped, and killed).
+Websites: python.org opens and example.com does not in Edge, Chrome and Firefox with the guard's policies on Windows 10.
+`tests/focus_test.py` on macOS and Arch, `tests/webfilter_test.py` on macOS.
+
+- [ ] Windows: a program running as administrator (should stay, and the card says "cannot be hidden")
+- [ ] Windows: a full-screen game, and a program that puts itself back in front
+- [ ] Windows: the student account without administrator rights
+- [ ] Sway, and an X11 desktop
+- [ ] GNOME or KDE on Wayland: the dashboard says that it cannot hide windows
+- [ ] A whole lesson with a real list (Word and Google Classroom): which other websites does it need?
+- [ ] The guard as a service: focus mode starts and ends in an open browser within about 10 seconds
+- [ ] The network goes away during focus mode: everything comes back after 5 minutes
+
 ## Drawing on the screen
 
 Done (2026-12-21): lines, undo, clear, many long lines, the end of the view, and the mouse going through, on Windows 10,

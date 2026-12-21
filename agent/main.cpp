@@ -18,6 +18,7 @@
 #include "launch.hpp"
 #include "receive.hpp"
 #include "page.hpp"
+#include "focus.hpp"
 #include "trash.hpp"
 #include "netid.hpp"
 #include "common/filer.hpp"
@@ -206,6 +207,10 @@ int main(int argc, char *argv[]) {
     ws.send(json{{"type","blocked"},{"app",app},{"why",why}}.dump(-1,' ',false,json::error_handler_t::replace));
   });
   blocker.start();
+  Focus focus([&ws](const std::string&app,const std::string&why){
+    ws.send(json{{"type","unfocused"},{"app",app},{"why",why}}.dump(-1,' ',false,json::error_handler_t::replace));
+  });
+  focus.start();
   // files from the teacher, into the downloads folder
   auto file_done=[&ws](const std::string&f,const std::string&why,const std::string&name){
     ws.send(json{{"type","file_done"},{"f",f},{"ok",why.empty()},{"why",why},{"name",name}}.dump(-1,' ',false,json::error_handler_t::replace));
@@ -213,7 +218,8 @@ int main(int argc, char *argv[]) {
   Receiver receiver([&ws](const std::string&f,uint64_t at){ws.send(json{{"type","file_get"},{"f",f},{"at",at}}.dump());},file_done,desk_notify);
   // the file manager, with the student's rights
   Filer filer([&ws](const std::string&s){ws.send(s);},[&ws](const std::string&s){ws.sendBinary(s);},to_trash);
-  auto send_head=[&updater,&ws,&id,&host,&remote,&locked,&lock_words,&lm,&no_control] {
+  const std::string focus_no=focus_cannot();   // asked once: from the focus thread after this
+  auto send_head=[&focus_no,&updater,&ws,&id,&host,&remote,&locked,&lock_words,&lm,&no_control] {
     json a;
     uint64_t tot=0,av=0;
     if(remem(tot,av)) tot=0;
@@ -233,6 +239,7 @@ int main(int argc, char *argv[]) {
       if (locked) a["lock_text"]=lock_words;
     }
     a["block"]=!no_control;                 // closes blocked programs
+    a["focus"]=no_control?"no-control":focus_no;   // "": can hide windows for focus mode
     if (const std::string mac=net_mac(host);!mac.empty()) a["mac"]=mac;   // for Wake on LAN
     a["fs"]=true;                           // has the file manager, or says why not
     a["files"]=true;                        // takes files, or says why not
@@ -328,6 +335,13 @@ int main(int argc, char *argv[]) {
           std::vector<std::string> v;
           for (auto&x:m["apps"]) if (x.is_string()) v.push_back(x.get<std::string>());
           blocker.set(v);
+        } else if (type=="focus") {
+          if (!authed||no_control) break;
+          Focus::rules f; f.on=m.contains("on")&&m["on"]==true;
+          for (auto&[k,v]:{std::pair<const char*,std::vector<std::string>*>{"apps",&f.apps},{"sites",&f.sites}})
+            if (m.contains(k)&&m[k].is_array()) for (auto&x:m[k]) if (x.is_string()) v->push_back(x.get<std::string>());
+          if (m.contains("until")&&m["until"].is_number_integer()) f.until=m["until"].get<int64_t>();
+          focus.set(std::move(f));
         } else if (type=="update") {
           if (!authed||no_control||!m.contains("sha")||!m["sha"].is_string()||!m.contains("size")||!m["size"].is_number_unsigned()) break;
           updater.begin(m["sha"].get<std::string>(),m["size"].get<uint64_t>());
@@ -423,11 +437,12 @@ int main(int argc, char *argv[]) {
     if (updater.tick(authed)) {fresh=true; break;}
     stats rev=cor.st();
     const auto now=std::chrono::steady_clock::now();
-    if (authed||(!locked&&!blocker.on())) seen=now;
+    if (authed||(!locked&&!blocker.on()&&!focus.on())) seen=now;
     else if (now-seen>std::chrono::minutes(5)) {
       std::cout<<"No server for 5 minutes\n";
       set_lock(false);
       blocker.set({});
+      focus.set({});
     }
     if (locked&&!lock_is_on()) {          // ended by itself: once more, or tell the teacher
       std::string why;
@@ -462,6 +477,7 @@ int main(int argc, char *argv[]) {
   streamer.stop();
   remote.stop();
   blocker.stop();
+  focus.stop();
   ws.stop();
   set_lock(false);
   ix::uninitNetSystem();

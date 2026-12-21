@@ -88,7 +88,7 @@ set(AGENT_VIDEO  agent/video_stub.cpp)   # full-resolution view
 set(AGENT_INPUT  agent/input_stub.cpp)   # remote mouse and keyboard
 if(WIN32)
   set(AGENT_SCREEN agent/screen_win.cpp)
-  set(AGENT_DESK   agent/desk_win.cpp agent/lock_win.cpp agent/draw_win.cpp agent/block.cpp agent/block_win.cpp agent/launch_win.cpp agent/trash_win.cpp agent/events_win.cpp)
+  set(AGENT_DESK   agent/desk_win.cpp agent/lock_win.cpp agent/draw_win.cpp agent/block.cpp agent/block_win.cpp agent/focus.cpp agent/focus_win.cpp agent/launch_win.cpp agent/trash_win.cpp agent/events_win.cpp)
   set(AGENT_INPUT  agent/input_win.cpp agent/screens_win.cpp)
   # the full-resolution view needs the media foundation headers (visual studio has them, an
   # old mingw may not)
@@ -113,15 +113,15 @@ if(WIN32)
   endif()
 elseif(APPLE)
   set(AGENT_SCREEN agent/screen_mac.mm)
-  set(AGENT_DESK   agent/desk_posix.cpp agent/banner_mac.mm agent/quit_mac.mm agent/lock_posix.cpp agent/lock_mac.mm agent/draw_posix.cpp agent/draw_mac.mm agent/block.cpp agent/block_posix.cpp agent/launch_posix.cpp agent/events_posix.cpp)
+  set(AGENT_DESK   agent/desk_posix.cpp agent/banner_mac.mm agent/quit_mac.mm agent/focus.cpp agent/focus_mac.mm agent/lock_posix.cpp agent/lock_mac.mm agent/draw_posix.cpp agent/draw_mac.mm agent/block.cpp agent/block_posix.cpp agent/launch_posix.cpp agent/events_posix.cpp)
   set(AGENT_VIDEO  agent/video_mac.mm)
   set(AGENT_INPUT  agent/input_mac.cpp agent/screens_mac.cpp)
   # objective-c++ for these files only: enable_language(OBJCXX) would also turn glfw's .m
   # files (server_gui) into objective-c++, which they do not compile as
-  set_source_files_properties(agent/screen_mac.mm agent/video_mac.mm agent/banner_mac.mm agent/lock_mac.mm agent/draw_mac.mm agent/quit_mac.mm PROPERTIES LANGUAGE CXX
+  set_source_files_properties(agent/screen_mac.mm agent/video_mac.mm agent/banner_mac.mm agent/lock_mac.mm agent/draw_mac.mm agent/quit_mac.mm agent/focus.cpp agent/focus_mac.mm PROPERTIES LANGUAGE CXX
     COMPILE_OPTIONS "-xobjective-c++;-fobjc-arc")
 else()
-  set(AGENT_DESK   agent/desk_posix.cpp agent/screen_wayland.cpp agent/lock_posix.cpp agent/lock_linux.cpp agent/draw_posix.cpp agent/draw_linux.cpp agent/block.cpp agent/block_posix.cpp agent/launch_posix.cpp agent/events_posix.cpp)
+  set(AGENT_DESK   agent/desk_posix.cpp agent/screen_wayland.cpp agent/lock_posix.cpp agent/lock_linux.cpp agent/focus.cpp agent/focus_linux.cpp agent/draw_posix.cpp agent/draw_linux.cpp agent/block.cpp agent/block_posix.cpp agent/launch_posix.cpp agent/events_posix.cpp)
 endif()
 if(NOT WIN32 AND NOT APPLE)
   find_package(X11)
@@ -232,7 +232,7 @@ if(APPLE)
 endif()
 if(WIN32)
   target_link_libraries(agent PRIVATE iphlpapi ws2_32 advapi32 gdi32 user32
-    d3d11 dxgi mfplat mfuuid ole32 oleaut32 winmm version wtsapi32 wevtapi)
+    d3d11 dxgi mfplat mfuuid ole32 oleaut32 winmm version wtsapi32 wevtapi dwmapi)
 endif()
 
 # website guard: a windows service that writes the blocked websites into the browsers' policies

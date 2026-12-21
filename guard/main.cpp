@@ -26,11 +26,16 @@ static const int FIRST=9001,LAST=9999;
 // firefox only takes a list whose first entry is named 1. without one of the school's, this
 // blocks nothing (.invalid never exists) and is known as ours by its text
 static const wchar_t MARK[]=L"*://computer-inspector.invalid/*";
-struct place {const wchar_t*key; bool firefox;};
+struct place {const wchar_t*key; bool firefox,open;};   // open: exceptions, for focus mode
 static const place PLACES[]={
-  {L"SOFTWARE\\Policies\\Microsoft\\Edge\\URLBlocklist",false},
-  {L"SOFTWARE\\Policies\\Google\\Chrome\\URLBlocklist",false},
-  {L"SOFTWARE\\Policies\\Mozilla\\Firefox\\WebsiteFilter\\Block",true}};
+  {L"SOFTWARE\\Policies\\Microsoft\\Edge\\URLBlocklist",false,false},
+  {L"SOFTWARE\\Policies\\Google\\Chrome\\URLBlocklist",false,false},
+  {L"SOFTWARE\\Policies\\Mozilla\\Firefox\\WebsiteFilter\\Block",true,false},
+  {L"SOFTWARE\\Policies\\Microsoft\\Edge\\URLAllowlist",false,true},
+  {L"SOFTWARE\\Policies\\Google\\Chrome\\URLAllowlist",false,true},
+  {L"SOFTWARE\\Policies\\Mozilla\\Firefox\\WebsiteFilter\\Exceptions",true,true}};
+// focus: nothing but "only" opens, and the student's page of the agent
+struct wish {std::vector<std::string> sites,only; bool focus=false;};
 
 static std::string host,pin;
 static int port=8081;
@@ -43,11 +48,25 @@ static std::wstring read_text(HKEY k,const std::wstring&name) {
   wchar_t b[600]; DWORD n=sizeof b;
   return RegGetValueW(k,nullptr,name.c_str(),RRF_RT_REG_SZ,nullptr,b,&n)==ERROR_SUCCESS?std::wstring(b):std::wstring();
 }
+static std::vector<std::wstring> texts(const place&p,const wish&w) {
+  std::vector<std::wstring> v;
+  auto add=[&](const std::string&s){v.push_back(p.firefox?L"*://*."+wide(s)+L"/*":wide(s));};
+  if (p.open) {
+    if (!w.focus) return v;
+    for (const wchar_t*h:{L"127.0.0.1",L"localhost"}) v.push_back(p.firefox?L"*://"+std::wstring(h)+L"/*":h);
+    for (auto&s:w.only) add(s);
+    return v;
+  }
+  if (w.focus) {if (p.firefox) v.push_back(L"*://*/*"); else {v.push_back(L"http://*"); v.push_back(L"https://*");}}
+  for (auto&s:w.sites) add(s);
+  return v;
+}
 // makes our entries exactly these, and touches nothing that is right already (browsers notice
 // every change). false when the registry refuses
-static bool put(const std::vector<std::string>&v) {
+static bool put(const wish&w) {
   bool ok=true;
   for (const place&p:PLACES) {
+    const std::vector<std::wstring> v=texts(p,w);
     HKEY k;
     LSTATUS r=v.empty()?RegOpenKeyExW(HKEY_LOCAL_MACHINE,p.key,0,KEY_READ|KEY_WRITE|KEY_WOW64_64KEY,&k)
                        :RegCreateKeyExW(HKEY_LOCAL_MACHINE,p.key,0,nullptr,0,KEY_READ|KEY_WRITE|KEY_WOW64_64KEY,nullptr,&k,nullptr);
@@ -71,7 +90,7 @@ static bool put(const std::vector<std::string>&v) {
       } else if (one==MARK&&v.empty()&&RegDeleteValueW(k,L"1")!=ERROR_SUCCESS) ok=false;
     }
     for (size_t i=0;i<v.size()&&FIRST+(int)i<=LAST;i++) {
-      const std::wstring n=std::to_wstring(FIRST+(int)i),t=p.firefox?L"*://*."+wide(v[i])+L"/*":wide(v[i]);
+      const std::wstring n=std::to_wstring(FIRST+(int)i),&t=v[i];
       keep.push_back(n);
       if (read_text(k,n)!=t&&RegSetValueExW(k,n.c_str(),0,REG_SZ,(const BYTE*)t.c_str(),(DWORD)((t.size()+1)*sizeof(wchar_t)))!=ERROR_SUCCESS) ok=false;
     }
@@ -92,16 +111,18 @@ static bool put(const std::vector<std::string>&v) {
   }
   return ok;
 }
-static bool ask(std::vector<std::string>&v,std::string&info) {
+static bool ask(wish&w,std::string&info) {
   std::string body;
   if (pinned_get(host,port,pin,"/weblist",body,info)!=pin_result::ok) return false;
   const json j=json::parse(body,nullptr,false);
   if (!j.is_object()||!j.contains("sites")||!j["sites"].is_array()) {info="not a list"; return false;}
-  v.clear();
-  for (auto&s:j["sites"]) if (s.is_string()) {
-    const std::string n=sites::norm(s.get<std::string>());
-    if (sites::bad_rule(n).empty()) v.push_back(n);
-  }
+  w={};
+  w.focus=j.contains("only")&&j["only"].is_array();
+  for (auto&[k,v]:{std::pair<const char*,std::vector<std::string>*>{"sites",&w.sites},{"only",&w.only}})
+    if (j.contains(k)&&j[k].is_array()) for (auto&s:j[k]) if (s.is_string()) {
+      const std::string n=sites::norm(s.get<std::string>());
+      if (sites::bad_rule(n).empty()) v->push_back(n);
+    }
   return true;
 }
 
@@ -123,7 +144,7 @@ static void WINAPI service(DWORD,wchar_t**) {
   // what was blocked when the pc went off stays until the server answers or does not for a while
   ULONGLONG good=GetTickCount64();
   do {
-    std::vector<std::string> v; std::string info;
+    wish v; std::string info;
     if (ask(v,info)) {good=GetTickCount64(); put(v);}
     else if (GetTickCount64()-good>KEEP_MS) put({});
   } while (WaitForSingleObject(stop_ev,EVERY_MS)==WAIT_TIMEOUT);
@@ -149,11 +170,12 @@ int main(int argc,char**argv) {
   if (host.empty()||pin.empty()) {std::cerr<<"Usage: guard --once --host <server> --pin <pin>, or guard --clear\nsetup\\web-filter.ps1 installs it as a service.\n"; return 2;}
   if (!tls_global_init()) return 1;
   if (once) {
-    std::vector<std::string> v; std::string info;
+    wish v; std::string info;
     if (!ask(v,info)) {std::cerr<<"Error: "<<info<<'\n'; return 1;}
     if (!put(v)) {std::cerr<<"The policies cannot be written. Run this as administrator.\n"; return 1;}
-    std::cout<<v.size()<<" blocked";
-    for (auto&s:v) std::cout<<' '<<s;
+    std::cout<<v.sites.size()<<" blocked";
+    for (auto&s:v.sites) std::cout<<' '<<s;
+    if (v.focus) {std::cout<<", only"; for (auto&s:v.only) std::cout<<' '<<s;}
     std::cout<<'\n';
     return 0;
   }
