@@ -3,6 +3,7 @@
 #include "timeline.hpp"
 #include "netinfo.hpp"
 #include "alerts.hpp"
+#include <iomanip>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -2762,6 +2763,15 @@ static std::string clean_message(const std::string&in,std::string&why,size_t mos
   return s;
 }
 
+// a date and time of this computer's clock within the next 10 minutes
+static bool soon(const std::string&date,const std::string&time) {
+  std::tm t{}; std::istringstream in(date+" "+time);
+  in>>std::get_time(&t,"%Y-%m-%d %H:%M");
+  if (in.fail()) return false;
+  t.tm_isdst=-1;
+  const double s=std::difftime(std::mktime(&t),std::time(nullptr));
+  return s>-60&&s<=600;
+}
 // who may do what: the lowest role for a path. what is not here is for administrators, so
 // something new is never open by accident. the same table is in README "Accounts ..."
 static int role_for(bool post,const std::string&path) {
@@ -2774,7 +2784,7 @@ static int role_for(bool post,const std::string&path) {
     {"/poll",TEACHER},{"/poll/end",TEACHER},{"/poll/delete",TEACHER},
     {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
     {"/focus",TEACHER},{"/focus/run",TEACHER},{"/focus/delete",TEACHER},
-    {"/blocklist",TEACHER},{"/blocklist/delete",TEACHER},{"/meta",TEACHER},{"/layout.json",TEACHER},
+    {"/blocklist",STAFF},{"/blocklist/delete",STAFF},{"/blocklist/run",TEACHER},{"/meta",TEACHER},{"/layout.json",TEACHER},
     {"/forget",STAFF},{"/restore",STAFF},{"/revoke",STAFF},{"/fs",STAFF},{"/fs/read",STAFF},{"/webfilter",STAFF},{"/autostart",STAFF},{"/websetup",STAFF}};
   const auto&m=post?POST:GET;
   auto it=m.find(path);
@@ -3072,6 +3082,12 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     s.id=str("id"); s.action=str("action"); s.kind=str("kind"); s.target=str("target"); s.time=str("time"); s.date=str("date");
     if (j.contains("days")&&j["days"].is_array()&&j["days"].size()<=7)
       for (auto&d:j["days"]) s.days.push_back(d.is_number_integer()?d.get<int>():-1);
+    // teachers: only once and within the next minutes, which is "in a minute, with a warning".
+    // plans for later are for it staff
+    if (who.role<STAFF&&!(s.id.empty()&&s.days.empty()&&soon(s.date,s.time))) {
+      auth_->audit(by,"not allowed for this account: schedule");
+      return reply(403,"Forbidden",{{"error","role"}});
+    }
     const std::string why=set_schedule(s);
     if (why=="unknown") return reply(404,"Not Found",{{"error",why}});
     if (!why.empty()) return reply(400,"Bad Request",{{"error",why}});
@@ -3132,6 +3148,20 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     for (auto*v:{&b.apps,&b.sites}) for (auto&a:*v) list+=(list.empty()?"":", ")+a;
     auth_->audit(by,"block list \""+b.name+"\" "+(b.on?"on":"off")+" for "+who+": "+list);
     return reply(200,"OK",{{"ok",true},{"id",b.id},{"apps",b.apps},{"sites",b.sites}});
+  }
+  if (post&&u=="/blocklist/run") {           // a list that is there already, on or off: teachers too
+    if (!j.contains("on")||!j["on"].is_boolean()) return reply(400,"Bad Request",{{"error","needs \"on\""}});
+    for (auto&x:blocklists()) if (x.id==str("id")) {
+      blocklist b=x; std::string bad;
+      b.on=j["on"].get<bool>();
+      const std::string why=set_blocklist(b,bad);
+      if (!why.empty()) return reply(why=="unknown"?404:400,"Error",{{"error",why},{"app",bad}});
+      std::vector<std::string> ids; std::string to=b.target;
+      pick(b.kind,b.target,ids,to);
+      auth_->audit(by,"block list \""+b.name+"\" "+(b.on?"on":"off")+" for "+to);
+      return reply(200,"OK",{{"ok",true}});
+    }
+    return reply(404,"Not Found",{{"error","unknown"}});
   }
   if (post&&u=="/notify") {
     const std::string kind=str("kind"); const bool on=j.contains("on")&&j["on"]==true;
@@ -3460,6 +3490,11 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
   }
   if (post&&u=="/schedule/delete") {
     const std::string id=str("id");
+    // a teacher can call off what happens once, and leaves the weekly plans alone
+    if (who.role<STAFF) for (auto&s:schedules()) if (s.id==id&&!s.days.empty()) {
+      auth_->audit(by,"not allowed for this account: schedule");
+      return reply(403,"Forbidden",{{"error","role"}});
+    }
     if (!drop_schedule(id).empty()) return reply(404,"Not Found",{{"error","unknown"}});
     auth_->audit(by,"schedule "+id+" deleted");
     return reply(200,"OK",{{"ok",true}});

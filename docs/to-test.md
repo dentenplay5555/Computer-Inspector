@@ -306,3 +306,10 @@ and dark, with a keyboard, without a connection. Locking does not move the page;
 - [ ] Safari and Firefox, a real phone and a tablet
 - [ ] 30 to 40 real computers: the list, the screens, dropping files on a row
 - [ ] A screen reader
+
+## Roles and previews
+
+Done (2026-12-21): `tests/accounts_test.py` for every request and role. The previews with 15 virtual computers, both languages,
+phone size.
+
+- [ ] A real teacher account for a whole lesson: is something missing that teachers need?

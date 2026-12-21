@@ -73,8 +73,8 @@ Status: `[x]` done, `[ ]` planned.
 - [ ] Maintenance mode with a text of its own
 - [ ] Class templates
 - [ ] Search across everything, with filters
-- [ ] Simple controls for teachers, all of them for IT staff and administrators
-- [ ] A preview before an action on several computers: which ones, what happens, whether it can be undone
+- [x] Simple controls for teachers, all of them for IT staff and administrators
+- [x] A preview before an action on several computers: which ones, what happens, whether it can be undone
 
 ## How it works
  
@@ -253,7 +253,10 @@ accounts**. As long as there is only one account, logging in asks for the passwo
 | | Teacher | IT staff | Administrator |
 |---|---|---|---|
 | See the computers, their screens and history; full-resolution view with mouse and keyboard | yes | yes | yes |
-| Messages, files, locks, waking, groups, schedules, block lists, names, seat map | yes | yes | yes |
+| Messages, files, locks, waking, shutdown and restart, focus mode, polls, groups, names, seat map | yes | yes | yes |
+| Turn a block list that is there on or off | yes | yes | yes |
+| Make, change and delete block lists | no | yes | yes |
+| Plan shutdowns and restarts ahead; change or delete weekly ones | no | yes | yes |
 | Timeline | without logins, agents, terminals, settings and addresses | all | all |
 | Technical details (address, system, hardware) of a computer | no | yes | yes |
 | Add a computer (pin and join key), remove, add back, revoke a key | no | yes | yes |
@@ -267,7 +270,12 @@ accounts**. As long as there is only one account, logging in asks for the passwo
 
 The server checks the role on every request, from one table (`role_for` in `server/core.cpp`);
 what is not in it is for administrators. The dashboard only leaves out what would be refused.
-A new role counts at once, also for someone who is logged in.
+A new role counts at once, also for someone who is logged in. Teachers can still choose "in 1 to 2 minutes" for a shutdown (the
+server accepts a time within the next 10 minutes from them) and call off one that happens once.
+
+**Before an action on several computers** the dashboard shows which ones it reaches, which are skipped and why (offline, not
+locked, the server's own computer), what happens and whether it can be undone: for messages, files, locking, unlocking, shutdown,
+restart, waking, schedules, block lists and focus mode.
 
 - **First time:** `run.sh` / `run.bat` ask for the administrator password before starting the server
   (typing is hidden). It can also be set in the server window, with `server --set-password`, or in
