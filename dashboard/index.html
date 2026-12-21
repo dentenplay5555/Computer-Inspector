@@ -2160,7 +2160,7 @@
     $("ed-tray").innerHTML = ids.length
       ? `<ul class="chips">${ids.map(id => `<li><button type="button" class="btn" data-add="${esc(id)}">+ ${esc(id)}</button></li>`).join("")}</ul>`
       : `<p class="small">${esc(T.unplacedNone)}</p>`;
-    if (actAdd) for (const b of $("ed-tray").querySelectorAll("button[data-add]")) if (b.dataset.add === actAdd) b.focus();
+    if (actAdd) for (const b of $("ed-tray").querySelectorAll("button[data-add]")) if (b.dataset.add === actAdd) b.focus({ preventScroll: true });
   }
 
   // edits
@@ -2484,7 +2484,7 @@
     const f = document.activeElement, key = f && el.contains(f) && f.dataset ? f.dataset.key : null;
     el.innerHTML = html;
     el._html = html;
-    if (key) for (const b of el.querySelectorAll("[data-key]")) if (b.dataset.key === key) b.focus();
+    if (key) for (const b of el.querySelectorAll("[data-key]")) if (b.dataset.key === key) b.focus({ preventScroll: true });   // or the page jumps back to it every second
   }
 
   // page
@@ -3873,7 +3873,7 @@
       return `<li><span>${esc(x.name)} <span class="small">${fSize(x.size)} · ${esc(who)} · ${esc(x.by)}, ${esc(srvTime(x.at, true))}</span>${on ? `<progress max="1" value="${part.toFixed(3)}" aria-label="${esc(x.name)}"></progress>` : "<br>"}${say}${bad}</span>${on && x.mine ? `<button type="button" class="btn" data-f="stop:${esc(x.f)}" aria-label="${esc(`${T.mCancel}: ${x.name}`)}">${esc(T.mCancel)}</button>` : ""}</li>`;
     });
     setHTML($("fsent"), up.concat(rows).join("") || `<li>${esc(T.fiNone)}</li>`);
-    if (key && document.activeElement !== act) { const b = $("fdlg").querySelector(`[data-f="${CSS.escape(key)}"]`); (b || $("fchoose")).focus(); }
+    if (key && document.activeElement !== act) { const b = $("fdlg").querySelector(`[data-f="${CSS.escape(key)}"]`); (b || $("fchoose")).focus({ preventScroll: true }); }
   }
   async function fLoad() {
     clearTimeout(fTimer);
@@ -4075,7 +4075,7 @@
       + (s.stop ? `<button type="button" class="btn" data-m="stop">${esc(T.mCancel)}</button>` : "");
     for (const x of ["xfresh", "xopen", "xplace", "xall"]) $(x).disabled = s.busy;
     $("xup").disabled = s.busy || !s.up;
-    if (key) { const e = $("xtools").querySelector(`[data-m="${key}"]:not(:disabled)`); if (e) e.focus(); }
+    if (key) { const e = $("xtools").querySelector(`[data-m="${key}"]:not(:disabled)`); if (e) e.focus({ preventScroll: true }); }
   }
   function mShow() {
     const s = man, T = t(); if (!s) return;
@@ -4288,7 +4288,7 @@
     $("svtools").innerHTML = b("start", x && x.state !== "on" && x.start !== "off") + b("stop", x && x.state !== "off" && x.state !== "failed" && !x.keep) + b("restart", x && x.state === "on" && !x.keep)
       + `<div><label for="svhow">${esc(T.svHow)}</label><select id="svhow" data-v="how"${x && x.start && !x.keep && !s.busy ? "" : " disabled"}>${x && x.start ? "" : `<option>-</option>`}${kinds.map(k => `<option value="${k}"${x && x.start === k ? " selected" : ""}>${esc(T.svStart[k])}</option>`).join("")}</select></div>`;
     $("svfresh").disabled = s.busy;
-    if (key) { const e = $("svtools").querySelector(`[data-v="${key}"]:not(:disabled)`) || $("svlist").querySelector("input:checked"); if (e) e.focus(); }
+    if (key) { const e = $("svtools").querySelector(`[data-v="${key}"]:not(:disabled)`) || $("svlist").querySelector("input:checked"); if (e) e.focus({ preventScroll: true }); }
   }
   function svShow() {
     const s = sv, T = t(); if (!s) return;
@@ -4298,7 +4298,7 @@
     if (!seen.some(x => x.id === s.cur)) s.cur = "";
     $("svlist").innerHTML = seen.map(x => `<label class="${x.id === s.cur ? "on" : ""}"><input type="radio" name="vsel" value="${esc(x.id)}"${x.id === s.cur ? " checked" : ""}><span>${esc(x.name)}${x.name !== x.id ? `<br><span class="small">${esc(x.id)}</span>` : ""}</span><span class="st ${esc(x.state)}"><b>${esc(T.svState[x.state] || x.state)}</b><br><span class="small">${esc([T.svStart[x.start] || "", x.keep ? T.svKeep : ""].filter(Boolean).join(" · "))}</span></span></label>`).join("") || (s.ready ? `<p>${esc(T.svNone)}</p>` : "");
     $("svlist").scrollTop = top;
-    if (had) { const r = $("svlist").querySelector("input:checked") || $("svlist").querySelector("input"); if (r) r.focus(); }
+    if (had) { const r = $("svlist").querySelector("input:checked") || $("svlist").querySelector("input"); if (r) r.focus({ preventScroll: true }); }
     svTools();
     return seen.length;
   }
@@ -4357,7 +4357,7 @@
     $("popen").innerHTML = !s.open ? "" : s.open.map((p, i) => s.still.has(p.name) ? row(paName(p), "force", i, T.paForce, " danger") : row(paName(p), "quit", i, T.paQuit, "")).join("") || `<li>${esc(T.blNone)}</li>`;
     const q = $("pfind").value.trim().toLowerCase();
     $("pinst").innerHTML = !s.inst ? "" : s.inst.map((p, i) => p.name.toLowerCase().includes(q) ? row(p.name, "start", i, T.paStart, "") : "").join("") || `<li>${esc(T.paNone)}</li>`;
-    if (key && !s.busy) { const b = $("pdlg").querySelector(`[data-p="${CSS.escape(key)}"]`); if (b) b.focus(); }
+    if (key && !s.busy) { const b = $("pdlg").querySelector(`[data-p="${CSS.escape(key)}"]`); if (b) b.focus({ preventScroll: true }); }
   }
   async function paLoad(s, both) {
     const a = await post("/programs", { id: s.id });
@@ -5064,7 +5064,7 @@
         <div class="acts">${go ? `<button type="button" class="btn" data-up="pc:${esc(pc.id)}" aria-label="${esc(`${T.upGo}: ${labelOf(pc.id)}`)}">${esc(T.upGo)}</button>` : ""}</div></div>`;
     }).join("") || `<p class="small">${esc(T.upNoPc)}</p>`);
     $("upall").disabled = !can;
-    if (key && document.activeElement !== act) { const b = $("updlg").querySelector(`[data-up="${CSS.escape(key)}"]`); (b || $("upclose")).focus(); }
+    if (key && document.activeElement !== act) { const b = $("updlg").querySelector(`[data-up="${CSS.escape(key)}"]`); (b || $("upclose")).focus({ preventScroll: true }); }
   }
   async function upLoad() {
     clearTimeout(upTimer);
