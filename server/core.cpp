@@ -191,6 +191,9 @@ static int64_t next_run(const core::schedule&s,int64_t after) {
   return 0;
 }
 
+static json web_json(const core::web_state&w) {
+  return {{"on",w.on},{"running",w.running},{"ip",w.ip},{"dns",w.dns},{"err",w.err},{"up",w.up},{"cert",{{"on",w.ca_until>0},{"since",w.ca_since},{"until",w.ca_until}}}};
+}
 static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>&rm,int64_t n,const history&h,const std::vector<alert>&al,const std::vector<core::pc_group>&gr,const std::vector<core::schedule>&sc,const std::vector<core::blocklist>&bl,const core::web_state&w) {
   json arr=json::array();
   for (auto&m:snp) {
@@ -204,7 +207,7 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
       {"learn",h.learning(m.id,n)},
       {"name",m.name},{"desc",m.desc},
       {"cpu_model",m.cpu_model},{"cores",m.cores},{"ram_tot_mb",m.ram_tot_mb},
-      {"remote",m.remote},{"input",m.input},{"draw",m.draw},{"locked",m.locked},{"block",m.block},{"focus",m.focus},{"web",m.web},{"ws",m.ws},{"ws_why",m.ws_why},{"ws_guard",m.ws_guard},{"helper",m.helper},{"fs",m.fs},{"hfs",m.hfs},{"svc",m.svc},{"wake",m.wake},
+      {"remote",m.remote},{"input",m.input},{"draw",m.draw},{"locked",m.locked},{"block",m.block},{"focus",m.focus},{"web",m.web},{"ws",m.ws},{"ws_why",m.ws_why},{"ws_guard",m.ws_guard},{"ws_ca",m.ws_ca},{"helper",m.helper},{"fs",m.fs},{"hfs",m.hfs},{"svc",m.svc},{"wake",m.wake},
       {"hit",m.hit_at?json{{"app",m.hit},{"why",m.hit_why},{"at",m.hit_at},{"site",m.hit_site}}:json()}
     });
   }
@@ -230,7 +233,7 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
   for (auto&b:bl) ba.push_back({{"id",b.id},{"name",b.name},{"kind",b.kind},{"target",b.target},{"apps",b.apps},{"sites",b.sites},{"on",b.on}});
   // clock: schedules go by this computer's clock, which may not be the browser's
   return {{"type","snapshot"},{"ts",n},{"machines",arr},{"removed",ra},{"alerts",aa},{"groups",ga},{"schedules",sa},{"blocklists",ba},
-          {"web",{{"on",w.on},{"running",w.running},{"ip",w.ip},{"dns",w.dns},{"err",w.err},{"up",w.up}}},{"clock",local_text(n,"%Y-%m-%dT%H:%M")}};
+          {"web",web_json(w)},{"clock",local_text(n,"%Y-%m-%dT%H:%M")}};
 }
 
 constexpr size_t MAX_LOCK_TEXT=200;          // characters: to be read from a chair
@@ -471,6 +474,15 @@ bool core::start(std::string&err) {
   th_=std::thread([this]{loop();});
   sched_th_=std::thread([this]{sched_loop();});
   web_th_=std::thread([this]{web_loop();});
+  {
+    std::lock_guard<std::mutex> lock(web_mu_);
+    ca_=webca::load(exe_dir());
+    std::error_code e;
+    if (!ca_&&std::filesystem::exists(exe_dir()+"/webca.pem",e)) log(lvl::err,"The blocked page certificate (webca.pem) cannot be used: replace it in the dashboard");
+    web_.page(ca_);
+    std::lock_guard<std::mutex> l2(mu_);
+    ca_fp_=ca_?ca_->fp():"";
+  }
   web_apply();
   return true;
 }
@@ -1383,6 +1395,7 @@ core::web_state core::web() const {
   {std::lock_guard<std::mutex> lock(mu_); w.on=web_on_; w.dns=web_dns_; w.ip=net_.net_ip;}
   std::lock_guard<std::mutex> lock(web_mu_);
   w.running=web_.running(); w.err=web_err_;
+  if (ca_) {w.ca_since=ca_->since(); w.ca_until=ca_->until();}
   if (w.running) {w.up=web_.upstream(); if (w.up.empty()) w.err="no dns";}
   return w;
 }
@@ -1395,6 +1408,19 @@ std::string core::set_web(bool on,const std::string&dns) {
   }
   save_meta();
   web_apply();
+  return "";
+}
+std::string core::set_webca(bool on) {
+  std::string err,fp; std::shared_ptr<webca> c;
+  std::lock_guard<std::mutex> lock(web_mu_);
+  if (on) {
+    c=webca::make(exe_dir(),err);
+    if (!c) return err;
+    fp=c->fp();
+  } else if (!webca::drop(exe_dir())) return "webca.pem could not be deleted";
+  ca_=c; web_.page(c);
+  std::lock_guard<std::mutex> l2(mu_);
+  ca_fp_=fp;
   return "";
 }
 void core::web_apply() {
@@ -2759,7 +2785,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     if (who.role>=STAFF) {me["pin"]=pin(); me["join_key"]=join_key(); me["ip"]=ipvfour().net_ip; me["port"]=ws_port;}
     return reply(200,"OK",me);
   }
-  if (!post&&u=="/weblist") {
+  if (!post&&(u=="/weblist"||u.rfind("/weblist?ca=",0)==0)) {
     // the guard on a student pc asks what is blocked there. no login: it only gets the list of
     // its own address, which the student can find out by trying
     const std::string v4=ip.rfind("::ffff:",0)==0?ip.substr(7):ip;
@@ -2767,6 +2793,21 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     bool focus=false; std::set<std::string> only;
     json l={{"sites",web_list(v4,focus,only)}};
     if (focus) l["only"]=only;
+    if (u.size()>8) {
+      // what it has: "?ca=<fingerprint>", and "&ff" while a firefox from before that is open
+      const std::string q=u.substr(12);
+      std::shared_ptr<webca> c; std::vector<std::pair<std::string,std::string>> seen;
+      {std::lock_guard<std::mutex> lock(web_mu_); c=ca_; if (web_.running()) seen=web_.seen(v4);}
+      if (c) l["ca"]=c->pem();
+      // addresses of what is blocked now, for connections that are still open
+      std::set<std::string> cut;
+      auto in=[](const auto&v,const std::string&n){return std::any_of(v.begin(),v.end(),[&](const std::string&r){return sites::match(r,n);});};
+      const std::set<std::string> no=l["sites"].get<std::set<std::string>>();
+      for (auto&[at,name]:seen) if (cut.size()<2000&&(in(no,name)||(focus&&!sites::always(name)&&!in(only,name)))) cut.insert(at);
+      l["cut"]=cut;
+      std::lock_guard<std::mutex> lock(mu_);
+      if (ca_seen_.size()<2000||ca_seen_.count(v4)) ca_seen_[v4]={q.substr(0,q.find('&')).substr(0,64),q.size()>3&&q.compare(q.size()-3,3,"&ff")==0,now_ms()};
+    }
     return reply(200,"OK",l);
   }
   json j;
@@ -3057,7 +3098,16 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     if (on) push_webset({},false,true);
     auth_->audit(by,std::string("website filter ")+(on?"on":"off")+(dns.empty()?"":", real dns "+dns));
     const web_state w=web();
-    return reply(200,"OK",{{"ok",true},{"web",{{"on",w.on},{"running",w.running},{"ip",w.ip},{"dns",w.dns},{"err",w.err},{"up",w.up}}}});
+    return reply(200,"OK",{{"ok",true},{"web",web_json(w)}});
+  }
+  if (post&&u=="/webcert") {                 // administrators: a new key for the blocked page, or none
+    if (!j.contains("on")||!j["on"].is_boolean()) return reply(400,"Bad Request",{{"error","on is missing"}});
+    const bool on=j["on"]==true,had=web().ca_until>0;
+    if (!on&&!had) return reply(200,"OK",{{"ok",true},{"web",web_json(web())}});
+    const std::string why=set_webca(on);
+    if (!why.empty()) {log(lvl::err,"Blocked page: "+why); return reply(500,"Internal Server Error",{{"error","failed"},{"why",why}});}
+    auth_->audit(by,!on?"blocked page certificate removed, its key deleted":had?"blocked page certificate replaced, the old key deleted":"blocked page certificate made: student computers will trust it");
+    return reply(200,"OK",{{"ok",true},{"web",web_json(web())}});
   }
   if (post&&u=="/websetup") {                // again, for one computer or all
     const std::string id=str("id");
@@ -3529,6 +3579,10 @@ std::vector<mah> core::machines() const {
       if (own||s==websets_.end()) x.ws=own?"own":"old";
       else {
         const webset&q=s->second; const bool slow=q.since&&now_ms()-q.since>240000;
+        if (!own&&!ca_fp_.empty()) {
+          auto c=a==addr_.end()?ca_seen_.end():ca_seen_.find(a->second);
+          x.ws_ca=c==ca_seen_.end()||c->second.fp!=ca_fp_||now_ms()-c->second.at>60000?"no":c->second.ff?"ff":"ok";
+        }
         x.ws_guard=q.guard; x.ws_why=slow?"no answer":q.why.empty()?q.failed:q.why;
         x.ws=q.since&&!slow?"run":q.on?"ok":!q.why.empty()?"no":!x.ws_why.empty()?"bad":"todo";
       }

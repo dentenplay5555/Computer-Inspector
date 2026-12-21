@@ -20,6 +20,7 @@
 #include "auth.hpp"
 #include "alerts.hpp"
 #include "webfilter.hpp"
+#include "webca.hpp"
 #include "outbox.hpp"
 #include "updates.hpp"
 #include "chat.hpp"
@@ -47,6 +48,7 @@ struct mah {
   std::string focus="old"; // focus mode: "" can hide windows, else why not
   std::string hit,hit_why; int64_t hit_at=0;   // the last blocked program there, why it could not be closed, when
   bool hit_site=false;     // it was a website
+  std::string ws_ca;                         // certificate for the blocked page: "" is off, no, ff: firefox was not restarted since, ok
   std::string ws,ws_why; bool ws_guard=false;   // set up for the filter: "" is no windows, old, own, no, todo, run, bad or ok
   bool web=false;          // it looks up names through the website filter
   bool helper=false;       // its helper is connected (remote terminal)
@@ -183,8 +185,9 @@ public:
   std::string run_focus(const std::string&id,int mins,bool on,focus_list&f);   // "" or "unknown"
   std::string drop_focus(const std::string&id);
   // the website filter: a dns server on this computer. off until the teacher turns it on
-  struct web_state {bool on=false,running=false; std::string ip,dns,err; std::vector<std::string> up;};   // dns: set by the teacher, "": automatic
+  struct web_state {bool on=false,running=false; std::string ip,dns,err; std::vector<std::string> up; int64_t ca_since=0,ca_until=0;};   // dns: set by the teacher, "": automatic
   web_state web() const;
+  std::string set_webca(bool on);            // a new key and certificate, or none. "" or why not
   std::string set_web(bool on,const std::string&dns);   // "" when saved, else "bad dns"; see web().err too
 
   // what happened to the computers, for the dashboard's bell (README "Timeline and
@@ -338,6 +341,10 @@ private:
   mutable std::mutex web_mu_;
   webfilter web_;                            // guarded by web_mu_
   std::string web_err_;                      // guarded by web_mu_: why it does not run
+  std::shared_ptr<webca> ca_;                // guarded by web_mu_
+  struct ca_at {std::string fp; bool ff=false; int64_t at=0;};
+  std::map<std::string,ca_at> ca_seen_;      // address -> what its guard says it has; guarded by mu_
+  std::string ca_fp_;                        // guarded by mu_: the current one, "" when off
   bool web_on_=false; std::string web_dns_;  // guarded by mu_, saved in machines.json
   std::map<std::string,std::string> addr_;   // computer id -> its last address; guarded by mu_, saved in machines.json
   std::map<std::string,std::vector<std::string>> macs_;   // computer id -> hardware addresses, the last one used first, at most 4; guarded by mu_, saved too

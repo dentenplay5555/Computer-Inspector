@@ -36,7 +36,8 @@ function Remove-Guard {
 }
 function Remove-Rule { Get-DnsClientNrptRule | Where-Object Comment -eq $tag | Remove-DnsClientNrptRule -Force }
 if($Undo){
-  Remove-Guard
+  Remove-Guard                               # and the certificate of the "blocked" page with it
+  Remove-Item 'HKLM:\SOFTWARE\Computer Inspector' -Recurse -EA 0
   Remove-Rule
   foreach($s in $set){
     $k=$pol+$s[0]

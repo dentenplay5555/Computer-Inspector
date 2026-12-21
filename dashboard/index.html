@@ -601,6 +601,9 @@
     .mbar > div { flex: 1 1 180px; min-width: 0; }
     .mbar label { margin-top: 0; }
     .mbar select, .mbar input[type=text] { width: 100%; box-sizing: border-box; }
+    #cadlg .tick { display: flex; align-items: flex-start; gap: 8px; min-height: 44px; margin: 8px 0 0; padding: 10px 0; font-weight: 400; cursor: pointer; }
+    #cadlg .tick[hidden] { display: none; }
+    #cadlg .tick input { width: 18px; height: 18px; flex: none; margin-top: 3px; accent-color: var(--accent); }
     #xdlg .tick { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; font-weight: 400; cursor: pointer; }
     #xdlg .tick input { width: 18px; height: 18px; accent-color: var(--accent); }
     #xfull { margin: 8px 0 0; color: var(--crit); }
@@ -646,6 +649,9 @@
     #posums .bar i { display: block; height: 100%; background: var(--accent); }
     #ponopts input { margin-bottom: 8px; }
     /* updates */
+    #cadlg { width: min(560px, calc(100vw - 32px)); }
+    #calist { padding-left: 20px; display: grid; gap: 6px; }
+    #calist:empty { display: none; }
     #updlg, #wsdlg { width: min(680px, calc(100vw - 32px)); }
     #wslist { max-height: min(46vh, 440px); overflow: auto; }
     #uppcs { max-height: min(40vh, 380px); overflow: auto; }
@@ -1143,6 +1149,17 @@
         <button type="button" class="btn primary" id="wsclose"></button>
       </div>
     </dialog>
+    <dialog class="ask" id="cadlg" aria-labelledby="caq" aria-describedby="cah">
+      <h2 id="caq"></h2>
+      <p id="cah"></p>
+      <ul id="calist" class="small"></ul>
+      <label class="tick" id="caokbox"><input type="checkbox" id="caok"><span id="caokl"></span></label>
+      <p class="err" id="caerr" role="alert"></p>
+      <div class="acts">
+        <button type="button" class="btn" id="cacancel"></button>
+        <button type="button" class="btn primary" id="cago"></button>
+      </div>
+    </dialog>
     <dialog class="ask" id="wdlg" aria-labelledby="wq">
       <form id="wform" novalidate>
         <h2 id="wq"></h2>
@@ -1374,6 +1391,13 @@
     blApps: "โปรแกรม (ระบุบรรทัดละหนึ่งชื่อ)", blHint: "กรุณาระบุชื่อไฟล์ของโปรแกรม เช่น RobloxPlayerBeta.exe หรือใช้ * แทนส่วนที่เหลือ เช่น roblox* โปรแกรมที่ตรงกับรายการจะถูกปิดทันที งานที่ยังไม่ได้บันทึกในโปรแกรมดังกล่าวจะสูญหาย และระบบจะแจ้งให้นักเรียนทราบ",
     blSites: "เว็บไซต์ (ระบุบรรทัดละหนึ่งชื่อ)", blSitesHint: "เช่น youtube.com โดยครอบคลุมทุกชื่อที่อยู่ภายใต้ชื่อดังกล่าว ใช้งานได้เมื่อเปิดตัวกรองเว็บไซต์และตั้งค่าเครื่องของนักเรียนแล้ว", blHitSite: (a, w) => `จำกัดการเข้าถึงเว็บไซต์ ${a} เวลา ${w}`,
     blNoWeb: "เว็บไซต์ในรายการนี้ยังไม่ถูกจำกัดการเข้าถึง: กรุณาเปิดใช้งานตัวกรองเว็บไซต์ด้านล่าง",
+    caTitle: "หน้าแจ้งเตือนสำหรับเว็บไซต์ https", caOff: "ปิดใช้งานอยู่ เว็บไซต์ https ที่ถูกจำกัดการเข้าถึงอาจแสดงข้อผิดพลาดของเบราว์เซอร์แทนหน้าแจ้งเตือน", caOn: (a, b, d) => `เปิดใช้งานอยู่ ใบรับรองติดตั้งแล้ว ${a} จาก ${b} เครื่อง ใช้ได้ถึง ${d}`,
+    caFf: x => `กรุณาปิดและเปิด Firefox ใหม่บน ${x}`, caSoon: "ใบรับรองใกล้หมดอายุ กรุณาเปลี่ยนกุญแจ", caOver: "ใบรับรองหมดอายุแล้ว กรุณาเปลี่ยนกุญแจ", caNew: "เปลี่ยนกุญแจ", caFail: "ไม่สามารถดำเนินการได้ กรุณาลองใหม่", caOk: "ข้าพเจ้าเข้าใจความเสี่ยงและได้รับอนุญาตจากผู้ดูแลเครื่องเหล่านี้แล้ว",
+    caPc: { ok: "ติดตั้งใบรับรองหน้าแจ้งเตือนแล้ว", ff: "กรุณาปิดและเปิด Firefox ใหม่เพื่อให้แสดงหน้าแจ้งเตือน", no: "ยังไม่มีใบรับรองหน้าแจ้งเตือน หากข้อความนี้ยังอยู่เกิน 1 นาที กรุณาวาง guard.exe รุ่นใหม่ไว้ข้าง agent.exe แล้วเปิด agent ด้วยสิทธิผู้ดูแลระบบ" },
+    caAsk: {
+      caon: { q: "ต้องการให้เครื่องนักเรียนเชื่อถือใบรับรองของเซิร์ฟเวอร์นี้หรือไม่", h: "เว็บไซต์ https ที่ถูกจำกัดจะแสดงหน้าแจ้งเตือนได้ต่อเมื่อเครื่อง Windows ของนักเรียนเชื่อถือใบรับรองที่เซิร์ฟเวอร์นี้สร้างขึ้น กรุณาอ่านความเสี่ยงก่อนเปิดใช้งาน", go: "เปิดใช้งาน", list: ["ผู้ที่ได้กุญแจนี้ไปสามารถปลอมเป็นเว็บไซต์ใดก็ได้บนเครื่องเหล่านี้ รวมถึงธนาคารและอีเมล และอ่านข้อมูลที่ส่งได้", "กุญแจเก็บอยู่ในไฟล์ webca.pem บนเซิร์ฟเวอร์นี้เท่านั้น ห้ามส่งต่อหรืออัปโหลดไฟล์นี้ และควรจำกัดผู้ที่ใช้เครื่องเซิร์ฟเวอร์ได้", "เซิร์ฟเวอร์ใช้กุญแจนี้เฉพาะกับเว็บไซต์ที่ถูกจำกัด และไม่อ่านข้อมูลของเว็บไซต์อื่น", "หากเป็นเครื่องของโรงเรียน กรุณาขออนุญาตผู้ดูแลระบบก่อน", "กรุณาปิดและเปิด Firefox ใหม่หนึ่งครั้งหลังเปิดใช้งาน"] },
+      canew: { q: "ต้องการเปลี่ยนกุญแจของใบรับรองหรือไม่", h: "ระบบจะสร้างกุญแจใหม่และลบกุญแจเดิมทันที กรุณาดำเนินการหากสงสัยว่ากุญแจรั่วไหล หรือก่อนใบรับรองหมดอายุ", go: "เปลี่ยนกุญแจ", list: ["เครื่องที่ออนไลน์จะเลิกเชื่อถือใบรับรองเดิมและใช้ใบใหม่ภายในเวลาประมาณ 10 วินาที", "เครื่องที่ปิดอยู่จะยังเชื่อถือใบเดิมจนกว่าจะเชื่อมต่อกับเซิร์ฟเวอร์อีกครั้ง", "Firefox ที่เปิดอยู่จะยังเชื่อถือใบเดิมจนกว่าจะปิดและเปิดใหม่"] },
+      caoff: { q: "ต้องการปิดหน้าแจ้งเตือนสำหรับเว็บไซต์ https หรือไม่", h: "ระบบจะลบกุญแจ และนำใบรับรองออกจากเครื่องนักเรียน เว็บไซต์ยังคงถูกจำกัดการเข้าถึงเช่นเดิม", go: "ปิดใช้งาน", list: ["เครื่องที่ปิดอยู่จะนำใบรับรองออกเมื่อเชื่อมต่อกับเซิร์ฟเวอร์อีกครั้ง", "กรุณาปิดและเปิด Firefox ใหม่บนเครื่องที่เปิดอยู่"] } },
     wsSet: "ไม่จำเป็นต้องใช้สิทธิผู้ดูแลระบบอีก หากต้องการตั้งค่าใหม่ กรุณาเปิด agent ด้วยสิทธิผู้ดูแลระบบ",
     wsBtn: "ตั้งค่าเครื่อง", wsQ: "การตั้งค่าเครื่องสำหรับตัวกรองเว็บไซต์", wsHint: "เครื่อง Windows จะได้รับการตั้งค่าโดยอัตโนมัติเมื่อ agent ทำงานด้วยสิทธิผู้ดูแลระบบ หากต้องการตั้งค่าใหม่ กรุณากดปุ่มด้านล่าง และเปิดเบราว์เซอร์บนเครื่องดังกล่าวใหม่เมื่อเสร็จสิ้น", wsOff: "กรุณาเปิดใช้งานตัวกรองเว็บไซต์ก่อนตั้งค่าเครื่อง", wsNone: "ยังไม่มีเครื่อง", wsAll: "ตั้งค่าใหม่ทุกเครื่อง",
     wsSt: { ok: "ตั้งค่าเรียบร้อยแล้ว", run: "กำลังตั้งค่า", todo: "ยังไม่ได้ตั้งค่า", bad: "ตั้งค่าไม่สำเร็จ", no: "ไม่สามารถตั้งค่าได้", own: "เครื่องของเซิร์ฟเวอร์ ไม่ต้องตั้งค่า", old: "agent รุ่นเก่า กรุณาอัปเดต", off: "ออฟไลน์", "": "ระบบนี้ยังไม่รองรับการตั้งค่าอัตโนมัติ" }, wsGuard: "guard ทำงานอยู่", wsNoGuard: "ไม่มี guard (กรุณาวาง guard.exe ไว้ข้าง agent.exe)", wsDo: "ตั้งค่า", wsAgain: "ตั้งค่าใหม่", wsSum: (a, b) => `ตั้งค่าแล้ว ${a} จาก ${b} เครื่อง`, wsFail: "ไม่สามารถเริ่มการตั้งค่าได้ กรุณาลองใหม่",
@@ -1428,6 +1452,13 @@
     blApps: "Programs (one on each line)", blHint: "Enter the file name of the program, such as RobloxPlayerBeta.exe, or use * for the rest of a name, such as roblox*. Matching programs are closed immediately, unsaved work in them is lost, and the student is notified.",
     blSites: "Websites (one on each line)", blSitesHint: "For example youtube.com, which covers every name under it. Requires the website filter, on computers that have been set up for it.", blHitSite: (a, w) => `Access to ${a} was restricted at ${w}`,
     blNoWeb: "The websites on this list are not restricted yet: please turn on the website filter below",
+    caTitle: "Blocked page for https websites", caOff: "Off: a restricted https website may show a browser error instead of the blocked page", caOn: (a, b, d) => `On: certificate installed on ${a} of ${b} computers, valid until ${d}`,
+    caFf: x => `Please close and reopen Firefox on ${x}`, caSoon: "The certificate expires soon, please replace the key", caOver: "The certificate has expired, please replace the key", caNew: "Replace key", caFail: "This could not be done, please try again", caOk: "I understand the risk and am permitted to do this on these computers",
+    caPc: { ok: "Blocked page certificate installed", ff: "Please close and reopen Firefox to see the blocked page", no: "No blocked page certificate yet. If this stays for more than a minute, please place the new guard.exe beside agent.exe and start the agent as administrator" },
+    caAsk: {
+      caon: { q: "Should student computers trust this server's certificate?", h: "Restricted https websites can only show the blocked page if the students' Windows computers trust a certificate made by this server. Please read the risks before turning it on.", go: "Turn on", list: ["Anyone who obtains this key can pretend to be any website to these computers, including banks and email, and read what is sent.", "The key is kept only in the file webca.pem on this server. Never share or upload that file, and limit who can use the server's computer.", "The server uses the key only for restricted websites and does not read the traffic of others.", "If the computers belong to a school, please ask its IT department first.", "Please close and reopen Firefox once after turning this on."] },
+      canew: { q: "Replace the certificate's key?", h: "A new key is made and the old one is deleted at once. Please do this if the key may have leaked, or before the certificate expires.", go: "Replace key", list: ["Computers that are online stop trusting the old certificate and use the new one within about 10 seconds.", "Computers that are off trust the old one until they connect to the server again.", "A Firefox that is open trusts the old one until it is closed and reopened."] },
+      caoff: { q: "Turn off the blocked page for https websites?", h: "The key is deleted and the certificate is removed from the student computers. The websites stay restricted.", go: "Turn off", list: ["Computers that are off remove the certificate when they connect to the server again.", "Please close and reopen Firefox where it is open."] } },
     wsSet: "No administrator rights needed any more. To repeat the setup, start the agent as administrator.",
     wsBtn: "PC setup", wsQ: "PC setup for the website filter", wsHint: "Windows computers are set up automatically when their agent runs as administrator. To repeat the setup, use the buttons below, and restart the browsers on that computer afterwards.", wsOff: "Please turn on the website filter before setting up computers.", wsNone: "No computers yet", wsAll: "Set up all again",
     wsSt: { ok: "Set up", run: "Setting up", todo: "Not set up yet", bad: "The setup failed", no: "Cannot be set up", own: "The server's own computer, no setup needed", old: "Older agent, please update it", off: "Offline", "": "No automatic setup for this system yet" }, wsGuard: "guard running", wsNoGuard: "no guard (please place guard.exe beside agent.exe)", wsDo: "Set up", wsAgain: "Set up again", wsSum: (a, b) => `${a} of ${b} computers set up`, wsFail: "The setup could not be started, please try again",
@@ -1813,7 +1844,33 @@
     if (!w) return "";
     const say = !w.on ? T.wfOff : !w.running ? T.wfBad : w.err ? T.wfNoDns : T.wfOn(w.ip, w.up.join(", "));
     return `<div class="grow"><div class="who"><b>${esc(T.wfTitle)}</b><span class="small">${esc(say)}${w.running && staff ? wsSum() : ""}</span></div>
-        ${!staff ? "" : `<div class="acts">${lastDt.machines.some(m => "ws" in m) ? `<button type="button" class="btn" data-key="wset">${esc(T.wsBtn)}</button>` : ""}<button type="button" class="btn" data-key="wflip"${busy.has("web") ? " disabled" : ""} aria-label="${esc(`${w.on ? T.blOff : T.blOn}: ${T.wfTitle}`)}">${esc(w.on ? T.blOff : T.blOn)}</button><button type="button" class="btn edit" data-key="wedit" aria-label="${esc(T.wfDns)}" title="${esc(T.wfDns)}">${ICON.pencil}</button></div>`}</div>`;
+        ${!staff ? "" : `<div class="acts">${lastDt.machines.some(m => "ws" in m) ? `<button type="button" class="btn" data-key="wset">${esc(T.wsBtn)}</button>` : ""}<button type="button" class="btn" data-key="wflip"${busy.has("web") ? " disabled" : ""} aria-label="${esc(`${w.on ? T.blOff : T.blOn}: ${T.wfTitle}`)}">${esc(w.on ? T.blOff : T.blOn)}</button><button type="button" class="btn edit" data-key="wedit" aria-label="${esc(T.wfDns)}" title="${esc(T.wfDns)}">${ICON.pencil}</button></div>`}</div>${caHTML()}`;
+  }
+  // the server's own certificate, for a "blocked" page over https
+  const caDay = ms => new Date(ms).toLocaleDateString(lang === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "long", year: "numeric" });
+  function caHTML() {
+    const T = t(), c = lastDt.web.cert;
+    if (!c || !staff) return "";
+    const ms = lastDt.machines.filter(m => m.ws === "ok" && m.status !== "offline"), left = (c.until - lastDt.ts) / 864e5;
+    const ff = c.on ? ms.filter(m => m.ws_ca === "ff").map(nm) : [];
+    return `<div class="grow"><div class="who"><b>${esc(T.caTitle)}</b><span class="small">${esc(c.on ? T.caOn(ms.filter(m => m.ws_ca && m.ws_ca !== "no").length, ms.length, caDay(c.until)) : T.caOff)}${ff.length ? `<br><span class="gbad">${esc(T.caFf(ff.join(", ")))}</span>` : ""}${c.on && left < 30 ? `<br><span class="gbad">${esc(left > 0 ? T.caSoon : T.caOver)}</span>` : ""}</span></div>
+        ${!admin ? "" : `<div class="acts">${c.on ? `<button type="button" class="btn" data-key="canew">${esc(T.caNew)}</button>` : ""}<button type="button" class="btn" data-key="${c.on ? "caoff" : "caon"}" aria-label="${esc(`${c.on ? T.blOff : T.blOn}: ${T.caTitle}`)}">${esc(c.on ? T.blOff : T.blOn)}</button></div>`}</div>`;
+  }
+  let caMode = "";                            // what the window asks about: caon, canew, caoff
+  function openCa(mode) {
+    const T = t(), x = T.caAsk[mode];
+    caMode = mode;
+    $("caq").textContent = x.q; $("cah").textContent = x.h; $("caokl").textContent = T.caOk; $("cago").textContent = x.go; $("cacancel").textContent = T.mCancel;
+    $("calist").innerHTML = x.list.map(s => `<li>${esc(s)}</li>`).join("");
+    $("caokbox").hidden = mode !== "caon"; $("caok").checked = false; $("cago").disabled = mode === "caon"; $("caerr").textContent = "";
+    $("cadlg").showModal(); $("cacancel").focus();
+  }
+  async function goCa() {
+    $("cago").disabled = true; $("caerr").textContent = "";
+    const r = await post("/webcert", { on: caMode !== "caoff" });
+    $("cago").disabled = false;
+    if (!r.ok) { $("caerr").textContent = `${t().caFail}${r.why ? ` (${r.why})` : ""}`; return; }
+    lastDt.web = r.j.web; render(); $("cadlg").close();
   }
   // windows computers and the filter: which are set up, and the setup once more
   const wsAt = new Map();                     // id -> when it was started here: it may be over before the next second
@@ -1833,7 +1890,7 @@
     setHTML($("wslist"), lastDt.machines.map(m => {
       const st = wsOf(m), set = st === "ok" && ["not admin", "no-control", "no-web-setup"].includes(m.ws_why);   // set up already: works without the rights
       const bad = !set && m.ws_why && (st === "bad" || st === "no" || st === "ok");
-      return `<div class="grow"><div class="who"><b>${esc(nm(m))}</b><span class="small">${esc(T.wsSt[st] || st)}${st === "ok" ? ` · ${esc(m.ws_guard ? T.wsGuard : T.wsNoGuard)}` : ""}${set ? `<br>${esc(T.wsSet)}` : ""}${bad ? `<br><span class="gbad">${esc(wsWhy(m))}</span>` : ""}</span></div>
+      return `<div class="grow"><div class="who"><b>${esc(nm(m))}</b><span class="small">${esc(T.wsSt[st] || st)}${st === "ok" ? ` · ${esc(m.ws_guard ? T.wsGuard : T.wsNoGuard)}` : ""}${st === "ok" && m.ws_ca ? `<br>${m.ws_ca === "ok" ? esc(T.caPc.ok) : `<span class="gbad">${esc(T.caPc[m.ws_ca] || m.ws_ca)}</span>`}` : ""}${set ? `<br>${esc(T.wsSet)}` : ""}${bad ? `<br><span class="gbad">${esc(wsWhy(m))}</span>` : ""}</span></div>
         <div class="acts">${!set && ["ok", "todo", "bad"].includes(st) ? `<button type="button" class="btn" data-key="ws:${esc(m.id)}"${can1(m) && !busy.has("ws") ? "" : " disabled"} aria-label="${esc(`${st === "ok" ? T.wsAgain : T.wsDo}: ${nm(m)}`)}">${esc(st === "ok" ? T.wsAgain : T.wsDo)}</button>` : ""}</div></div>`;
     }).join("") || `<p class="small">${esc(T.wsNone)}</p>`);
     if (key && !$("wslist").contains(document.activeElement)) $("wsclose").focus({ preventScroll: true });
@@ -3897,6 +3954,10 @@
   $("wsall").addEventListener("click", () => wsGo({ all: true }));
   $("wsclose").addEventListener("click", () => $("wsdlg").close());
   $("wsdlg").addEventListener("close", () => { const k = keyBtn("wset"); if (k) k.focus(); });
+  $("caok").addEventListener("change", () => { $("cago").disabled = !$("caok").checked; });
+  $("cago").addEventListener("click", goCa);
+  $("cacancel").addEventListener("click", () => $("cadlg").close());
+  $("cadlg").addEventListener("close", () => { const k = keyBtn(caMode) || keyBtn("canew") || keyBtn("caon"); if (k) k.focus(); });
   $("wdlg").addEventListener("cancel", e => { e.preventDefault(); closeWeb(); });
   $("bform").addEventListener("submit", e => { e.preventDefault(); saveBlock(); });
   $("bcancel").addEventListener("click", () => closeBlock(true));
@@ -4559,6 +4620,7 @@
     if (b.dataset.key === "bnew") return openBlock("");
     if (b.dataset.key === "wflip") return flipWeb();
     if (b.dataset.key === "wedit") return openWeb();
+    if (["caon", "canew", "caoff"].includes(b.dataset.key)) return openCa(b.dataset.key);
     if (b.dataset.key === "wset") { $("wserr").textContent = ""; $("wslist")._html = null; $("wsdlg").showModal(); wsShow(); $("wsclose").focus(); return; }
     if (b.dataset.key === "chflip") return chatFlip();
     if (b.dataset.key === "ponew") return openPoll();

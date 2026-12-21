@@ -1,4 +1,5 @@
 #include "webfilter.hpp"
+#include "webca.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cerrno>
@@ -217,7 +218,7 @@ bool webfilter::start(const std::string&own,const std::string&real,std::string&e
     return false;
   }
   http_=listen_on(SOCK_STREAM,80);
-  https_=listen_on(SOCK_STREAM,443);         // closed at once: the browser says so without waiting
+  https_=listen_on(SOCK_STREAM,443);         // without a certificate closed at once: the browser says so without waiting
   page_=http_!=-1;
   run_=true;
   a_=std::thread([this]{udp_loop();});
@@ -228,7 +229,7 @@ bool webfilter::start(const std::string&own,const std::string&real,std::string&e
 void webfilter::stop() {
   run_=false;
   for (auto*t:{&a_,&b_,&c_}) if (t->joinable()) t->join();
-  while (busy_>0) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  while (busy_>0||guests_>0) std::this_thread::sleep_for(std::chrono::milliseconds(20));
   for (auto*s:{&udp_,&tcp_,&http_,&https_}) {shut(*s); *s=-1;}
 }
 std::string webfilter::refuse(const std::string&q,size_t end,int type,bool gone) const {
@@ -291,6 +292,7 @@ void webfilter::udp_loop() {
       std::string r=buf.substr(0,(size_t)n);
       r[0]=a.q[0]; r[1]=a.q[1];
       answered(a.up,a.n-1);
+      note(text_ip(a.to),a.q,r);
       sendto((sock)udp_,r.data(),n,NOSIG,(const sockaddr*)&a.to,sizeof a.to);
       a.end=0;
     }
@@ -342,10 +344,44 @@ void webfilter::tcp_one(intptr_t s,std::string ip) {
     if (ok) {answered(up,i); break;}
     out.clear();
   }
+  if (!out.empty()&&!done) note(ip,q,out);
   if (!out.empty()) send_all(s,len16(out.size())+out,until);
 }
-// what a blocked name leads to: a page for http. https cannot show one without a warning
-// from the browser, so it is closed and the agent tells the student
+// browsers keep an address as long as the answer says: at most 15 s, so that a list acts soon
+void webfilter::note(const std::string&ip,const std::string&q,std::string&r) {
+  std::string name; int type; size_t i;
+  if (!lookup(q,name,type,i)||r.size()<i) return;
+  const int64_t now=tick_ms();
+  std::vector<std::string> v;
+  for (int k=u16(r,6);k>0;k--) {
+    while (i<r.size()&&r[i]&&((unsigned char)r[i]&0xC0)!=0xC0) i+=(unsigned char)r[i]+1;
+    if (i>=r.size()) break;
+    i+=r[i]?2:1;
+    if (i+10>r.size()) break;
+    const int t=u16(r,i),n=u16(r,i+8);
+    if (i+10+(size_t)n>r.size()) break;
+    if (u16(r,i+4)||u16(r,i+6)>15) {put16(r,i+4,0); put16(r,i+6,15);}
+    char b[INET_ADDRSTRLEN];
+    if (t==1&&n==4&&inet_ntop(AF_INET,(void*)(r.data()+i+10),b,sizeof b)) v.push_back(b);
+    i+=10+(size_t)n;
+  }
+  if (v.empty()) return;
+  std::lock_guard<std::mutex> lock(seen_mu_);
+  if (seen_.size()>=1000&&!seen_.count(ip)) seen_.clear();
+  auto&m=seen_[ip];
+  if (m.size()>2000) for (auto x=m.begin();x!=m.end();) x=now-x->second>1200000?m.erase(x):std::next(x);
+  if (m.size()>4000) m.clear();
+  for (auto&a:v) m[{a,name}]=now;
+}
+std::vector<std::pair<std::string,std::string>> webfilter::seen(const std::string&ip) const {
+  std::vector<std::pair<std::string,std::string>> o;
+  std::lock_guard<std::mutex> lock(seen_mu_);
+  auto i=seen_.find(ip);
+  if (i!=seen_.end()) for (auto&[a,at]:i->second) if (tick_ms()-at<7200000) o.push_back(a);
+  return o;
+}
+// what a blocked name leads to: a page. over https browsers only show it with a certificate they
+// trust (webca), else the connection is closed and the agent tells the student
 void webfilter::page_loop() {
   const std::string body="<!DOCTYPE html><html lang=\"th\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>เว็บไซต์นี้ถูกจำกัดสิทธิการเข้าถึง / Access restricted</title>"
     "<style>body{font:20px system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;text-align:center;color-scheme:light dark}h1{font-size:30px;margin:0 0 8px}p{margin:0}</style>"
@@ -357,8 +393,24 @@ void webfilter::page_loop() {
     if (wait_for(p.data(),p.size(),200)<=0) continue;
     for (intptr_t l:{http_,https_}) {
       if (l==-1) continue;
-      const intptr_t s=(intptr_t)accept((sock)l,nullptr,nullptr);
+      sockaddr_in from{}; socklen_t fl=sizeof from;
+      const intptr_t s=(intptr_t)accept((sock)l,(sockaddr*)&from,&fl);
       if (s==-1) continue;
+      if (l==https_) {
+        std::shared_ptr<webca> ca; {std::lock_guard<std::mutex> lock(ca_mu_); ca=ca_;}
+        const std::string ip=text_ip(from);
+        if (ca&&guests_<64&&private_ip(ip)) {
+          non_block(s,true); quiet(s);
+          guests_++;
+          try {
+            std::thread([this,s,ip,ca,all]{
+              ca->serve(s,4000,[&](const std::string&n){return blocked&&blocked(ip,n);},all);
+              shut(s); guests_--;
+            }).detach();
+            continue;
+          } catch (const std::exception&) {guests_--;}
+        }
+      }
       if (l==http_) {
         non_block(s,true); quiet(s);
         const int64_t until=tick_ms()+500;

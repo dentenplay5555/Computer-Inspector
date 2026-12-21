@@ -242,7 +242,7 @@ endif()
 # website guard: a windows service that writes the blocked websites into the browsers' policies
 if(WIN32)
   add_executable(guard guard/main.cpp agent/pin.cpp common/tlspin.cpp)
-  target_link_libraries(guard PRIVATE ${MBEDTLS_LIBS} ws2_32 advapi32)
+  target_link_libraries(guard PRIVATE ${MBEDTLS_LIBS} ws2_32 advapi32 crypt32 iphlpapi)
   target_include_directories(guard PRIVATE ${CMAKE_SOURCE_DIR})
   target_compile_options(guard PRIVATE ${WARN_FLAGS})
   add_dependencies(agent guard)              # the agent installs it from beside itself
@@ -286,6 +286,7 @@ add_executable(server
   server/updates.cpp
   common/updater.cpp
   server/webfilter.cpp
+  server/webca.cpp
   server/timeline.cpp
   common/tlspin.cpp
   common/keys.cpp
@@ -373,6 +374,7 @@ if (SERVER_GUI)
     server/updates.cpp
     common/updater.cpp
     server/webfilter.cpp
+  server/webca.cpp
   server/timeline.cpp
     common/tlspin.cpp
     common/keys.cpp

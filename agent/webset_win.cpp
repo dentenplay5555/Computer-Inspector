@@ -6,6 +6,9 @@
 #include "common/exedir.hpp"
 #include "web_filter_ps1.hpp"
 #include <cctype>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <iostream>
 #include <vector>
 using json=nlohmann::json;
@@ -66,6 +69,17 @@ bool guard_there() {
   CloseServiceHandle(m);
   return yes;
 }
+std::string bytes(const std::wstring&p) {
+  std::ifstream f(std::filesystem::path(p),std::ios::binary);
+  return {std::istreambuf_iterator<char>(f),{}};
+}
+// the installed guard is another version than the one beside the agent
+bool guard_old(const std::string&beside) {
+  wchar_t d[MAX_PATH]; const DWORD n=GetEnvironmentVariableW(L"ProgramFiles",d,MAX_PATH);
+  if (!n||n>=MAX_PATH||beside.empty()) return false;
+  const std::string is=bytes(std::wstring(d)+L"\\Computer Inspector\\guard.exe");
+  return !is.empty()&&is!=bytes(wide(beside));
+}
 std::string guard_file() {
   const std::string p=exe_dir()+"\\guard.exe";
   return GetFileAttributesW(wide(p).c_str())==INVALID_FILE_ATTRIBUTES?"":p;
@@ -91,8 +105,8 @@ WebSet::~WebSet() {
   if (th_.joinable()) th_.join();
 }
 json WebSet::state() const {
-  const std::string ip=address(host_);
-  return {{"why",!cannot_.empty()?cannot_:elevated()?"":"not admin"},{"on",!ip.empty()&&rule_to(ip)},{"guard",guard_there()},{"has",!guard_file().empty()}};
+  const std::string ip=address(host_),g=guard_file();
+  return {{"why",!cannot_.empty()?cannot_:elevated()?"":"not admin"},{"on",!ip.empty()&&rule_to(ip)},{"guard",guard_there()&&!guard_old(g)},{"has",!g.empty()}};
 }
 void WebSet::run(int http_port) {
   if (busy_.exchange(true)) return;
