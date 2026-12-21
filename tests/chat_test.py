@@ -79,7 +79,7 @@ def download(f, size):
 def notes(): return open(os.path.join(tmp, "notices"), encoding="utf8").read() if os.path.exists(os.path.join(tmp, "notices")) else ""
 def agent(): return subprocess.Popen([os.path.join(agdir, "agent"), "--host", "127.0.0.1", "--pin", pin, "--id", "PC-1", "--join-key", join], cwd=agdir, env={**os.environ, "HOME": home, "PATH": fake + ":" + os.environ["PATH"]}, stdin=subprocess.DEVNULL, stdout=open(os.path.join(tmp, "alog"), "a"), stderr=subprocess.STDOUT)
 os.environ.pop("XDG_DATA_HOME", None); os.makedirs(home + "/Desktop")
-cut = home + ("/Desktop/ถามครู Ask the teacher.webloc" if sys.platform == "darwin" else "/.local/share/applications/computer-inspector-ask.desktop")
+cut = home + ("/Desktop/สอบถามคุณครู Ask the teacher.webloc" if sys.platform == "darwin" else "/.local/share/applications/computer-inspector-ask.desktop")
 up = lambda: socket.socket().connect_ex(("127.0.0.1", 8081)) == 0
 try:
     check("the server starts", until(up))

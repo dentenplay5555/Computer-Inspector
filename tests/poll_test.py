@@ -78,7 +78,7 @@ class Pc:                                    # a made-up one. poll: does it know
             m = json.loads(self.a.ws.recv(5) or "{}")
             if m.get("type") == "ask_ack" and m["n"] == self.k: return m.get("why", "")
 os.environ.pop("XDG_DATA_HOME", None); os.makedirs(home + "/Desktop")
-cut = home + ("/Desktop/ถามครู Ask the teacher.webloc" if sys.platform == "darwin" else "/.local/share/applications/computer-inspector-ask.desktop")
+cut = home + ("/Desktop/สอบถามคุณครู Ask the teacher.webloc" if sys.platform == "darwin" else "/.local/share/applications/computer-inspector-ask.desktop")
 up = lambda: socket.socket().connect_ex(("127.0.0.1", HTTP)) == 0
 opened = lambda: notes().count("open http://127.0.0.1:")
 try:

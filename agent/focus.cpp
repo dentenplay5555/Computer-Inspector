@@ -40,8 +40,8 @@ void Focus::set(rules in) {
   cv_.notify_all();
   if (same) return;
   std::cout<<(r.on?"Focus mode is on":"Focus mode is over")<<std::endl;
-  if (!r.on) {if (was) desk_notify("Computer Inspector","หมดเวลาโฟกัสแล้ว ใช้เครื่องได้ตามปกติ\nFocus mode is over. You can use everything again."); return;}
-  std::string th="โหมดโฟกัส: ใช้ได้เฉพาะ ",en="Focus mode: only ",what=join(r.apps);
+  if (!r.on) {if (was) desk_notify("Computer Inspector","โหมดโฟกัสสิ้นสุดแล้ว สามารถใช้งานเครื่องได้ตามปกติ\nFocus mode has ended. All programs and websites are available again."); return;}
+  std::string th="โหมดโฟกัสเริ่มต้นแล้ว สามารถใช้งานได้เฉพาะ ",en="Focus mode has started. You may use only ",what=join(r.apps);
   if (!r.sites.empty()) what+=(what.empty()?"":", ")+join(r.sites);
   char t[16]="";
   if (r.until) {
@@ -53,7 +53,7 @@ void Focus::set(rules in) {
 #endif
     std::strftime(t,sizeof t,"%H:%M",&m);
   }
-  desk_notify("Computer Inspector",th+what+(*t?std::string(" ถึงเวลา ")+t:"")+"\n"+en+what+(*t?std::string(" until ")+t:"")+".");
+  desk_notify("Computer Inspector",th+what+(*t?std::string(" จนถึงเวลา ")+t:"")+"\n"+en+what+(*t?std::string(" until ")+t:"")+".");
 }
 void Focus::run() {
   std::unique_lock<std::mutex> l(mu_);
@@ -83,7 +83,7 @@ void Focus::tell(const std::string&app,const std::string&why) {
   if (last&&t-last<60000) return;
   last=t;
   std::cout<<"Focus mode: "<<app<<(why.empty()?" is hidden":" stays: "+why)<<std::endl;
-  if (why.empty()) desk_notify("Computer Inspector","ตอนนี้ใช้ "+app+" ไม่ได้ หน้าต่างถูกซ่อนไว้ งานไม่หาย\n"+app+" is hidden while focus mode is on. Nothing in it is lost.");
+  if (why.empty()) desk_notify("Computer Inspector","แอปนี้ถูกจำกัดสิทธิการเข้าถึงในระหว่างโหมดโฟกัส: "+app+" หน้าต่างถูกซ่อนไว้ชั่วคราว และงานจะไม่สูญหาย\nAccess to this app is restricted during focus mode: "+app+". Its window is hidden and no work is lost.");
   told_(app,why);
 }
 void Focus::scan(const std::vector<std::string>&rules) {

@@ -14,7 +14,11 @@ Computer Inspector for Classroom, server side.
 
 ## Personality
 
-Friendly classroom tool: warm and approachable for teachers who are not technical. Bigger text, softer tones.
+Clear classroom tool for teachers who are not technical. Bigger text, softer tones, formal wording.
+
+Wording is formal in both languages, on the dashboard and on the students' screens. Thai: คุณครู to students,
+ท่าน to dashboard users, "ไม่สามารถ…ได้", "กรุณา…", เว็บไซต์ (not เว็บ), "จำกัดสิทธิการเข้าถึง" (not บล็อก), นำออก (not เอาออก), สิทธิ (not สิทธิ์).
+English: "restricted" rather than "blocked", no contractions. Buttons stay one to three words.
 
 ## Theme
 

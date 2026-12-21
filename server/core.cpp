@@ -1536,7 +1536,7 @@ void core::web_loop() {
     for (auto&[id,t]:tell) {
       if (!run_) return;
       said[id]=now_ms();
-      control({id},"warn","ครูบล็อกเว็บนี้ไว้: "+t+"\nYour teacher has blocked this website: "+t);
+      control({id},"warn","เว็บไซต์นี้ถูกจำกัดสิทธิการเข้าถึงโดยคุณครู: "+t+"\nAccess to this website has been restricted by your teacher: "+t);
     }
   }
 }
@@ -1640,8 +1640,8 @@ void core::sched_tell(const schedule&s,bool off) {
   const bool re=s.action=="reboot";
   const std::string at=local_text(s.next,"%H:%M");
   control(ids,"warn",off
-    ?std::string(re?"ยกเลิกการรีสตาร์ทเวลา ":"ยกเลิกการปิดเครื่องเวลา ")+at+" แล้ว\n"+(re?"The restart at ":"The shutdown at ")+at+" was called off."
-    :std::string(re?"เครื่องนี้จะรีสตาร์ทเวลา ":"เครื่องนี้จะปิดเวลา ")+at+" กรุณาบันทึกงานตอนนี้\nThis computer will "+(re?"restart":"shut down")+" at "+at+". Save your work now.");
+    ?std::string(re?"กำหนดการรีสตาร์ตเวลา ":"กำหนดการปิดเครื่องเวลา ")+at+" ถูกยกเลิกแล้ว\n"+(re?"The restart at ":"The shutdown at ")+at+" has been cancelled."
+    :std::string(re?"เครื่องนี้จะรีสตาร์ตเวลา ":"เครื่องนี้จะปิดเวลา ")+at+" กรุณาบันทึกงานโดยทันที\nThis computer will "+(re?"restart":"shut down")+" at "+at+". Please save your work now.");
 }
 void core::sched_run(const schedule&s) {
   std::vector<std::string> ids; std::string who;

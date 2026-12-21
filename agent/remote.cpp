@@ -12,7 +12,7 @@
 
 using nlohmann::json;
 
-static const char* const VIEWING="ครูกำลังดูหน้าจอนี้ / Your teacher is viewing this screen";
+static const char* const VIEWING="คุณครูกำลังรับชมหน้าจอนี้ / Your teacher is viewing this screen";
 
 static int64_t now_us() {
   using namespace std::chrono;
@@ -254,7 +254,7 @@ void Remote::session() {
     if (!live(gen)) break;
     if (ctl_!=told) {
       told=!told;
-      desk_banner(told?"ครูกำลังควบคุมเครื่องนี้ / Your teacher is controlling this computer":VIEWING);
+      desk_banner(told?"คุณครูกำลังควบคุมเครื่องนี้ / Your teacher is controlling this computer":VIEWING);
       std::fprintf(stderr,"[remote] teacher %s\n",told?"controls the mouse and keyboard":"stopped controlling");
     }
     if (switch_.exchange(false)) {

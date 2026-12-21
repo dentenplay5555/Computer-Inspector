@@ -347,9 +347,9 @@ void webfilter::tcp_one(intptr_t s,std::string ip) {
 // what a blocked name leads to: a page for http. https cannot show one without a warning
 // from the browser, so it is closed and the agent tells the student
 void webfilter::page_loop() {
-  const std::string body="<!DOCTYPE html><html lang=\"th\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>เว็บนี้ถูกบล็อก / Blocked</title>"
+  const std::string body="<!DOCTYPE html><html lang=\"th\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>เว็บไซต์นี้ถูกจำกัดสิทธิการเข้าถึง / Access restricted</title>"
     "<style>body{font:20px system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;text-align:center;color-scheme:light dark}h1{font-size:30px;margin:0 0 8px}p{margin:0}</style>"
-    "<main><h1>ครูบล็อกเว็บนี้ไว้</h1><p lang=\"en\">Your teacher has blocked this website.</p></main></html>";
+    "<main><h1>เว็บไซต์นี้ถูกจำกัดสิทธิการเข้าถึงโดยคุณครู</h1><p lang=\"en\">Access to this website has been restricted by your teacher.</p></main></html>";
   const std::string all="HTTP/1.1 403 Forbidden\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: "+std::to_string(body.size())+"\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"+body;
   while (run_) {
     std::vector<pfd> p;
