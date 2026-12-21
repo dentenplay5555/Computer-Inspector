@@ -224,7 +224,7 @@ private:
   void send_stream(const std::string&id,bool on,int fps,int q,int w);  // call without mu_
   // tries: sign-in attempts on this connection; one that has not signed in after 10 s is closed
   struct prog {std::string sha,os,arch,why;};   // a program that can be updated. why: what is in the way
-  struct conn {bool look=false,sw=false; std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false,svc=false; prog self; std::string side; bool desk=false,poll=false,focus=false; int64_t ask_at=0; int asks=0; bool autostart=false;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager. svc: a helper that knows the services
+  struct conn {bool show=false,look=false,sw=false; std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false,svc=false; prog self; std::string side; bool desk=false,poll=false,focus=false; int64_t ask_at=0; int asks=0; bool autostart=false;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager. svc: a helper that knows the services
   std::map<const void*,conn> conns_;  // agent connections, guarded by mu_
   std::unique_ptr<agent_keys> keys_;  // agents.json; has its own lock
   std::unique_ptr<auth> auth_;        // auth.json, sessions, audit.log; has its own lock
@@ -425,6 +425,19 @@ private:
   void term_end(const std::string&t,int code,const std::string&why);
   void helper_msg(ix::WebSocket&ws,const std::string&ip,const std::string&id,const std::string&type,const std::string&txt);
   void helper_out(const ix::WebSocket&ws,const std::string&bin);
+  // the teacher's screen in a window on the students' computers (share.cpp)
+  struct rshare {
+    struct pc {std::weak_ptr<ix::WebSocket> ws; std::string st,why; int64_t at=0; uint32_t sent=0; bool busy=false;};   // st: wait on closed fail old busy off self
+    std::shared_ptr<ix::WebSocket> view; std::string by,ip,token,kind,target,who; int64_t since=0,t0=0;   // since 0: not begun
+    std::shared_ptr<const std::string> pic; uint32_t seq=0;
+    std::map<std::string,pc> pcs;
+  };
+  std::map<int,rshare> shares_; int share_n_=0;   // guarded by mu_. call the others without it
+  void share_open(const std::shared_ptr<ix::WebSocket>&ws,const std::string&ip,const std::string&token,const std::string&origin,const std::string&host);
+  void share_msg(const ix::WebSocket&ws,const std::string&data,bool binary);
+  void share_agent(const ix::WebSocket&ws,const std::string&pc,const nlohmann::json&j);
+  void share_tick(); void share_pump(int id); void share_end(int id,int code,const std::string&why);
+  nlohmann::json share_json() const;
   bool meta_loaded_=false;
   std::mutex io_;                    // serializes writes of machines.json
   void load_meta();

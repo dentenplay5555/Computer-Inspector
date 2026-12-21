@@ -65,6 +65,7 @@ const char* status_of(const mah&m,int64_t n) {
   return "ok";
 }
 // "%41-01" -> "A-01". returns false on a malformed escape
+static std::string cookie_in(const std::string&c,const std::string&name);
 static bool url_dec(const std::string&in,std::string&out) {
   out.clear();
   for (size_t i=0;i<in.size();i++) {
@@ -461,18 +462,22 @@ bool core::start(std::string&err) {
         try {
           if (msg->type==ix::WebSocketMessageType::Open) {
             auto h=[&](const char*k){auto it=msg->openInfo.headers.find(k); return it==msg->openInfo.headers.end()?std::string():it->second;};
-            if (msg->openInfo.uri.rfind("/terminal?",0)==0) term_open(me,state->getRemoteIp(),msg->openInfo.uri,h("Cookie"),h("Origin"),h("Host"));
+            if (msg->openInfo.uri=="/share") share_open(me,state->getRemoteIp(),cookie_in(h("Cookie"),"ci_session"),h("Origin"),h("Host"));
+            else if (msg->openInfo.uri.rfind("/terminal?",0)==0) term_open(me,state->getRemoteIp(),msg->openInfo.uri,h("Cookie"),h("Origin"),h("Host"));
             else view_open(me,state->getRemoteIp(),msg->openInfo.uri,h("Cookie"),h("Origin"),h("Host"));
           } else if (msg->type==ix::WebSocketMessageType::Message) {
+            share_msg(*me,msg->str,msg->binary);
             term_msg(*me,msg->str,msg->binary);
             if (!msg->binary&&msg->str.size()<=8192) view_msg(*me,msg->str);   // the longest: 1024 numbers of a line
           } else if (msg->type==ix::WebSocketMessageType::Close) {
-            std::string id,term;
+            std::string id,term; int sh=0;
             {
               std::lock_guard<std::mutex> lock(mu_);
               for (const auto&[rid,v]:remote_) if (v.view==me) id=rid;
               for (const auto&[t,v]:terms_) if (v.view==me) term=t;
+              for (const auto&[k,v]:shares_) if (v.view==me) sh=k;
             }
+            if (sh) share_end(sh,0,"");
             if (!term.empty()) term_end(term,0,"");
             if (!id.empty()) view_end(id,me.get(),0,"");
           }
@@ -571,7 +576,7 @@ void core::loop() {
     }
     int64_t n=now_ms();
     watch_pcs(snp,n);
-    inv_tick(); sw_tick();
+    inv_tick(); sw_tick(); share_tick();
     std::vector<mrow> rows;
     rows.reserve(snp.size());
     for (const auto&m:snp) {
@@ -676,7 +681,7 @@ void core::loop() {
       {lesson l; sn["lesson"]=lessons_.running(l)?lessons::say(l,false):json();}
       std::error_code ec;
       const auto sz=std::filesystem::file_size(exe_dir()+"/audit.log",ec);
-      sn["sw"]=sw_.rev();
+      sn["sw"]=sw_.rev(); sn["shares"]=share_json();
       sn["log"]=ec?0:(uint64_t)sz;           // grows: there is something new for the timeline
       std::string pl=sn.dump(-1,' ',false,json::error_handler_t::replace);
       // teachers: without wrong passwords and removed computers, which are for the others
@@ -2189,7 +2194,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
         }
       }
       upd_head(ws,j);
-      {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()) {it->second.desk=j.contains("desk")&&j["desk"]==true; it->second.look=j.contains("look")&&j["look"]==true; it->second.poll=j.contains("poll")&&j["poll"]==true;
+      {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()) {it->second.desk=j.contains("desk")&&j["desk"]==true; it->second.look=j.contains("look")&&j["look"]==true; it->second.show=j.contains("show")&&j["show"]==true; it->second.poll=j.contains("poll")&&j["poll"]==true;
         const bool can=j.contains("autostart")&&j["autostart"]==true;
         if (it!=conns_.end()) it->second.autostart=can;
         if (can) {if (starts_[c.id].old) starts_.erase(c.id);} else {starts_[c.id]={}; starts_[c.id].old=true;}}}
@@ -2205,6 +2210,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
         sync_lock(ws,c.id,j["locked"].get<bool>(),true,note.empty()?text:"");
       }
     }
+    else if (type=="show_state"||type=="show_ack") share_agent(ws,c.id,j);
     else if (type=="lock_state") {
       // the lock began or ended without this server asking for it just now
       if (!j.contains("on")||!j["on"].is_boolean()) return;

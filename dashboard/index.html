@@ -167,6 +167,10 @@
     .num { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--crit-bg); color: var(--crit); font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
 
     .banner { padding: 12px 16px; border-radius: 8px; background: var(--crit-bg); color: var(--crit); font-weight: 600; }
+    #shbar { position: sticky; bottom: 12px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; padding: 10px 16px; background: var(--raise); border: 1px solid var(--line); border-radius: 8px; }
+    #shbar[hidden] { display: none; }
+    #shbar p { flex: 1 1 200px; margin: 0; }
+    #shbar .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--crit); }
     .note { color: var(--muted); font-size: 14px; margin: 0; }
     .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; }
     .panel h2 { font-size: 17px; line-height: 1.35; margin: 0; }
@@ -966,6 +970,7 @@
     </div>
     <aside class="panel" id="pane" hidden></aside>
     </div>
+    <div id="shbar" role="status" hidden><span class="dot" aria-hidden="true"></span><p id="shsay"></p><button type="button" class="btn" id="shagain"></button><button type="button" class="btn danger" id="shstop"></button></div>
     <div id="dock">
       <div class="notice" id="notice" role="status" hidden>
         <svg id="noticei" viewBox="0 0 24 24" aria-hidden="true"></svg>
@@ -1114,6 +1119,16 @@
         <div class="pv" id="srpv"></div><p class="small" id="srstay"></p>
         <p class="err" id="srerr" role="alert"></p>
         <div class="acts"><button type="button" class="btn" id="srcancel"></button><button type="submit" class="btn primary" id="srgo"></button></div>
+      </form>
+    </dialog>
+    <dialog class="ask" id="shdlg" aria-labelledby="shq">
+      <form id="shform" novalidate>
+        <h2 id="shq"></h2>
+        <label for="shwho" id="shwhol"></label><select id="shwho"></select>
+        <label for="shsize" id="shsizel"></label><select id="shsize"></select>
+        <div class="pv" id="shpv"></div><p class="small" id="shhint"></p>
+        <p class="err" id="sherr" role="alert"></p>
+        <div class="acts"><button type="button" class="btn" id="shcancel"></button><button type="submit" class="btn primary" id="shgo"></button></div>
       </form>
     </dialog>
     <dialog class="ask" id="mtdlg" aria-labelledby="mtq">
@@ -1982,7 +1997,7 @@
   // simple stroke icons drawn for this page (24x24 grid)
   Object.assign(TXT.th, {
     nav: { "": "ทั่วไป", room: "ห้องเรียน", manage: "การจัดการ", sys: "ระบบ", home: "ภาพรวม", pcs: "เครื่องคอมพิวเตอร์", class: "กิจกรรมในชั้นเรียน", inv: "ทะเบียนเครื่อง", soft: "โปรแกรม", limit: "การจำกัดการเข้าถึง", power: "การเปิดและปิดเครื่อง", time: "ไทม์ไลน์", set: "การตั้งค่า" },
-    navSub: { pcs: "เลือกเครื่องเพื่อดูรายละเอียดและคำสั่งทั้งหมด", class: "ข้อความจากนักเรียน โหมดโฟกัส และแบบสำรวจ", limit: "โปรแกรมและเว็บไซต์ที่นักเรียนไม่สามารถใช้งานได้", power: "ปิดเครื่อง รีสตาร์ต หรือเปิดเครื่อง ทันทีหรือตามกำหนดเวลา", inv: "ฮาร์ดแวร์และโปรแกรมของทุกเครื่อง", soft: "ติดตั้งและถอนการติดตั้งโปรแกรมบนเครื่องของนักเรียน", time: "เหตุการณ์ทั้งหมด เรียงจากล่าสุด", set: "บัญชี การแสดงผล และการดูแลระบบ" },
+    navSub: { pcs: "เลือกเครื่องเพื่อดูรายละเอียดและคำสั่งทั้งหมด", class: "คาบเรียน หน้าจอของท่าน ข้อความ โหมดโฟกัส และแบบสำรวจ", limit: "โปรแกรมและเว็บไซต์ที่นักเรียนไม่สามารถใช้งานได้", power: "ปิดเครื่อง รีสตาร์ต หรือเปิดเครื่อง ทันทีหรือตามกำหนดเวลา", inv: "ฮาร์ดแวร์และโปรแกรมของทุกเครื่อง", soft: "ติดตั้งและถอนการติดตั้งโปรแกรมบนเครื่องของนักเรียน", time: "เหตุการณ์ทั้งหมด เรียงจากล่าสุด", set: "บัญชี การแสดงผล และการดูแลระบบ" },
     navMenu: "เมนู", navLabel: "เมนูหลัก",
     hello: (h, n) => `${h < 12 ? "สวัสดีตอนเช้า" : h < 17 ? "สวัสดีตอนบ่าย" : "สวัสดีตอนเย็น"}${n ? ` ${n}` : ""}`,
     hmOn: (a, b) => [`<b>${a}</b> จาก ${b} เครื่องเชื่อมต่ออยู่`], hmNow: "ขณะนี้ในชั้นเรียน", hmQuiet: "ยังไม่มีกิจกรรมในชั้นเรียนขณะนี้",
@@ -1992,7 +2007,7 @@
       act: { install: ["ติดตั้งโปรแกรมสำหรับผู้ใช้ทุกคนของเครื่อง โดยไม่แสดงหน้าต่าง", "ถอนการติดตั้งได้ในภายหลัง ยกเว้นตัวติดตั้งบางชนิด"], remove: ["ถอนการติดตั้งโปรแกรมสำหรับผู้ใช้ทุกคนของเครื่อง โปรแกรมที่เปิดอยู่อาจถูกปิด", "ติดตั้งใหม่ได้ แต่การตั้งค่าของโปรแกรมอาจหายไป"], mark: ["โปรแกรม เว็บไซต์ หรือคำสั่งจะเปิดบนเครื่องของนักเรียน", "ไม่แน่นอน ขึ้นอยู่กับสิ่งที่เปิด"],
         message: ["ข้อความจะแสดงบนหน้าจอของนักเรียน", "ยกเลิกไม่ได้เมื่อส่งแล้ว"], file: ["ไฟล์จะถูกบันทึกลงในเครื่องของนักเรียน", "หยุดได้เฉพาะเครื่องที่ยังไม่ได้รับไฟล์"],
         lock: ["นักเรียนจะใช้หน้าจอ เมาส์ และคีย์บอร์ดไม่ได้", "ยกเลิกได้โดยการปลดล็อก"], unlock: ["นักเรียนจะใช้เครื่องได้ตามปกติ", "ยกเลิกได้โดยการล็อกอีกครั้ง"],
-        shutdown: ["เครื่องจะปิด งานที่ยังไม่ได้บันทึกอาจสูญหาย", "ยกเลิกไม่ได้ และบางเครื่องต้องเปิดด้วยตนเอง"], reboot: ["เครื่องจะรีสตาร์ต งานที่ยังไม่ได้บันทึกอาจสูญหาย", "ยกเลิกไม่ได้"],
+        show: ["หน้าจอของท่านแสดงในหน้าต่างบนเครื่องของนักเรียน", "ได้ เมื่อหยุดแสดง หน้าต่างจะปิด"], shutdown: ["เครื่องจะปิด งานที่ยังไม่ได้บันทึกอาจสูญหาย", "ยกเลิกไม่ได้ และบางเครื่องต้องเปิดด้วยตนเอง"], reboot: ["เครื่องจะรีสตาร์ต งานที่ยังไม่ได้บันทึกอาจสูญหาย", "ยกเลิกไม่ได้"],
         sched: ["เครื่องจะปิดหรือรีสตาร์ตตามเวลา โดยแจ้งเตือนนักเรียนก่อน", "ยกเลิกได้ก่อนถึงเวลา"], wake: ["ส่งสัญญาณเปิดเครื่อง", "ไม่ทราบผล เครื่องอาจไม่ตอบสนอง ปิดเครื่องได้ภายหลัง"],
         block: ["แอปและเว็บไซต์ในรายการจะถูกจำกัด แอปที่เปิดอยู่จะถูกปิด", "ยกเลิกได้โดยการปิดรายการ แต่งานที่ไม่ได้บันทึกในแอปที่ถูกปิดจะไม่กลับมา"], focus: ["นักเรียนจะใช้ได้เฉพาะแอปและเว็บไซต์ในรายการ", "ยกเลิกได้โดยการปิดโหมดโฟกัส"] },
     },
@@ -2018,7 +2033,7 @@
   });
   Object.assign(TXT.en, {
     nav: { "": "General", room: "Classroom", manage: "Management", sys: "System", home: "Overview", pcs: "Computers", class: "Class activities", inv: "Inventory", soft: "Software", limit: "Access restrictions", power: "Power", time: "Timeline", set: "Settings" },
-    navSub: { pcs: "Select a computer to see its details and everything that can be done with it", class: "Messages from students, focus mode and polls", limit: "Programs and websites that students cannot use", power: "Shut down, restart or turn on computers, now or at a set time", inv: "The hardware and programs of every computer", soft: "Install and remove programs on the computers", time: "Everything that happened, newest first", set: "Account, appearance and administration" },
+    navSub: { pcs: "Select a computer to see its details and everything that can be done with it", class: "Class sessions, your screen, messages, focus mode and polls", limit: "Programs and websites that students cannot use", power: "Shut down, restart or turn on computers, now or at a set time", inv: "The hardware and programs of every computer", soft: "Install and remove programs on the computers", time: "Everything that happened, newest first", set: "Account, appearance and administration" },
     navMenu: "Menu", navLabel: "Main menu",
     hello: (h, n) => `${h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"}${n ? `, ${n}` : ""}`,
     hmOn: (a, b) => [`<b>${a}</b> of ${b} computer${b === 1 ? "" : "s"} connected`], hmNow: "In class now", hmQuiet: "No class activity at the moment",
@@ -2028,7 +2043,7 @@
       act: { install: ["The program is installed for every user of the computer, without a window", "It can be removed later, except for some installers"], remove: ["The program is removed for every user of the computer. It may be closed if it is open", "It can be installed again, but its settings may be gone"], mark: ["The program, website or command starts on the students' computers", "Unknown, it depends on what is started"],
         message: ["The message is shown on the students' screens", "Not possible once it is sent"], file: ["The files are saved on the students' computers", "Only for computers that have not received them yet"],
         lock: ["Students cannot use the screen, mouse or keyboard", "Yes, by unlocking"], unlock: ["Students can use the computers again", "Yes, by locking again"],
-        shutdown: ["The computers turn off. Unsaved work may be lost", "Not possible. Some computers must be turned on by hand"], reboot: ["The computers restart. Unsaved work may be lost", "Not possible"],
+        show: ["Your screen appears in a window on the computers", "Yes, the windows close when you stop"], shutdown: ["The computers turn off. Unsaved work may be lost", "Not possible. Some computers must be turned on by hand"], reboot: ["The computers restart. Unsaved work may be lost", "Not possible"],
         sched: ["The computers turn off or restart at that time. Students are warned first", "Yes, until that time"], wake: ["A signal to turn on is sent", "Unknown: a computer may not react. It can be shut down later"],
         block: ["The apps and websites on the list are restricted. Apps that are open are closed", "Yes, by turning the list off. Unsaved work in closed apps does not come back"], focus: ["Students can use only the apps and websites on the list", "Yes, by ending focus mode"] },
     },
@@ -2478,6 +2493,19 @@
     if (l === undefined) return "";
     return `<section class="panel">${secHead(T.leTitle, "", can ? actBtn("lereps", "list", T.leReps) + (l ? "" : newBtn("lenew", T.leNew)) : "")}${!l ? noRow(T.leNone) : `<div class="grow"><div class="who"><b>${esc(l.name)}</b><span class="small">${esc(`${l.paused ? T.lePaused : T.leOn} · ${T.leMin(mins(l.ms))} · ${l.kind === "all" ? T.allPcs : groupName(l.target)}`)}<br>${esc(T.leSum(l))}</span></div>
         <div class="acts">${can ? actBtn("lepause", l.paused ? "right" : "pause", l.paused ? T.leResume : T.lePause, busy.has("lesson"), l.name) + actBtn("leend", "close", T.leEnd, busy.has("lesson"), l.name) : ""}</div></div>`}</section>${tplHTML(l)}`;
+  }
+  // ---- the teacher's screen in a window on the students' computers
+  const shares = () => lastDt && Array.isArray(lastDt.shares) ? lastDt.shares : null, shMine = () => shr && (shares() || []).find(x => x.id === shr.id);
+  const shIn = (x, st) => Object.keys(x.pcs).filter(i => x.pcs[i].st === st);
+  function shareHTML() {
+    const T = t(), l = shares(); if (!l) return "";
+    const row = x => {
+      const mine = shr && x.id === shr.id, not = Object.keys(T.shSt).map(k => [k, shIn(x, k)]).filter(y => y[1].length);
+      const line = ([k, ids]) => `<br><span${k === "closed" || k === "fail" ? ' class="gbad"' : ""}>${esc(`${T.shSt[k]}: ${ids.slice(0, 12).map(i => labelOf(i) + (k === "fail" && x.pcs[i].why ? ` (${x.pcs[i].why})` : "")).join(", ")}${ids.length > 12 ? " ..." : ""}`)}</span>`;
+      return `<div class="grow"><div class="who"><b>${esc(mine ? T.shMine : T.shBy(x.by))}</b><span class="small">${esc(`${schWhoText(x)} · ${T.shOn(shIn(x, "on").length)}`)}${not.map(line).join("")}</span></div>
+        <div class="acts">${mine ? (shIn(x, "closed").length + shIn(x, "fail").length ? actBtn("shagain", "restart", T.shAgain) : "") + actBtn("shstop", "close", T.shStop) : ""}</div></div>`;
+    };
+    return `<section class="panel">${secHead(T.shTitle, T.shSub, shr ? "" : actBtn("shnew", "screen", T.shNew))}${l.map(row).join("") || noRow(T.shNone)}</section>`;
   }
   const pollNow = () => lastDt && lastDt.polls ? lastDt.polls : null;
   const pollSay = p => {
@@ -3423,13 +3451,13 @@
     $("alerts").hidden = !alh;
     setHTML($("alerts"), alh);
     for (const p of PAGES) $("p-" + p).hidden = p !== page;
-    paneShow(); poShow(); wsShow();
+    paneShow(); poShow(); wsShow(); shBar();
     const wait = `<div class="empty"><p>${esc(T.waiting)}</p></div>`;
     if (page === "pcs") pcsShow();
     else if (page === "set") setHTML($("p-set"), setHTMLs());
     else if (page === "time") tlShow();
     else if (page === "home") { setHTML($("p-home"), lastDt ? homeHTML() : wait); recLoad(); }
-    else if (page === "class") setHTML($("p-class"), lastDt ? lessonHTML() + chatHTML() + focusHTML() + pollHTML() : wait);
+    else if (page === "class") setHTML($("p-class"), lastDt ? lessonHTML() + shareHTML() + chatHTML() + focusHTML() + pollHTML() : wait);
     else if (page === "inv") invShow();
     else if (page === "soft") swShow();
     else if (page === "limit") setHTML($("p-limit"), lastDt ? blockHTML() : wait);
@@ -3468,7 +3496,7 @@
       if (what === "wake") wake(key, kind === "pc" ? { id } : kind === "all" ? { all: true } : { group: id }, key, kind === "pc" ? labelOf(id) : groupName(kind === "all" ? "*" : id));
       else openPower(key, kind, id, what);
     },
-    chflip: () => chatFlip(), fonew: () => openFocus(""), foflip: flipFocus, foedit: openFocus, ponew: () => openPoll(), lenew: () => openLesson(), tpgo: id => openLesson(id), tpnew: () => openTpl(""), tpedit: openTpl, swnew: () => openSw(""), swedit: openSw, swin: (id, key) => openRun(key, "install", id), swout: (id, key) => openRun(key, "remove", id), swrm: (n, key) => openRun(key, "remove", "", n), swstop: swStop, maint: (id, key) => openMaint(key, [id]), gmaint: (id, key) => openMaint(key, membersOf(id).map(m => m.id)), gmark: (id, key) => openMarks(key, id), mark: (x, key) => { const [k, pc] = cut(x); openMarks(key, "", pc); runMark(k); }, lereps: () => openReports(), lepause: pauseLesson, leend: endLesson, poshow: () => openPolls(), poend: () => endPoll(pollNow().last.id),
+    shnew: () => openShare(), shstop: () => shStop(), shagain: () => shAgain(), chflip: () => chatFlip(), fonew: () => openFocus(""), foflip: flipFocus, foedit: openFocus, ponew: () => openPoll(), lenew: () => openLesson(), tpgo: id => openLesson(id), tpnew: () => openTpl(""), tpedit: openTpl, swnew: () => openSw(""), swedit: openSw, swin: (id, key) => openRun(key, "install", id), swout: (id, key) => openRun(key, "remove", id), swrm: (n, key) => openRun(key, "remove", "", n), swstop: swStop, maint: (id, key) => openMaint(key, [id]), gmaint: (id, key) => openMaint(key, membersOf(id).map(m => m.id)), gmark: (id, key) => openMarks(key, id), mark: (x, key) => { const [k, pc] = cut(x); openMarks(key, "", pc); runMark(k); }, lereps: () => openReports(), lepause: pauseLesson, leend: endLesson, poshow: () => openPolls(), poend: () => endPoll(pollNow().last.id),
     bnew: () => openBlock(""), bflip: flipBlock, bedit: openBlock, wflip: flipWeb, asflip: flipStart, wedit: openWeb, caon: () => openCa("caon"), canew: () => openCa("canew"), caoff: () => openCa("caoff"),
     wset: () => { $("wserr").textContent = ""; $("wslist")._html = null; $("wsdlg").showModal(); wsShow(); $("wsclose").focus(); },
     snew: () => openSched("snew", "all:"), sdrop: id => dropSched(id), sedit: (id, key) => openSched(key, "", id),
@@ -4973,6 +5001,10 @@
     leSum: x => `เข้าเรียน ${x.came} จาก ${x.of} เครื่อง · หลุดการเชื่อมต่อ ${x.drops} ครั้ง · ยกมือ ${x.hands} ครั้ง · ไฟล์ ${x.files} · แบบสำรวจ ${x.polls}`, leEndQ: n => `ยืนยันการจบ ${n}`, leEndP: "ระบบจะบันทึกรายงาน และไม่สามารถเรียนต่อในคาบเดิมได้",
     leErr: { "no name": "กรุณาระบุชื่อคาบเรียน", "too long": "ชื่อยาวเกินไป", open: "มีคาบเรียนที่ยังไม่จบ", "unknown group": "ไม่พบกลุ่มนี้" }, leEmpty: "ยังไม่มีรายงาน", leWhich: "คาบเรียน", leCsv: "ดาวน์โหลด (CSV)", leDel: "ลบรายงาน", leDelQ: "ยืนยันการลบรายงานนี้",
     leH: ["การเข้าเรียน", "ไฟล์ที่ส่ง", "ผลแบบสำรวจ", "การดำเนินการ"], leCols: ["เครื่อง", "เข้าเมื่อ", "เวลาเรียน", "หลุด", "ยกมือ"], leAbsent: "ไม่ได้เข้าเรียน", leLess: n => `และอีก ${n} รายการในไทม์ไลน์`, leNo: "ไม่มี", hmLesson: (n, m, p) => `${n} · ${m} นาที${p ? " · หยุดพักอยู่" : ""}`, leBy: (b, a, z) => `${b} · ${a} ถึง ${z}`,
+    shTitle: "แสดงหน้าจอของคุณครู", shSub: "แสดงหน้าจอของท่านในหน้าต่างบนเครื่องของนักเรียน", shNew: "แสดงหน้าจอ", shQ: "แสดงหน้าจอของท่าน", shSize: "ภาพ", shSizes: { 1280: "มาตรฐาน (กว้าง 1280 พิกเซล)", 1920: "คมชัด (กว้าง 1920 พิกเซล ใช้เครือข่ายมากขึ้น)" },
+    shHint: "ขั้นตอนถัดไป เบราว์เซอร์จะให้เลือกหน้าจอ หน้าต่าง หรือแท็บ นักเรียนเห็นทุกสิ่งที่อยู่ในส่วนที่เลือก โดยไม่มีเสียง และต้องเปิดแดชบอร์ดนี้ไว้", shNone: "ไม่มีการแสดงหน้าจอ", shBy: x => `หน้าจอของ ${x}`, shMine: "หน้าจอของท่าน", shStop: "หยุดแสดง", shAgain: "แสดงอีกครั้งแก่ผู้ที่ปิด",
+    shOn: n => `แสดงอยู่บน ${n} เครื่อง`, shSt: { wait: "กำลังเปิด", closed: "นักเรียนปิดหน้าต่าง", fail: "แสดงไม่ได้", old: "ต้องอัปเดต agent", busy: "กำลังแสดงหน้าจอของคุณครูท่านอื่น", off: "ออฟไลน์", self: "เครื่องของท่าน" },
+    shCannot: "เบราว์เซอร์นี้แสดงหน้าจอไม่ได้ กรุณาใช้เบราว์เซอร์บนคอมพิวเตอร์", shDenied: "เบราว์เซอร์ไม่ได้แสดงหน้าจอ กรุณาเลือกหน้าจอ และตรวจสอบสิทธิ์การบันทึกหน้าจอของระบบ", shEnded: () => "หยุดแสดงหน้าจอแล้ว", shLost: x => `การแสดงหน้าจอสิ้นสุด${x ? ": " + x : ""}`, shEnd: { 4401: "กรุณาเข้าสู่ระบบใหม่", 4404: "ไม่พบเครื่องหรือกลุ่มนี้", 4429: "มีการแสดงหน้าจอมากเกินไป", 0: "การเชื่อมต่อกับเซิร์ฟเวอร์ขาดหาย" },
     poTitle: "แบบสำรวจ", poNew: "สร้างแบบสำรวจ", poGot: (n, m) => `ตอบแล้ว ${n} จาก ${m} เครื่อง`, poDone: n => `ปิดรับคำตอบแล้ว มีผู้ตอบ ${n} เครื่อง`, poShow: "ผลการตอบ", poEnd: "ปิดรับคำตอบ", poDel: "ลบ", poDelQ: "ยืนยันการลบคำถามนี้และคำตอบทั้งหมด", poClose: "ปิดหน้าต่าง",
     poWait: "ยังไม่ได้ตอบ", poOld: "ไม่สามารถส่งคำถามได้ agent เป็นรุ่นเก่าหรือไม่อนุญาตให้ควบคุม", poWhich: "คำถาม", poQ: "คำถาม", poOpts: "ตัวเลือกคำตอบ", poAns: n => `ตัวเลือกที่ ${n}`, poMore: "เพิ่มตัวเลือก", poRes: "แสดงผลให้นักเรียนทราบเมื่อปิดรับคำตอบ", poAsk: "ส่งคำถาม",
     poHint: "คำถามจะเปิดบนหน้าจอของนักเรียนโดยอัตโนมัติ ท่านสามารถดูได้ว่าเครื่องใดตอบอย่างไร และหน้าคำถามจะแจ้งให้นักเรียนทราบเรื่องนี้",
@@ -5008,6 +5040,10 @@
     leSum: x => `${x.came} of ${x.of} computers present · ${x.drops} disconnection${x.drops === 1 ? "" : "s"} · ${x.hands} raised hand${x.hands === 1 ? "" : "s"} · ${x.files} file${x.files === 1 ? "" : "s"} · ${x.polls} poll${x.polls === 1 ? "" : "s"}`, leEndQ: n => `End ${n}?`, leEndP: "The report is saved. The session cannot be resumed afterwards.",
     leErr: { "no name": "Please enter a name", "too long": "The name is too long", open: "Another session has not ended yet", "unknown group": "This group does not exist" }, leEmpty: "There are no reports yet", leWhich: "Session", leCsv: "Download (CSV)", leDel: "Delete report", leDelQ: "Delete this report?",
     leH: ["Attendance", "Submitted files", "Poll results", "Actions"], leCols: ["Computer", "Present from", "Time present", "Disconnections", "Raised hands"], leAbsent: "Absent", leLess: n => `and ${n} more in the timeline`, leNo: "None", hmLesson: (n, m, p) => `${n} · ${m} min${p ? " · paused" : ""}`, leBy: (b, a, z) => `${b} · ${a} to ${z}`,
+    shTitle: "Show your screen", shSub: "Your screen in a window on the students' computers", shNew: "Show screen", shQ: "Show your screen", shSize: "Picture", shSizes: { 1280: "Standard (1280 pixels wide)", 1920: "Sharp (1920 pixels wide, uses more of the network)" },
+    shHint: "Next, the browser asks for a screen, a window or a tab. Students see everything in it, without sound. Keep this dashboard open", shNone: "No screen is shown", shBy: x => `Screen of ${x}`, shMine: "Your screen", shStop: "Stop showing", shAgain: "Show again to those who closed it",
+    shOn: n => `Shown on ${n} ${n === 1 ? "computer" : "computers"}`, shSt: { wait: "Opening", closed: "Closed by the student", fail: "Not possible", old: "The agent needs an update", busy: "Shows another teacher's screen", off: "Offline", self: "Your own computer" },
+    shCannot: "This browser cannot show a screen. Please use a browser on a computer", shDenied: "The browser did not share a screen. Choose one, and check the system's permission to record the screen", shEnded: () => "Your screen is no longer shown", shLost: x => `Your screen is no longer shown${x ? ": " + x : ""}`, shEnd: { 4401: "please log in again", 4404: "that computer or group is unknown", 4429: "too many screens are shown", 0: "the connection to the server was lost" },
     poTitle: "Polls", poNew: "New poll", poGot: (n, m) => `${n} of ${m} answered`, poDone: n => `Closed, ${n} answered`, poShow: "Results", poEnd: "End poll", poDel: "Delete", poDelQ: "Delete this question and all its answers?", poClose: "Close",
     poWait: "No answer yet", poOld: "These computers cannot be asked: their agent is an older version or does not permit control", poWhich: "Question", poQ: "Question", poOpts: "Answers to choose from", poAns: n => `Answer ${n}`, poMore: "Add an answer", poRes: "Show the result to students when the poll ends", poAsk: "Ask",
     poHint: "The question opens on the students' screens automatically. You can see which computer gave which answer, and the students are informed of this.",
@@ -5968,6 +6004,66 @@
     // a file has no way back of its own: by the name in the inventory
     $("srdlg").showModal(); $("srwho").focus(); srLoad();
   }
+  // showing the screen. shr: what runs in this tab; the browser's capture, and the websocket to the server
+  let shr = null;
+  const shPv = () => { const ms = pvFor($("shwho").value); $("shpv").innerHTML = ms.length > 1 ? pvHTML("show", ms) : `<p>${esc(ms.length ? nm(ms[0]) : t().swNobody)}</p>`; $("shgo").disabled = !ms.length; };
+  function shBar() {
+    const T = t(), x = shMine(), n = x ? shIn(x, "closed").length : 0;
+    $("shbar").hidden = !shr; if (!shr) return;
+    const s = `${T.shMine} · ${x ? T.shOn(shIn(x, "on").length) + (n ? ` · ${T.shSt.closed}: ${n}` : "") : T.shSt.wait}`;
+    if ($("shsay").textContent !== s) $("shsay").textContent = s;
+    $("shagain").hidden = !n; $("shagain").textContent = T.shAgain; $("shstop").textContent = T.shStop;
+  }
+  function openShare() {
+    const T = t(); if (shr) return;
+    $("shq").textContent = T.shQ; $("shwhol").textContent = T.schWho; $("shsizel").textContent = T.shSize; $("shhint").textContent = T.shHint; $("shcancel").textContent = T.mCancel; $("shgo").textContent = T.shNew;
+    whoOptions($("shwho"), "all:"); $("shsize").innerHTML = Object.entries(T.shSizes).map(([k, v]) => opt(k, v)).join("");
+    $("sherr").textContent = navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia && window.OffscreenCanvas ? "" : T.shCannot;
+    shPv(); if ($("sherr").textContent) $("shgo").disabled = true;
+    $("shdlg").showModal(); $("shwho").focus();
+  }
+  async function shGo() {
+    const [kind, target] = cut($("shwho").value), wide = Number($("shsize").value); let media;
+    $("sherr").textContent = ""; $("shgo").disabled = true;
+    try { media = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { max: 10 } }, audio: false }); }
+    catch (e) { $("sherr").textContent = t().shDenied; $("shgo").disabled = false; return; }
+    if (shr || !$("shdlg").open) { media.getTracks().forEach(x => x.stop()); return; }
+    const s = shr = { media, wide, id: 0, ready: false, busy: false, last: null, video: document.createElement("video"), cv: new OffscreenCanvas(2, 2) };
+    $("shdlg").close(); render();
+    media.getVideoTracks()[0].addEventListener("ended", () => { if (shr === s) shStop(); });
+    s.video.muted = true; s.video.srcObject = media; s.video.play().catch(() => {});
+    // the page is behind the presentation most of the time, where a page's own timers hardly run: a worker's do
+    const code = URL.createObjectURL(new Blob(["setInterval(() => postMessage(0), 200)"], { type: "text/javascript" }));
+    s.clock = new Worker(code); URL.revokeObjectURL(code); s.clock.onmessage = () => shPic(s);
+    const ws = s.ws = new WebSocket(`${location.protocol === "http:" ? "ws" : "wss"}://${location.host}/share`);
+    ws.onopen = () => ws.send(JSON.stringify({ type: "start", kind, target }));
+    ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m.type === "next") { s.ready = true; if (m.id) { s.id = m.id; render(); } } };
+    ws.onclose = e => { if (shr === s) shStop(t().shEnd[e.code] || t().shEnd[0]); };
+  }
+  // the newest picture, once the server took the one before. a still screen sends nothing
+  async function shPic(s) {
+    const v = s.video, w0 = v.videoWidth, h0 = v.videoHeight;
+    if (shr !== s || !s.ready || s.busy || !w0 || !h0) return;
+    s.busy = true;
+    try {
+      const k = Math.min(1, s.wide / w0, 2160 / h0), w = Math.max(2, Math.round(w0 * k)), h = Math.max(2, Math.round(h0 * k)), c = s.cv;
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+      const g = c.getContext("2d", { alpha: false }); g.imageSmoothingQuality = "high"; g.drawImage(v, 0, 0, w, h);
+      let b = await c.convertToBlob({ type: "image/jpeg", quality: .75 }); if (b.size > 25e5) b = await c.convertToBlob({ type: "image/jpeg", quality: .4 });
+      const d = new Uint8Array(await b.arrayBuffer()), old = s.last;
+      if (shr !== s || s.ws.readyState !== 1 || d.length > 3e6 || old && old.length === d.length && old.every((x, i) => x === d[i])) return;
+      s.last = d; s.ready = false; s.ws.send(d);
+    } catch (e) {} finally { s.busy = false; }
+  }
+  function shStop(why) {
+    const s = shr; if (!s) return;
+    shr = null; if (s.clock) s.clock.terminate();
+    s.media.getTracks().forEach(x => x.stop()); s.video.srcObject = null; if (s.ws) s.ws.close();
+    say({ key: why ? "shLost" : "shEnded", id: why || "", bad: !!why });
+  }
+  const shAgain = () => { if (shr && shr.ws.readyState === 1) shr.ws.send(JSON.stringify({ type: "again" })); };
+  $("shwho").addEventListener("change", shPv); $("shcancel").addEventListener("click", () => $("shdlg").close()); $("shform").addEventListener("submit", e => { e.preventDefault(); shGo(); });
+  $("shstop").addEventListener("click", () => shStop()); $("shagain").addEventListener("click", shAgain); addEventListener("beforeunload", e => { if (shr) e.preventDefault(); });
   $("srwho").addEventListener("change", srLoad); for (const i of ["sronly", "srwhen"]) $(i).addEventListener("change", srShow); $("srcancel").addEventListener("click", () => $("srdlg").close());
   $("srform").addEventListener("submit", async e => {
     e.preventDefault(); const s = srun, T = t(), ids = srMs().map(m => m.id), later = $("srwhen").value === "at"; if (!s.inv || !ids.length || s.busy) return;

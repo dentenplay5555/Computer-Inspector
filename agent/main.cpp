@@ -19,6 +19,8 @@
 #include "launch.hpp"
 #include "receive.hpp"
 #include "page.hpp"
+#include "show.hpp"
+#include "../common/show_proto.hpp"
 #include "tray.hpp"
 #include "focus.hpp"
 #include "trash.hpp"
@@ -62,6 +64,7 @@ int main(int argc, char *argv[]) {
 #endif
 #ifndef _WIN32
   if ((argc==2||argc==3)&&std::string(argv[1])=="--lock-window") return lock_main(argc==3?argv[2]:"");
+  if (argc==2&&std::string(argv[1])=="--show-window") return show_main();
   if (argc==7&&std::string(argv[1])=="--draw-window") return draw_main({argv+2,argv+7});
 #endif
   char hn[200+200];
@@ -294,6 +297,7 @@ int main(int argc, char *argv[]) {
     a["files"]=true;                        // takes files, or says why not
     a["desk"]=!no_control;                  // has the student's page
     a["poll"]=!no_control;                  // which shows polls too
+    a["show"]=!no_control;                  // can show the teacher's screen, or says why not
     a["look"]=!no_control;                  // answers "look"
     a["autostart"]=true;                    // can be told to start by itself, or says why not
 #ifdef _WIN32
@@ -309,6 +313,7 @@ int main(int argc, char *argv[]) {
   const bad_end crash=last_bad_end();
   // the page on which the student writes to the teacher
   Page page([&ws](const std::string&s){ws.send(s);},[&ws](const std::string&s){ws.sendBinary(s);});
+  Show show([&ws](const std::string&s){ws.send(s);});   // the teacher's screen
   auto tell_crash=[&ws,&crash] {if (crash.at) ws.send(json{{"type","event"},{"kind","crash"},{"what",crash.what},{"at",crash.at}}.dump());};
   // signing in (see README "Joining and keys"): the server says hello with a random nonce,
   // the agent answers with a signature, and metrics only count after "ok" / "welcome"
@@ -329,10 +334,11 @@ int main(int argc, char *argv[]) {
         remote.off();
         updater.lost();
         page.online(false);
+        show.set(false);
         std::cout<<"Disconnected\n"; 
         break;
       case ix::WebSocketMessageType::Message: {
-        if (msg->binary) {if (authed&&!no_control) {if (!msg->str.empty()&&msg->str[0]=='U') updater.piece(msg->str); else receiver.piece(msg->str);} break;}   // only files
+        if (msg->binary) {if (authed&&!no_control) {if (!msg->str.empty()&&msg->str[0]==shp::TAG) show.picture(msg->str); else if (!msg->str.empty()&&msg->str[0]=='U') updater.piece(msg->str); else receiver.piece(msg->str);} break;}   // only files
         json m=json::parse(msg->str,nullptr,false);
         if (m.is_discarded()||!m.is_object()) break;
         // check the type before reading: m.value("type","") throws if type is not a string
@@ -400,6 +406,8 @@ int main(int argc, char *argv[]) {
         } else if (type=="update") {
           if (!authed||no_control||!m.contains("sha")||!m["sha"].is_string()||!m.contains("size")||!m["size"].is_number_unsigned()) break;
           updater.begin(m["sha"].get<std::string>(),m["size"].get<uint64_t>());
+        } else if (type=="show") {
+          if (authed&&!no_control) show.set(m.contains("on")&&m["on"]==true);
         } else if (type=="desk") {
           if (authed&&!no_control) page.set(m);
 #ifdef _WIN32
