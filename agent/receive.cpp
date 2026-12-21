@@ -187,7 +187,7 @@ void Receiver::tick() {
   std::lock_guard<std::mutex> l(mu_);
   if (!notice_||fresh_.empty()||!cur_.id.empty()||++quiet_<3) return;
   const std::string n=std::to_string(fresh_.size());
-  if (fresh_.size()==1) notice_("Computer Inspector","ครูส่งไฟล์ "+fresh_[0]+" ให้ อยู่ในโฟลเดอร์ดาวน์โหลด\nYour teacher sent "+fresh_[0]+". It is in your Downloads folder.");
-  else notice_("Computer Inspector","ครูส่งไฟล์ให้ "+n+" ไฟล์ อยู่ในโฟลเดอร์ดาวน์โหลด\nYour teacher sent "+n+" files. They are in your Downloads folder.");
+  if (fresh_.size()==1) notice_("Computer Inspector","คุณครูได้ส่งไฟล์ "+fresh_[0]+" ไฟล์ถูกบันทึกไว้ในโฟลเดอร์ดาวน์โหลด\nYour teacher has sent "+fresh_[0]+". It has been saved in your Downloads folder.");
+  else notice_("Computer Inspector","คุณครูได้ส่งไฟล์จำนวน "+n+" ไฟล์ ไฟล์ถูกบันทึกไว้ในโฟลเดอร์ดาวน์โหลด\nYour teacher has sent "+n+" files. They have been saved in your Downloads folder.");
   fresh_.clear();
 }

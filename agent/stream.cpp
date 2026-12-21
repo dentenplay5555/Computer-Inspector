@@ -110,7 +110,7 @@ void Streamer::handle(const nlohmann::json& j) {
         w_max_ = (w < 400) ? 320 : (w < 560) ? 480 : 640;
         if (!on_.exchange(true)) {
             std::fprintf(stderr, "[stream] *** teacher is viewing this screen ***\n");
-            desk_notify("Computer Inspector", "ครูกำลังดูหน้าจอนี้ / Your teacher is viewing this screen");
+            desk_notify("Computer Inspector", "คุณครูกำลังรับชมหน้าจอนี้ / Your teacher is viewing this screen");
         }
     } catch (...) {}
 }
@@ -123,7 +123,7 @@ void Streamer::thumb(bool fresh) {
     int64_t t = now_ms(), last = thumb_at_.exchange(t);
     if (!last || t - last > sp::THUMB_NOTICE_MS) {
         std::fprintf(stderr, "[stream] *** the teacher's dashboard shows a small preview of this screen ***\n");
-        desk_notify("Computer Inspector", "ครูเห็นภาพย่อของหน้าจอนี้ / Your teacher can see a small preview of this screen");
+        desk_notify("Computer Inspector", "คุณครูสามารถดูภาพย่อของหน้าจอนี้ได้ / Your teacher can see a small preview of this screen");
     }
     thumb_ = fresh ? 2 : 1;
 }

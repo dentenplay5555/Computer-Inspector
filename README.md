@@ -388,8 +388,8 @@ second. The agent captures only while a logged-in teacher's dashboard asks for i
 
 - They are collected only while a dashboard shows its cards. With the room map open, the tab
   in the background, or the dashboard closed or logged out, they stop within about 10 seconds.
-- A notice on the student's computer says that the teacher can see a small preview ("ครูเห็น
-  ภาพย่อของหน้าจอนี้ / Your teacher can see a small preview of this screen"). It shows when
+- A notice on the student's computer says that the teacher can see a small preview ("คุณครูสามารถดู
+  ภาพย่อของหน้าจอนี้ได้ / Your teacher can see a small preview of this screen"). It shows when
   previews start, and again after a pause of more than a minute.
 - JPEG at most 640 px wide, in our test 12 to 28 KB each. An unchanged screen sends nothing.
 - The server keeps the newest picture of each computer in memory only. `audit.log` has one
@@ -400,7 +400,7 @@ second. The agent captures only while a logged-in teacher's dashboard asks for i
 
 **The live view**
 
-- **On the student's computer** a notice says the teacher is viewing ("ครูกำลังดูหน้าจอนี้ /
+- **On the student's computer** a notice says the teacher is viewing ("คุณครูกำลังรับชมหน้าจอนี้ /
   Your teacher is viewing this screen"): a desktop notification on Linux and macOS, a small
   message box on Windows that closes itself after 10 seconds. macOS also shows its own screen-recording indicator in the menu bar.
 - **Nothing is recorded.** The server keeps only the newest frame of each computer being
@@ -534,7 +534,7 @@ desktop. Sway, other distributions and OpenH264 have not been tried.
 
 **Control** in the full-resolution view gives the teacher the student's mouse and keyboard.
 It is off until pressed. While it is on, the picture has a red frame and the student's banner
-says "ครูกำลังควบคุมเครื่องนี้ / Your teacher is controlling this computer". The student's own
+says "คุณครูกำลังควบคุมเครื่องนี้ / Your teacher is controlling this computer". The student's own
 mouse and keyboard keep working too.
 
 - **To stop:** the same button, or Ctrl+Alt+Shift pressed together (in full screen, for
@@ -571,7 +571,7 @@ For a logged-in teacher, on each online card, and for a group or the whole room 
 "Groups"):
 
 - **Message:** a window on the student's computer that stays until they close it, titled
-  "ข้อความจากครู / Message from your teacher". Up to 500 characters; line breaks are kept,
+  "ข้อความจากคุณครู / Message from your teacher". Up to 500 characters; line breaks are kept,
   other control characters are dropped. At most 3 can be open on one computer at once. A locked
   computer shows it once it is unlocked.
 - **Lock:** takes the computer away from the student until you press **Unlock**. Every monitor
@@ -682,7 +682,7 @@ The dashboard uses `POST /chat/on`, `/chat/get`, `/chat/say`, `/chat/file`, `/ch
 
 ### Polls
 
-"Ask the students" in the dashboard sends a question with 2 to 6 answers to all computers, a group or one computer.
+"New poll" in the dashboard sends a question with 2 to 6 answers to all computers, a group or one computer.
 
 - The question opens by itself in the student's browser, on the page of "Student messages" (which need not be on), and
   there is a notice. An agent that runs as administrator or root does not open a browser: the notice has the address.
@@ -690,7 +690,7 @@ The dashboard uses `POST /chat/on`, `/chat/get`, `/chat/say`, `/chat/file`, `/ch
   computer answered what.
 - "Results" shows the numbers live, who answered what and who has not answered yet. The newest 20 polls are kept in
   `polls.json`, also over a restart. One can be open at a time.
-- "Students see the result when the poll ends" shows them the numbers, without names, for 5 minutes.
+- "Show the result to students when the poll ends" shows them the numbers, without names, for 5 minutes.
 - Agents from before this, or with `--no-control`, cannot be asked; "Results" lists them.
 
 The dashboard uses `GET /polls` and `POST /poll`, `/poll/end` and `/poll/delete`. All roles may use them.
@@ -941,7 +941,7 @@ macOS and Linux (`CI_PORT=8280` beside a running server), `tests/webfilter_test.
 
 ### Blocked programs
 
-**New block list** under the groups: a name ("Games"), the computers (one, a group or all) and the
+**New restriction list** under the groups: a name ("Games"), the computers (one, a group or all) and the
 programs. While the list is **on**, a program on it is closed within about a second, the student is
 told, and the card and `audit.log` say so. **Turn off** pauses a list, for example after class.
 

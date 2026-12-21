@@ -126,7 +126,7 @@ try:
         g = http.client.HTTPSConnection(LAN, 8081, context=TLS, timeout=5); g.request("GET", "/weblist"); r = g.getresponse(); return r.status, json.loads(r.read())
     check("the guard's list, without a login", guard() == (200, {"sites": ["example.com", "youtube.com"]}), guard())
     c = http.client.HTTPConnection(LAN, 80, timeout=3); c.request("GET", "/", headers={"Host": "example.com"}); r = c.getresponse()
-    check("the page", r.status == 403 and "blocked this website" in r.read().decode())
+    check("the page", r.status == 403 and "restricted by your teacher" in r.read().decode())
     t = time.time()
     try: ssl.create_default_context().wrap_socket(socket.create_connection((LAN, 443), 3), server_hostname="youtube.com"); ok = False
     except OSError: ok = True

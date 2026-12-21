@@ -70,39 +70,41 @@ void Page::close() {
 void Page::shortcut(bool on) {
   std::string why;
   if (!is_student(why)) return;
-  fs::path p; std::string s;
+  fs::path p,was; std::string s;            // was: its name before 2026-12-21
   const std::string url="http://127.0.0.1:"+std::to_string(port_)+"/";
 #ifdef _WIN32
   const GUID DESK={0xB4BFCC3A,0xDB2C,0x424C,{0xB0,0x29,0x7F,0xE9,0x9A,0x87,0xC6,0x41}};
   PWSTR d=nullptr;
-  if (SUCCEEDED(SHGetKnownFolderPath(DESK,0,nullptr,&d))&&d) p=fs::path(d)/L"ถามครู Ask the teacher.url";
+  if (SUCCEEDED(SHGetKnownFolderPath(DESK,0,nullptr,&d))&&d) {p=fs::path(d)/L"สอบถามคุณครู Ask the teacher.url"; was=fs::path(d)/L"ถามครู Ask the teacher.url";}
   CoTaskMemFree(d);
   s="[InternetShortcut]\r\nURL="+url+"\r\n";
 #else
   const char*h=std::getenv("HOME");
   if (!h||!*h) return;
 #ifdef __APPLE__
-  p=fs::path(h)/"Desktop"/"ถามครู Ask the teacher.webloc";
+  p=fs::path(h)/"Desktop"/"สอบถามคุณครู Ask the teacher.webloc"; was=fs::path(h)/"Desktop"/"ถามครู Ask the teacher.webloc";
   s="<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
     "<plist version=\"1.0\"><dict><key>URL</key><string>"+url+"</string></dict></plist>\n";
 #else
   const char*x=std::getenv("XDG_DATA_HOME");
   p=(x&&*x?fs::path(x):fs::path(h)/".local/share")/"applications"/"computer-inspector-ask.desktop";
-  s="[Desktop Entry]\nType=Application\nName=Ask the teacher\nName[th]=ถามครู\nIcon=help-browser\nExec=xdg-open "+url+"\nTerminal=false\nCategories=Education;\n";
+  s="[Desktop Entry]\nType=Application\nName=Ask the teacher\nName[th]=สอบถามคุณครู\nIcon=help-browser\nExec=xdg-open "+url+"\nTerminal=false\nCategories=Education;\n";
 #endif
 #endif
   if (p.empty()) return;
   std::error_code e;
-  if (!on) {
+  const auto drop=[this,&e](const fs::path&p) {
     // not the one of another agent on this computer, whose page is open
     std::ifstream f(p,std::ios::binary);
+    if (!f) return;
     const std::string old((std::istreambuf_iterator<char>(f)),{});
     f.close();
     const size_t k=old.find("http://127.0.0.1:");
     const int at=k==std::string::npos?0:std::atoi(old.c_str()+k+17);
     if (!at||at==port_||!taken(at)) fs::remove(p,e);
-    return;
-  }
+  };
+  if (!was.empty()) drop(was);
+  if (!on) {drop(p); return;}
   {
     std::ifstream f(p,std::ios::binary);
     if (f&&std::string((std::istreambuf_iterator<char>(f)),{})==s) return;
@@ -114,9 +116,9 @@ void Page::shortcut(bool on) {
   std::ofstream f(p,std::ios::binary|std::ios::trunc); f<<s; f.close();
   if (!f||!fresh) return;
 #if defined(_WIN32)||defined(__APPLE__)
-  desk_notify("Computer Inspector","เขียนถึงครูได้แล้ว เปิด \"ถามครู\" บนเดสก์ท็อป\nYou can now write to your teacher: open \"Ask the teacher\" on the desktop.");
+  desk_notify("Computer Inspector","สามารถส่งข้อความถึงคุณครูได้แล้ว กรุณาเปิด \"สอบถามคุณครู\" บนเดสก์ท็อป\nYou may now send messages to your teacher: please open \"Ask the teacher\" on the desktop.");
 #else
-  desk_notify("Computer Inspector","เขียนถึงครูได้แล้ว เปิดโปรแกรม \"ถามครู\" หรือ "+url+"\nYou can now write to your teacher: open the program \"Ask the teacher\" or "+url);
+  desk_notify("Computer Inspector","สามารถส่งข้อความถึงคุณครูได้แล้ว กรุณาเปิดโปรแกรม \"สอบถามคุณครู\" หรือ "+url+"\nYou may now send messages to your teacher: please open the program \"Ask the teacher\" or "+url);
 #endif
 }
 void Page::set(const json&m) {
@@ -145,7 +147,7 @@ void Page::set(const json&m) {
     }
   }
   // not while the student has the page in front
-  if (on&&!news.empty()&&now_s()-looked_>4) desk_notify("Computer Inspector","ครูตอบว่า / Your teacher: "+news);
+  if (on&&!news.empty()&&now_s()-looked_>4) desk_notify("Computer Inspector","คำตอบจากคุณครู / Reply from your teacher: "+news);
   std::lock_guard<std::mutex> l(life_);
   if (on) open();
   else {if (srv_) std::cout<<"The student's page is closed"<<std::endl; close();}
@@ -156,7 +158,7 @@ void Page::set(const json&m) {
   const std::string url="http://127.0.0.1:"+std::to_string(port_)+"/";
   std::string why;
   const bool up=is_student(why)&&open_url(url);
-  desk_notify("Computer Inspector","ครูถามว่า / Your teacher asks: "+ask+(up?"":"\n"+url));
+  desk_notify("Computer Inspector","คำถามจากคุณครู / Question from your teacher: "+ask+(up?"":"\n"+url));
 }
 void Page::ack(const json&m) {
   if (!m.contains("n")||!m["n"].is_number_unsigned()) return;

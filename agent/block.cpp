@@ -113,7 +113,7 @@ void Blocker::scan(const std::vector<std::string>&rules) {
     if (last&&t-last<60000) continue;
     last=t;
     std::cout<<"Blocked: "<<shown<<(why.empty()?"":" could not be closed: "+why)<<std::endl;
-    if (why.empty()) desk_notify("Computer Inspector","ครูไม่อนุญาตให้ใช้ "+shown+" ในตอนนี้\n"+shown+" is blocked by your teacher right now.");
+    if (why.empty()) desk_notify("Computer Inspector","แอปนี้ถูกจำกัดสิทธิการเข้าถึงโดยคุณครู: "+shown+"\nAccess to this app has been restricted by your teacher: "+shown);
     told_(shown,why);
   }
   known_=std::move(known);                   // only what still runs: a pid can be used again

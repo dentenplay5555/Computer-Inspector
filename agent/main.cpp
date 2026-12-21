@@ -407,7 +407,7 @@ int main(int argc, char *argv[]) {
             if (text.empty()||text.size()>4000) why="bad message";
             else {
               std::cout<<"Message from the teacher: "<<text<<'\n';
-              why=desk_message("ข้อความจากครู / Message from your teacher",text);
+              why=desk_message("ข้อความจากคุณครู / Message from your teacher",text);
             }
           } else why="unknown action";
           json a={{"type","control_ack"},{"n",m["n"]},{"ok",why.empty()}};
