@@ -2,3 +2,5 @@ Wayland protocols the Linux agent speaks, written down here only as far as it ne
 (names, order and types as on the wire). Full texts: https://gitlab.freedesktop.org/wlroots/wlr-protocols
 and, for the virtual keyboard, the wlroots sources; ext-session-lock is in
 https://gitlab.freedesktop.org/wayland/wayland-protocols
+wlr-layer-shell is the full text with two changes that do not go over the wire: the argument
+"namespace" (a reserved word in c++) has another name, and a stand-in for xdg_popup is added.
