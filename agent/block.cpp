@@ -37,6 +37,26 @@ static std::vector<proc> by_name(const std::string&name,std::string&why) {
   }
   return v;
 }
+mark_done run_mark(const std::string&kind,const std::string&what) {
+  mark_done d;
+  if (what.empty()||what.size()>1000||what.find('\0')!=std::string::npos) {d.why="bad bookmark"; return d;}
+  if (kind=="cmd") return run_line(what);
+  if (kind=="site") {
+    if (what.rfind("https://",0)!=0&&what.rfind("http://",0)!=0) d.why="bad bookmark";
+    else if (!open_url(what)) d.why="the agent runs as administrator, so the program would too";
+    return d;
+  }
+  if (kind!="app") {d.why="unknown"; return d;}
+  // the same name is best, then one that starts with it, then one that has it
+  const std::string w=apps::norm(what); int best=4; std::string key; size_t len=0;
+  for (auto&a:installed_apps()) {
+    const std::string n=apps::norm(a.name); const size_t p=n.find(w);
+    const int k=n==w?1:p==0?2:p!=std::string::npos?3:4;
+    if (k<best||(k==best&&k<4&&n.size()<len)) {best=k; key=a.key; len=n.size();}
+  }
+  if (best==4) d.why="not installed"; else d.why=launch_app(key,d.name,d.waits);
+  return d;
+}
 std::string quit_app(const std::string&name,bool force) {
   std::string why;
   const std::vector<proc> v=by_name(name,why);

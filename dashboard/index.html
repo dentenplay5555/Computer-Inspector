@@ -771,6 +771,15 @@
     #updlg .bad { color: var(--crit); }
     #uppcs .who .small { display: block; }
     /* services */
+    .ask label.ckl { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 6px 0 0; font-weight: 500; cursor: pointer; } .ask .ckl input { width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
+    .ask fieldset { border: 0; margin: 14px 0 0; padding: 0; } .ask legend { padding: 0; font-size: 14px; font-weight: 600; } .ask fieldset > div { max-height: 170px; overflow-y: auto; }
+    .ask .grow { flex: 1; } #bklist { margin-top: 8px; } #bkout pre { margin: 4px 0 0; padding: 8px 12px; max-height: 160px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    #bkdlg { width: min(600px, calc(100vw - 32px)); } .l2 .st { min-width: 0; } .l2 .ltag { white-space: normal; }
+    #bkout > div { padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; } #bkstat:empty { display: none; }
+    #sedlg { width: min(680px, calc(100vw - 32px)); margin-top: 10vh; } #sein { flex: 1; min-width: 0; min-height: 44px; } .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    #secats { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; } #secats button { min-height: 34px; padding: 4px 12px; border: 1px solid var(--off-line); border-radius: 8px; background: none; font-size: 14px; cursor: pointer; } #secats button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+    #seres { max-height: 52vh; overflow-y: auto; } #seres h3 { margin: 12px 0 4px; font-size: 13px; color: var(--muted); }
+    #seres [role=option] { display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 44px; padding: 6px 12px; border-radius: 8px; cursor: pointer; } #seres [role=option] > span { min-width: 0; overflow-wrap: anywhere; } #seres [aria-selected=true] { background: var(--sel, var(--bg)); box-shadow: inset 3px 0 0 var(--accent); }
     #prdlg, #ivdlg { width: min(980px, calc(100vw - 32px)); } #nwdlg { width: min(720px, calc(100vw - 32px)); }
     #prbody, #nwbody, #ivbody { max-height: 60vh; overflow: auto; margin-top: 12px; }
     #prbody td:first-child { white-space: normal; min-width: 200px; overflow-wrap: anywhere; } #prbody .small, #ivbody .small { display: block; }
@@ -880,6 +889,7 @@
     <button type="button" class="btn sq bare" id="menu" aria-controls="side"></button>
     <div><h1 id="ptitle" tabindex="-1"></h1><p id="psub"></p></div>
     <div class="tools">
+      <button type="button" class="btn sq bare" id="search" hidden></button>
       <button type="button" class="btn ico bare" id="lang"></button>
       <button type="button" class="btn sq bare" id="theme"></button>
       <button type="button" class="btn sq bare" id="bell" hidden></button>
@@ -1077,12 +1087,62 @@
         </div>
       </form>
     </dialog>
+    <dialog class="ask" id="mtdlg" aria-labelledby="mtq">
+      <form id="mtform" novalidate>
+        <h2 id="mtq"></h2>
+        <label for="mttext" id="mttextl"></label><textarea id="mttext" rows="3" maxlength="200" aria-describedby="mthint"></textarea>
+        <p class="small" id="mthint"></p>
+        <label class="ckl"><input type="checkbox" id="mtlock"><span id="mtlockl"></span></label>
+        <p class="err" id="mterr" role="alert"></p>
+        <div class="acts"><button type="button" class="btn" id="mtoff"></button><span class="grow"></span><button type="button" class="btn" id="mtcancel"></button><button type="submit" class="btn primary" id="mtgo"></button></div>
+      </form>
+    </dialog>
+    <dialog class="ask" id="bkdlg" aria-labelledby="bkq">
+      <div class="rbar"><h2 id="bkq"></h2><button type="button" class="btn" id="bknew"></button><button type="button" class="btn" id="bkclose"></button></div>
+      <div id="bklist"></div>
+      <p id="bkstat" role="status"></p><div id="bkout"></div>
+    </dialog>
+    <dialog class="ask" id="bedlg" aria-labelledby="beq">
+      <form id="beform" novalidate>
+        <h2 id="beq"></h2>
+        <label for="bename" id="benamel"></label><input type="text" id="bename" maxlength="60" autocomplete="off">
+        <label for="bekind" id="bekindl"></label><select id="bekind"></select>
+        <label for="bewhat" id="bewhatl"></label><input type="text" id="bewhat" maxlength="1000" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="behint">
+        <p class="small" id="behint"></p>
+        <label class="ckl"><input type="checkbox" id="beteach"><span id="beteachl"></span></label>
+        <p class="err" id="beerr" role="alert"></p>
+        <div class="acts"><button type="button" class="btn danger" id="bedel"></button><span class="grow"></span><button type="button" class="btn" id="becancel"></button><button type="submit" class="btn primary" id="besave"></button></div>
+      </form>
+    </dialog>
+    <dialog class="ask" id="tpdlg" aria-labelledby="tpq">
+      <form id="tpform" novalidate>
+        <h2 id="tpq"></h2>
+        <div class="two"><div><label for="tpname" id="tpnamel"></label><input type="text" id="tpname" maxlength="60" autocomplete="off"></div><div><label for="tpwho" id="tpwhol"></label><select id="tpwho"></select></div></div>
+        <fieldset><legend id="tplistsl"></legend><div id="tplists"></div></fieldset>
+        <label for="tpfocus" id="tpfocusl"></label><select id="tpfocus"></select>
+        <fieldset><legend id="tpmarksl"></legend><div id="tpmarks"></div></fieldset>
+        <label class="ckl"><input type="checkbox" id="tpchat"><span id="tpchatl"></span></label>
+        <label for="tptext" id="tptextl"></label><textarea id="tptext" rows="2" maxlength="500"></textarea>
+        <p class="small" id="tphint"></p>
+        <p class="err" id="tperr" role="alert"></p>
+        <div class="acts"><button type="button" class="btn danger" id="tpdel"></button><span class="grow"></span><button type="button" class="btn" id="tpcancel"></button><button type="submit" class="btn primary" id="tpsave"></button></div>
+      </form>
+    </dialog>
+    <dialog class="ask" id="sedlg" aria-labelledby="seq">
+      <h2 id="seq" class="sr"></h2>
+      <div class="rbar"><input type="text" id="sein" role="combobox" aria-expanded="true" aria-controls="seres" autocomplete="off" spellcheck="false"><button type="button" class="btn" id="seclose"></button></div>
+      <div id="secats" role="group"></div>
+      <div id="seres" role="listbox"></div>
+      <p class="small" id="sestat" role="status"></p>
+    </dialog>
     <dialog class="ask" id="lndlg" aria-labelledby="lnq">
       <form id="lnform" novalidate>
         <h2 id="lnq"></h2>
         <label for="lnname" id="lnnamel"></label><input type="text" id="lnname" maxlength="60" autocomplete="off">
         <label for="lnwho" id="lnwhol"></label><select id="lnwho"></select>
+        <div id="lntpbox"><label for="lntp" id="lntpl"></label><select id="lntp"></select></div>
         <p class="small" id="lnhint" style="margin-top: 12px"></p>
+        <div class="pv" id="lnpv"></div>
         <p class="err" id="lnerr" role="alert"></p>
         <div class="acts"><button type="button" class="btn" id="lncancel"></button><button type="submit" class="btn primary" id="lngo"></button></div>
       </form>
@@ -1899,8 +1959,8 @@
     hmOn: (a, b) => [`<b>${a}</b> จาก ${b} เครื่องเชื่อมต่ออยู่`], hmNow: "ขณะนี้ในชั้นเรียน", hmQuiet: "ยังไม่มีกิจกรรมในชั้นเรียนขณะนี้",
     // what an action on several computers will do, before it is done
     pv: { n: (k, all) => k === all ? `จะดำเนินการกับ ${k} เครื่อง` : `จะดำเนินการกับ ${k} จาก ${all} เครื่อง`, none: "ไม่มีเครื่องที่ดำเนินการได้ในขณะนี้", all: "แสดงรายชื่อทั้งหมด", what: "ผลที่เกิดขึ้น", undo: "การยกเลิก",
-      skip: { off: "ข้าม เนื่องจากออฟไลน์", not: "ข้าม เนื่องจากไม่ได้ล็อกอยู่", own: "ข้าม เนื่องจากเป็นเครื่องเซิร์ฟเวอร์", later: "ดำเนินการเมื่อกลับมาออนไลน์" },
-      act: {
+      skip: { off: "ข้าม เนื่องจากออฟไลน์", not: "ข้าม เนื่องจากไม่ได้ล็อกอยู่", own: "ข้าม เนื่องจากเป็นเครื่องเซิร์ฟเวอร์", maint: "ข้าม เนื่องจากอยู่ระหว่างบำรุงรักษา", later: "ดำเนินการเมื่อกลับมาออนไลน์" },
+      act: { mark: ["โปรแกรม เว็บไซต์ หรือคำสั่งจะเปิดบนเครื่องของนักเรียน", "ไม่แน่นอน ขึ้นอยู่กับสิ่งที่เปิด"],
         message: ["ข้อความจะแสดงบนหน้าจอของนักเรียน", "ยกเลิกไม่ได้เมื่อส่งแล้ว"], file: ["ไฟล์จะถูกบันทึกลงในเครื่องของนักเรียน", "หยุดได้เฉพาะเครื่องที่ยังไม่ได้รับไฟล์"],
         lock: ["นักเรียนจะใช้หน้าจอ เมาส์ และคีย์บอร์ดไม่ได้", "ยกเลิกได้โดยการปลดล็อก"], unlock: ["นักเรียนจะใช้เครื่องได้ตามปกติ", "ยกเลิกได้โดยการล็อกอีกครั้ง"],
         shutdown: ["เครื่องจะปิด งานที่ยังไม่ได้บันทึกอาจสูญหาย", "ยกเลิกไม่ได้ และบางเครื่องต้องเปิดด้วยตนเอง"], reboot: ["เครื่องจะรีสตาร์ต งานที่ยังไม่ได้บันทึกอาจสูญหาย", "ยกเลิกไม่ได้"],
@@ -1935,8 +1995,8 @@
     hmOn: (a, b) => [`<b>${a}</b> of ${b} computer${b === 1 ? "" : "s"} connected`], hmNow: "In class now", hmQuiet: "No class activity at the moment",
     // what an action on several computers will do, before it is done
     pv: { n: (k, all) => k === all ? `This applies to ${k} computer${k === 1 ? "" : "s"}` : `This applies to ${k} of ${all} computers`, none: "No computer can do this at the moment", all: "Show all names", what: "What happens", undo: "Undo",
-      skip: { off: "Skipped, offline", not: "Skipped, not locked", own: "Skipped, this is the server's computer", later: "Applied when back online" },
-      act: {
+      skip: { off: "Skipped, offline", not: "Skipped, not locked", own: "Skipped, this is the server's computer", maint: "Skipped, under maintenance", later: "Applied when back online" },
+      act: { mark: ["The program, website or command starts on the students' computers", "Unknown, it depends on what is started"],
         message: ["The message is shown on the students' screens", "Not possible once it is sent"], file: ["The files are saved on the students' computers", "Only for computers that have not received them yet"],
         lock: ["Students cannot use the screen, mouse or keyboard", "Yes, by unlocking"], unlock: ["Students can use the computers again", "Yes, by locking again"],
         shutdown: ["The computers turn off. Unsaved work may be lost", "Not possible. Some computers must be turned on by hand"], reboot: ["The computers restart. Unsaved work may be lost", "Not possible"],
@@ -1989,6 +2049,8 @@
     clock: svg(`<circle cx="12" cy="12" r="9"/><path d="M12 7v5.500l3.500 2"/>`),
     time: svg(`<path d="M6 3v18"/><circle cx="6" cy="7" r="2"/><circle cx="6" cy="16" r="2"/><path d="M11.500 7H20M11.500 16H20"/>`),
     gear: svg(`<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>`),
+    star: svg(`<path d="M7 4h10v16l-5-4-5 4z"/>`),
+    search: svg(`<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.600-4.600"/>`),
     pause: svg(`<path d="M8.500 5v14M15.500 5v14"/>`),
     file: svg(`<path d="M6 3h8l4 4v14H6z"/><path d="M12 18v-6.500M9.300 14l2.700-2.700 2.700 2.700"/>`),
     folder: svg(`<path d="M3 6h6l2 2.500h10V19H3z"/>`),
@@ -2182,7 +2244,7 @@
     const T = t(), ms = membersOf(gid), on = ms.filter(online).length, n = groupName(gid), wait = busy.has("g:" + gid), zz = asleep(gid).length;
     const b = (kind, ic, text, ok) => actBtn(`${kind}:${gid}`, ic, text, !ok || wait, n);
     return b("gmsg", "message", T.msgBtn, on) + (gid === "=" ? "" : b("gfile", "file", T.fiBtn, ms.length)) + b("glock", "lock", T.lockBtn, on && ms.some(m => !m.locked && online(m)))
-      + b("gunlock", "unlock", T.unlockBtn, ms.some(m => m.locked)) + b("gpwoff", "power", T.pwOff, on) + b("gpwre", "restart", T.pwRe, on) + (zz ? b("gwake", "wake", T.wkBtn, true) : "");
+      + b("gunlock", "unlock", T.unlockBtn, ms.some(m => m.locked)) + b("gpwoff", "power", T.pwOff, on) + b("gpwre", "restart", T.pwRe, on) + (zz ? b("gwake", "wake", T.wkBtn, true) : "") + (marks().length || admin && lastDt.marks ? b("gmark", "star", T.bkBtn, on) : "") + (staff && gid === "=" && ms.some(m => "maint" in m) ? b("gmaint", "gear", T.mtBtn, true) : "");
   }
   const scopeCount = gid => { const ms = membersOf(gid), zz = asleep(gid).length, T = t(); return [ms.length ? T.gCount(ms.length, ms.filter(online).length, ms.filter(m => m.locked).length) : zz ? "" : T.gEmpty, zz ? T.wkCount(zz) : ""].filter(Boolean).join(" · "); };
 
@@ -2199,7 +2261,7 @@
     const le = lessonOf(), now = [le ? nowBtn("class", "clock", T.hmLesson(le.name, mins(le.ms), le.paused)) : "", ...each(hands, "hand", m => T.hmHand1(nm(m)), T.hmHands, hands.length), ...each(wrote, "class", m => T.hmMsg1(nm(m), chatOf(m.id).fresh), T.hmMsgs, fresh), lk ? nowBtn("pcs", "lock", T.hmLocked(lk)) : "",
       ...(focusLists() || []).filter(f => f.on).map(f => nowBtn("class", "focus", T.hmFocus(f.name, f.until ? srvTime(f.until, true) : ""))),
       open ? nowBtn("class", "poll", T.hmPoll(Object.keys(p.votes).length, Object.keys(p.votes).length + p.wait.length)) : "", lists ? nowBtn("limit", "shield", T.hmLimit(lists)) : "", sch ? nowBtn("power", "clock", T.hmSched(schWhat(sch), srvTime(sch.next))) : ""].filter(Boolean);
-    const care = ms.filter(m => m.status === "crit" || m.status === "warn" || oddOf(m)).sort((a, b) => STATES.indexOf(b.status === "offline" ? "ok" : b.status) - STATES.indexOf(a.status === "offline" ? "ok" : a.status));
+    const care = ms.filter(m => !inMaint(m)).filter(m => m.status === "crit" || m.status === "warn" || oddOf(m)).sort((a, b) => STATES.indexOf(b.status === "offline" ? "ok" : b.status) - STATES.indexOf(a.status === "offline" ? "ok" : a.status));
     const why = m => [m.cpu >= 80 ? `CPU ${Math.round(m.cpu)}%` : "", m.ram >= 80 ? `${T.thMem} ${Math.round(m.ram)}%` : "", m.disk >= 85 ? `${T.thDisk} ${Math.round(m.disk)}%` : "", oddOf(m) ? T.abn : ""].filter(Boolean).join(" · ");
     const total = ms.length || 1;
     return `<div class="panel pulse">
@@ -2238,6 +2300,7 @@
     const f = SORT[sort.k], d = sort.up ? 1 : -1;
     return l.sort((a, b) => { const x = f(a), y = f(b); return d * (typeof x === "string" ? x.localeCompare(y, lang, { numeric: true }) : x - y) || nm(a).localeCompare(nm(b), lang, { numeric: true }); });
   }
+  const inMaint = m => typeof m.maint === "string", maintTag = m => inMaint(m) ? `<span class="ltag"${m.maint ? ` data-tip="${esc(m.maint)}"` : ""}>${ICON.gear}${esc(t().mtTag)}</span>` : "";
   const lockTag = () => `<span class="ltag">${ICON.lock}${esc(t().lockTag)}</span>`;
   const handTag = m => chatOf(m.id).hand && online(m) ? `<span class="ltag htag">${ICON.hand}${esc(t().chTag)}</span>` : "";
   const oddTag = m => oddOf(m) ? `<span class="ltag htag">${ICON.alert}${esc(t().abn)}</span>` : "";
@@ -2259,7 +2322,7 @@
         ${th("name", T.thPc)}${th("state", T.thState)}${th("cpu", "CPU", "wide")}${th("ram", T.thMem, "wide")}${th("disk", T.thDisk, "wide")}<th scope="col" class="do"><span class="small">${esc(T.thDo)}</span></th></tr></thead><tbody>
       ${ms.map(m => { const g = alertTag(al.get(m.id)), off = !online(m); return `<tr data-row="${esc(m.id)}"${can ? ` data-pc="${esc(m.id)}"` : ""} class="${picked.has(m.id) || paneId === m.id ? "on" : ""}${off ? " off" : ""}">${can ? `<td class="ck">${pickBox(m)}</td>` : ""}
         <td><button type="button" class="pcname" data-key="name:${esc(m.id)}">${esc(nm(m))}</button>${m.name || m.desc ? `<span class="small">${esc([m.name ? m.id : "", m.desc].filter(Boolean).join(" · "))}</span>` : ""}</td>
-        <td><div class="tags">${stTag(m)}${m.locked ? lockTag() : ""}${handTag(m)}${oddTag(m)}${g.tag ? `<span${g.title}>${g.tag}</span>` : ""}</div>${off ? `<span class="small">${esc(T.noData(fmtDur(m.age)))}</span>` : ""}</td>
+        <td><div class="tags">${stTag(m)}${m.locked ? lockTag() : ""}${maintTag(m)}${handTag(m)}${oddTag(m)}${g.tag ? `<span${g.title}>${g.tag}</span>` : ""}</div>${off ? `<span class="small">${esc(T.noData(fmtDur(m.age)))}</span>` : ""}</td>
         ${off ? '<td class="wide"></td><td class="wide"></td><td class="wide"></td>' : load(m.cpu, 80, 90) + load(m.ram, 80, 90) + load(m.disk, 85, 95)}<td class="do">${rowActs(m)}</td></tr>`; }).join("")}</tbody></table></div>`;
   }
   const picBtn = m => `<button type="button" class="prev" data-key="watch:${esc(m.id)}" aria-label="${esc(t().prevOpen(nm(m)))}"><span class="cue" aria-hidden="true">${ICON.expand}${esc(t().prevCue)}</span></button>`;
@@ -2268,7 +2331,7 @@
     return `<div class="tiles">${ms.map(m => { const g = alertTag(al.get(m.id)), n = nm(m); return `<article class="tile${picked.has(m.id) || paneId === m.id ? " on" : ""}"${can ? ` data-pc="${esc(m.id)}"` : ""}>
       ${online(m) ? picBtn(m) : `<div class="shut">${esc(T.noData(fmtDur(m.age)))}</div>`}
       <div class="l1">${can ? pickBox(m) : ""}<button type="button" class="pcname" data-key="name:${esc(m.id)}">${esc(n)}</button></div>
-      <div class="l2"><div class="st">${stTag(m)}${m.locked ? lockTag() : ""}${handTag(m)}${oddTag(m)}${g.tag ? `<span${g.title}>${g.tag}</span>` : ""}</div>${can ? (newMsgs(m) ? icoBtn("chat:" + m.id, "class", `${T.chWith(n)} (${newMsgs(m)})`) : icoBtn("msg:" + m.id, "message", T.msgTitle(n), !online(m))) + lockBtn(m) : ""}${icoBtn("open:" + m.id, "right", T.openPc(n))}</div></article>`; }).join("")}</div>`;
+      <div class="l2"><div class="st">${stTag(m)}${m.locked ? lockTag() : ""}${maintTag(m)}${handTag(m)}${oddTag(m)}${g.tag ? `<span${g.title}>${g.tag}</span>` : ""}</div>${can ? (newMsgs(m) ? icoBtn("chat:" + m.id, "class", `${T.chWith(n)} (${newMsgs(m)})`) : icoBtn("msg:" + m.id, "message", T.msgTitle(n), !online(m))) + lockBtn(m) : ""}${icoBtn("open:" + m.id, "right", T.openPc(n))}</div></article>`; }).join("")}</div>`;
   }
   function pcsShow() {
     const T = t(), ms = lastDt ? lastDt.machines : [], here = !ed && ms.length > 0;
@@ -2314,10 +2377,11 @@
     $("pane").setAttribute("aria-label", n);
     if (can) $("pane").dataset.pc = id; else delete $("pane").dataset.pc;
     setHTML($("pane"), `<div class="ph"><h2>${esc(n)}</h2>${can ? editBtn("edit:" + id, T.editBtn(n)) : ""}${icoBtn("pclose", "close", T.pnClose)}</div>
-      <div class="sub">${stTag(m)}${m.locked ? lockTag() : ""}${handTag(m)}${g.tag ? `<span${g.title}>${g.tag}</span>` : ""}${off ? `<span class="small">${esc(T.noData(fmtDur(m.age)))}</span>` : ""}</div>
-      ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ""}${off ? "" : picBtn(m)}${hitHTML(m)}
+      <div class="sub">${stTag(m)}${m.locked ? lockTag() : ""}${maintTag(m)}${handTag(m)}${g.tag ? `<span${g.title}>${g.tag}</span>` : ""}${off ? `<span class="small">${esc(T.noData(fmtDur(m.age)))}</span>` : ""}</div>
+      ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ""}${m.maint ? `<p class="desc">${esc(`${T.mtTag}: ${m.maint}`)}</p>` : ""}${off ? "" : picBtn(m)}${hitHTML(m)}
       ${!can ? "" : `<h3>${esc(T.pnClass)}</h3><div class="acts">${off ? "" : b("msg", "message", T.msgBtn) + b("file", "file", T.fiBtn)}${chats() && (c.all || (chats().on && !off)) ? b("chat", "class", c.fresh ? `${T.chBtn} (${c.fresh})` : T.chBtn) : ""}${off && !m.locked ? "" : b("lock", m.locked ? "unlock" : "lock", m.locked ? T.unlockBtn : T.lockBtn, W.has("lock:" + id))}${c.hand && !off ? b("hlow", "hand", T.chLow) : ""}</div>
-      ${off || !(admin || (staff && (m.fs || m.look))) ? "" : `<h3>${esc(T.pnTech)}</h3><div class="acts">${staff && m.look ? b("proc", "poll", T.prBtn) + b("netw", "wake", T.nwBtn) + b("inve", "list", T.ivBtn) : ""}${staff && (m.fs || (admin && m.hfs)) ? b("fman", "folder", T.fmBtn) : ""}${admin ? b("apps", "apps", T.paBtn) + b("term", "term", T.tmBtn) + (m.svc ? b("serv", "serv", T.svBtn) : "") : ""}</div>`}
+      ${off || !can || !marks().length ? "" : `<h3>${esc(T.bkBtn)}</h3><div class="acts">${marks().map(k => actBtn(`mark:${k.id}:${id}`, MARK_ICON[k.kind], k.name, W.has("mark"), n)).join("")}</div>`}
+      ${!staff || (off && !("maint" in m)) ? "" : `<h3>${esc(T.pnTech)}</h3><div class="acts">${"maint" in m ? b("maint", "gear", T.mtBtn) : ""}${off ? "</div>" : `${staff && m.look ? b("proc", "poll", T.prBtn) + b("netw", "wake", T.nwBtn) + b("inve", "list", T.ivBtn) : ""}${staff && (m.fs || (admin && m.hfs)) ? b("fman", "folder", T.fmBtn) : ""}${admin ? b("apps", "apps", T.paBtn) + b("term", "term", T.tmBtn) + (m.svc ? b("serv", "serv", T.svBtn) : "") : ""}</div>`}`}
       ${off && !m.wake ? "" : `<h3>${esc(T.pnPower)}</h3><div class="acts">${off ? b("wake", "wake", T.wkBtn, W.has("wake:" + id)) : b("pwoff", "power", T.pwOff) + b("pwre", "restart", T.pwRe) + (schedules() && staff ? b("sch", "clock", T.schBtn) : "")}</div>`}`}
       ${off ? "" : `<h3>${esc(T.pnLoad)}</h3>${meter("CPU", m.cpu, 80, 90)}${meter("RAM", m.ram, 80, 90)}${meter(T.thDisk, m.disk, 85, 95)}<p class="small">${esc(T.down)} ${Number(m.rx).toFixed(1)} KB/s · ${esc(T.up)} ${Number(m.tx).toFixed(1)} KB/s</p>
       <h3>${esc(T.pnHist)}</h3>${histBlock(m)}`}
@@ -2384,7 +2448,7 @@
     const T = t(), l = lessonOf();
     if (l === undefined) return "";
     return `<section class="panel">${secHead(T.leTitle, "", can ? actBtn("lereps", "list", T.leReps) + (l ? "" : newBtn("lenew", T.leNew)) : "")}${!l ? noRow(T.leNone) : `<div class="grow"><div class="who"><b>${esc(l.name)}</b><span class="small">${esc(`${l.paused ? T.lePaused : T.leOn} · ${T.leMin(mins(l.ms))} · ${l.kind === "all" ? T.allPcs : groupName(l.target)}`)}<br>${esc(T.leSum(l))}</span></div>
-        <div class="acts">${can ? actBtn("lepause", l.paused ? "right" : "pause", l.paused ? T.leResume : T.lePause, busy.has("lesson"), l.name) + actBtn("leend", "close", T.leEnd, busy.has("lesson"), l.name) : ""}</div></div>`}</section>`;
+        <div class="acts">${can ? actBtn("lepause", l.paused ? "right" : "pause", l.paused ? T.leResume : T.lePause, busy.has("lesson"), l.name) + actBtn("leend", "close", T.leEnd, busy.has("lesson"), l.name) : ""}</div></div>`}</section>${tplHTML(l)}`;
   }
   const pollNow = () => lastDt && lastDt.polls ? lastDt.polls : null;
   const pollSay = p => {
@@ -2653,7 +2717,7 @@
         : `<span>CPU ${Number(m.cpu).toFixed(0)}%</span>`;
       const el = m ? "button" : "div", dim = in_ && !in_.has(s.id) ? " dim" : "", on = paneId === s.id ? " on" : "";
       return `<${el}${m ? ` type="button" data-key="open:${esc(s.id)}"${can ? ` data-pc="${esc(s.id)}"` : ""}` : ""} class="seat ${st}${g.cls}${dim}${on}" style="grid-column:${s.c + 1};grid-row:${s.r + 1}"${g.title}>
-        <b>${esc(m && m.name ? m.name : s.id)}</b><span>${esc(info)}</span>${extra}${m && m.locked ? lockTag() : ""}${m ? handTag(m) : ""}${g.tag}</${el}>`;
+        <b>${esc(m && m.name ? m.name : s.id)}</b><span>${esc(info)}</span>${extra}${m && m.locked ? lockTag() : ""}${m ? maintTag(m) + handTag(m) : ""}${g.tag}</${el}>`;
     }).join("");
     const out = ms.filter(m => !inLayout.has(m.id));
     const outside = out.length
@@ -3074,7 +3138,7 @@
     const P = t().pv, go = [], no = {};
     if (ms.length < 2) return "";
     for (const m of ms) {
-      const why = typeof m === "string" ? "" : (act === "shutdown" || act === "reboot" || act === "sched") && (m.ws === "own" || m.as === "own") ? "own" : act === "unlock" && !m.locked ? "not" : online(m) ? "" : PV_LATER.includes(act) ? "later" : "off";
+      const why = typeof m === "string" ? "" : typeof m.maint === "string" && ms.length > 1 && act !== "block" && act !== "focus" && !(picked.size && ms.every(x => picked.has(x.id))) ? "maint" : (act === "shutdown" || act === "reboot" || act === "sched") && (m.ws === "own" || m.as === "own") ? "own" : act === "unlock" && !m.locked ? "not" : online(m) ? "" : PV_LATER.includes(act) ? "later" : "off";
       const n = typeof m === "string" ? labelOf(m) : nm(m);
       if (!why || why === "later") go.push(n);
       if (why) (no[why] = no[why] || []).push(n);
@@ -3274,6 +3338,7 @@
     const name = (id, s) => { $(id).setAttribute("aria-label", s); $(id).dataset.tip = s; };
     setHTML($("lang"), ICON.globe + `<span class="code" aria-hidden="true">${T.langCode}</span>`); name("lang", T.langLabel);
     // the icon shows the mode you switch to: moon in light mode, sun in dark mode
+    $("search").hidden = gated || !lastDt; setHTML($("search"), ICON.search); name("search", T.seBtn);
     setHTML($("theme"), theme === "dark" ? ICON.sun : ICON.moon); name("theme", theme === "dark" ? T.light : T.dark);
     setHTML($("menu"), ICON.menu); name("menu", T.navMenu); setHTML($("noticex"), ICON.close); name("noticex", T.close);
     // before the dashboard: set-up or login
@@ -3373,7 +3438,7 @@
       if (what === "wake") wake(key, kind === "pc" ? { id } : kind === "all" ? { all: true } : { group: id }, key, kind === "pc" ? labelOf(id) : groupName(kind === "all" ? "*" : id));
       else openPower(key, kind, id, what);
     },
-    chflip: () => chatFlip(), fonew: () => openFocus(""), foflip: flipFocus, foedit: openFocus, ponew: () => openPoll(), lenew: openLesson, lereps: () => openReports(), lepause: pauseLesson, leend: endLesson, poshow: () => openPolls(), poend: () => endPoll(pollNow().last.id),
+    chflip: () => chatFlip(), fonew: () => openFocus(""), foflip: flipFocus, foedit: openFocus, ponew: () => openPoll(), lenew: () => openLesson(), tpgo: id => openLesson(id), tpnew: () => openTpl(""), tpedit: openTpl, maint: (id, key) => openMaint(key, [id]), gmaint: (id, key) => openMaint(key, membersOf(id).map(m => m.id)), gmark: (id, key) => openMarks(key, id), mark: (x, key) => { const [k, pc] = cut(x); openMarks(key, "", pc); runMark(k); }, lereps: () => openReports(), lepause: pauseLesson, leend: endLesson, poshow: () => openPolls(), poend: () => endPoll(pollNow().last.id),
     bnew: () => openBlock(""), bflip: flipBlock, bedit: openBlock, wflip: flipWeb, asflip: flipStart, wedit: openWeb, caon: () => openCa("caon"), canew: () => openCa("canew"), caoff: () => openCa("caoff"),
     wset: () => { $("wserr").textContent = ""; $("wslist")._html = null; $("wsdlg").showModal(); wsShow(); $("wsclose").focus(); },
     snew: () => openSched("snew", "all:"), sdrop: id => dropSched(id), sedit: (id, key) => openSched(key, "", id),
@@ -4849,6 +4914,14 @@
     foCannot: x => `cannot hide windows on ${x}, that desktop does not allow it`, foNoWeb: "The website filter is off, so websites are not limited", foErr: { "bad time": "That time is not possible" },
   });
   Object.assign(TXT.th, {
+    // maintenance, bookmarks, class templates, search
+    mtBtn: "บำรุงรักษา", mtTag: "อยู่ระหว่างบำรุงรักษา", mtTitle: n => `การบำรุงรักษา: ${n}`, mtText: "รายละเอียด (ไม่บังคับ)", mtPh: "เช่น กำลังติดตั้งโปรแกรมใหม่", mtHint: "คำสั่งสำหรับกลุ่มหรือทุกเครื่องจะข้ามเครื่องนี้ และจะไม่มีการแจ้งเตือนเกี่ยวกับเครื่องนี้ ยังสั่งงานเป็นรายเครื่องได้ตามปกติ", mtLock: "ล็อกเครื่องและแสดงรายละเอียดนี้บนหน้าจอ", mtOn: "เริ่มบำรุงรักษา", mtSave: "บันทึก", mtOff: "สิ้นสุดการบำรุงรักษา",
+    bkBtn: "บุ๊กมาร์ก", bkTitle: n => `บุ๊กมาร์ก: ${n}`, bkNone: "ยังไม่มีบุ๊กมาร์ก", bkNoneT: "ยังไม่มีบุ๊กมาร์กที่คุณครูใช้ได้ ผู้ดูแลระบบเป็นผู้สร้าง", bkNew: "สร้างบุ๊กมาร์ก", bkEdit: n => `แก้ไข ${n}`, bkKinds: { app: "โปรแกรม", site: "เว็บไซต์", cmd: "คำสั่ง" }, bkDel: "ลบ", bkRun: "เปิดใช้", bkName: "ชื่อที่แสดง", bkKind: "ประเภท", bkWhat: { app: "ชื่อโปรแกรม", site: "ที่อยู่เว็บไซต์", cmd: "คำสั่ง" }, bkPh: { app: "เช่น Google Chrome", site: "https://", cmd: "เช่น start ms-settings:" },
+    bkHint: { app: "ใช้ชื่อเดียวกับในเมนูเริ่มหรือ Applications ระบุเพียงบางส่วนได้", site: "เปิดในเบราว์เซอร์ของนักเรียน", cmd: "ทำงานด้วยสิทธิของนักเรียน ผ่าน cmd บน Windows และ sh บน Linux และ macOS" }, bkTeach: "อนุญาตให้คุณครูใช้", bkDelQ: n => `ยืนยันการลบ ${n}`, bkGo: n => `กำลังดำเนินการ ${n}...`, bkDone: (n, k, all) => `${n}: สำเร็จ ${k} จาก ${all} เครื่อง`, bkWait: "ยังทำงานอยู่", bkCode: c => `จบด้วยรหัส ${c}`, bkAsk: n => `ยืนยันการใช้ ${n}`,
+    bkErr: { "no name": "กรุณาระบุชื่อ", "too long": "ข้อความยาวเกินไป", empty: "กรุณาระบุให้ครบถ้วน", "bad site": "ที่อยู่ต้องขึ้นต้นด้วย https:// หรือ http://", "one line": "คำสั่งต้องอยู่ในบรรทัดเดียว", "too many": "มีรายการมากเกินไป" }, bkWhy: { "not installed": "ไม่ได้ติดตั้งโปรแกรมนี้", unknown: "ไม่รองรับ" },
+    tpTitle: "แม่แบบคาบเรียน", tpNew: "สร้างแม่แบบ", tpNone: "ยังไม่มีแม่แบบ แม่แบบจะเปิดสิ่งที่ใช้ประจำพร้อมกับเริ่มคาบเรียน", tpEdit: n => `แก้ไขแม่แบบ ${n}`, tpGo: "เริ่มเรียน", tpPick: "แม่แบบ", tpNo: "ไม่ใช้แม่แบบ", tpLists: "รายการจำกัดการเข้าถึงที่จะเปิด", tpFocus: "โหมดโฟกัส", tpNoFocus: "ไม่ใช้", tpMarks: "บุ๊กมาร์กที่จะเปิด", tpChat: "อนุญาตให้นักเรียนส่งข้อความและยกมือ", tpText: "ข้อความถึงนักเรียนเมื่อเริ่ม (ไม่บังคับ)", tpHint: "เมื่อจบคาบเรียน ระบบจะปิดรายการจำกัดการเข้าถึง โหมดโฟกัส และข้อความที่แม่แบบเปิดไว้", tpEmpty: "ยังไม่มีรายการ", tpDelQ: n => `ยืนยันการลบแม่แบบ ${n}`,
+    tpSum: x => [x.lists ? `จำกัดการเข้าถึง ${x.lists} รายการ` : "", x.focus ? `โฟกัส: ${x.focus}` : "", x.marks ? `บุ๊กมาร์ก ${x.marks} รายการ` : "", x.chat ? "รับข้อความ" : "", x.text ? "ส่งข้อความ" : ""].filter(Boolean),
+    seBtn: "ค้นหา", sePh: "ค้นหาเครื่อง กลุ่ม รายการ โปรแกรม หรือเหตุการณ์", seIn: "ค้นหาใน", seAll: "ทั้งหมด", seNone: "ไม่พบผลลัพธ์", seHint: "พิมพ์เพื่อค้นหา ใช้ปุ่มลูกศรเพื่อเลือก", seMore: n => `และอีก ${n} รายการ`, seCount: n => `${n} ผลลัพธ์`, seCats: { pc: "เครื่อง", group: "กลุ่ม", page: "เมนู", list: "รายการและแม่แบบ", mark: "บุ๊กมาร์ก", soft: "โปรแกรมที่ติดตั้ง", time: "เหตุการณ์" }, seSoft: n => `ติดตั้งใน ${n} เครื่อง`,
     // a closer look at a computer, and the inventory
     prBtn: "กระบวนการ", nwBtn: "เครือข่าย", ivBtn: "ข้อมูลเครื่อง", lkWait: "กำลังตรวจวัด...", lkErr: { 409: "เครื่องนี้ออฟไลน์อยู่", 501: "agent บนเครื่องนี้เป็นรุ่นเก่า กรุณาอัปเดต", 504: "เครื่องนี้ไม่ตอบกลับ" }, lkFail: "ตรวจวัดไม่สำเร็จ กรุณาลองอีกครั้ง", lkAt: w => `ข้อมูลเมื่อ ${w}`,
     prTitle: n => `กระบวนการบน ${n}`, prSort: "เรียงตาม", prBy: { cpu: "CPU", ram: "หน่วยความจำ", net: "เครือข่าย" }, prCols: ["กระบวนการ", "CPU", "หน่วยความจำ", "เครือข่าย", "เริ่มเมื่อ", "การตอบสนอง"], prYes: "ตอบสนอง", prNo: "ไม่ตอบสนอง", prUnk: "ไม่ทราบ", prConn: n => `${n} การเชื่อมต่อ`, prLive: "อัปเดตอัตโนมัติ",
@@ -4870,6 +4943,14 @@
     poErr: { "no question": "กรุณาระบุคำถาม", answers: "ต้องมีตัวเลือก 2 ถึง 6 ข้อ", same: "มีตัวเลือกซ้ำกัน", "too long": "ข้อความมีความยาวเกินกำหนด", open: "มีคำถามที่ยังเปิดรับคำตอบอยู่ กรุณาปิดก่อน" },
   });
   Object.assign(TXT.en, {
+    // maintenance, bookmarks, class templates, search
+    mtBtn: "Maintenance", mtTag: "Under maintenance", mtTitle: n => `Maintenance: ${n}`, mtText: "Details (optional)", mtPh: "For example: new programs are being installed", mtHint: "Actions for a group or for all computers skip this computer, and there are no notifications about it. It can still be controlled on its own.", mtLock: "Lock the computer and show these details on its screen", mtOn: "Start maintenance", mtSave: "Save", mtOff: "End maintenance",
+    bkBtn: "Bookmarks", bkTitle: n => `Bookmarks: ${n}`, bkNone: "There are no bookmarks yet", bkNoneT: "There are no bookmarks for teachers yet. Administrators create them", bkNew: "New bookmark", bkEdit: n => `Edit ${n}`, bkKinds: { app: "Program", site: "Website", cmd: "Command" }, bkDel: "Delete", bkRun: "Run", bkName: "Name", bkKind: "Type", bkWhat: { app: "Name of the program", site: "Address of the website", cmd: "Command" }, bkPh: { app: "For example Google Chrome", site: "https://", cmd: "For example start ms-settings:" },
+    bkHint: { app: "As in the start menu or in Applications. A part of the name is enough", site: "Opens in the student's browser", cmd: "Runs with the student's rights, through cmd on Windows and sh on Linux and macOS" }, bkTeach: "Teachers may use it", bkDelQ: n => `Delete ${n}?`, bkGo: n => `${n} is running...`, bkDone: (n, k, all) => `${n}: done on ${k} of ${all} computer${all === 1 ? "" : "s"}`, bkWait: "still running", bkCode: c => `ended with code ${c}`, bkAsk: n => `Use ${n}?`,
+    bkErr: { "no name": "Please enter a name", "too long": "The text is too long", empty: "Please fill in every field", "bad site": "The address must start with https:// or http://", "one line": "A command must be on one line", "too many": "There are too many" }, bkWhy: { "not installed": "this program is not installed", unknown: "not supported" },
+    tpTitle: "Class templates", tpNew: "New template", tpNone: "There are no templates yet. A template turns on what a class needs together with its session", tpEdit: n => `Edit the template ${n}`, tpGo: "Start class", tpPick: "Template", tpNo: "No template", tpLists: "Restriction lists to turn on", tpFocus: "Focus mode", tpNoFocus: "Not used", tpMarks: "Bookmarks to open", tpChat: "Allow messages from students and raised hands", tpText: "Message to students at the start (optional)", tpHint: "At the end of the session, the restriction lists, focus mode and messages that the template turned on are turned off again.", tpEmpty: "There are none yet", tpDelQ: n => `Delete the template ${n}?`,
+    tpSum: x => [x.lists ? `${x.lists} restriction list${x.lists === 1 ? "" : "s"}` : "", x.focus ? `focus: ${x.focus}` : "", x.marks ? `${x.marks} bookmark${x.marks === 1 ? "" : "s"}` : "", x.chat ? "messages from students" : "", x.text ? "a message" : ""].filter(Boolean),
+    seBtn: "Search", sePh: "Find computers, groups, lists, programs or events", seIn: "Search in", seAll: "Everything", seNone: "Nothing was found", seHint: "Type to search, use the arrow keys to choose", seMore: n => `and ${n} more`, seCount: n => `${n} result${n === 1 ? "" : "s"}`, seCats: { pc: "Computers", group: "Groups", page: "Menu", list: "Lists and templates", mark: "Bookmarks", soft: "Installed programs", time: "Events" }, seSoft: n => `on ${n} computer${n === 1 ? "" : "s"}`,
     // a closer look at a computer, and the inventory
     prBtn: "Processes", nwBtn: "Network", ivBtn: "Inventory", lkWait: "Measuring...", lkErr: { 409: "This computer is offline", 501: "The agent on this computer is too old. Please update it", 504: "This computer did not answer" }, lkFail: "This could not be measured, try again", lkAt: w => `As of ${w}`,
     prTitle: n => `Processes on ${n}`, prSort: "Sort by", prBy: { cpu: "CPU", ram: "Memory", net: "Network" }, prCols: ["Process", "CPU", "Memory", "Network", "Started", "Responding"], prYes: "Yes", prNo: "Not responding", prUnk: "Not known", prConn: n => `${n} connection${n === 1 ? "" : "s"}`, prLive: "Update automatically",
@@ -5758,6 +5839,178 @@
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map(r => r.map(f).join(",")).join("\r\n")], { type: "text/csv" }));
     a.download = name.replace(/[^\p{L}\p{M}\p{N} _.-]/gu, "_"); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
+  // ---- maintenance
+  let mt = null;                              // {ids, key}
+  function openMaint(key, ids) {
+    const T = t(), ms = lastDt.machines.filter(m => ids.includes(m.id)), on = ms.length && ms.every(inMaint);
+    if (!ms.length) return;
+    mt = { ids, key };
+    $("mtq").textContent = T.mtTitle(ms.length === 1 ? nm(ms[0]) : T.selN(ms.length)); $("mttextl").textContent = T.mtText; $("mttext").placeholder = T.mtPh; $("mthint").textContent = T.mtHint; $("mtlockl").textContent = T.mtLock;
+    $("mttext").value = on ? ms[0].maint : ""; $("mtlock").checked = false; $("mtoff").textContent = T.mtOff; $("mtoff").hidden = !ms.some(inMaint); $("mtcancel").textContent = T.mCancel; $("mtgo").textContent = on ? T.mtSave : T.mtOn; $("mterr").textContent = "";
+    $("mtdlg").showModal(); $("mttext").focus();
+  }
+  async function setMaint(on) {
+    const s = mt, text = $("mttext").value.trim(), lock = on && $("mtlock").checked;
+    $("mtgo").disabled = $("mtoff").disabled = true;
+    const r = await post("/maint", { ids: s.ids, on, text }), l = r.ok && lock ? await post("/control", { ids: s.ids, action: "lock", text }) : r;
+    $("mtgo").disabled = $("mtoff").disabled = false;
+    if (!r.ok) { $("mterr").textContent = t().wkNo(); return; }
+    for (const id of s.ids) settle("maint:" + id, dt => { const m = dt.machines.find(x => x.id === id); if (m) { m.maint = on ? text : null; if (lock && l.ok) m.locked = true; } });
+    if (!l.ok) say({ key: "wkNo", id: "", bad: true });
+    render(); $("mtdlg").close();
+  }
+  $("mtform").addEventListener("submit", e => { e.preventDefault(); setMaint(true); }); $("mtoff").addEventListener("click", () => setMaint(false)); $("mtcancel").addEventListener("click", () => $("mtdlg").close());
+  $("mtdlg").addEventListener("close", () => { if ($("mtdlg").open || !mt) return; const b = keyBtn(mt.key); mt = null; if (b) b.focus(NS); });
+  // ---- bookmarks: programs, websites and commands that run with one click
+  const MARK_ICON = { app: "apps", site: "globe", cmd: "term" };
+  const marks = () => lastDt && Array.isArray(lastDt.marks) ? lastDt.marks : [];
+  let bk = null, be = null;                   // bk: {gid, pc, key, busy}, for whom. be: the one that is edited, "" a new one
+  const bkMs = () => bk.pc ? lastDt.machines.filter(m => m.id === bk.pc) : membersOf(bk.gid);
+  function bkShow() {
+    if (!bk || !lastDt) return;
+    const T = t(), v = marks();
+    $("bklist").innerHTML = v.map(b => `<div class="grow"><div class="who"><b>${esc(b.name)}</b><span class="small">${esc([T.bkKinds[b.kind], b.what, admin && b.teach ? T.bkTeach : ""].filter(Boolean).join(" · "))}</span></div>
+      <div class="acts">${actBtn("run:" + b.id, "right", T.bkRun, bk.busy, b.name)}${admin ? editBtn("bk:" + b.id, T.bkEdit(b.name)) : ""}</div></div>`).join("") || noRow(admin ? T.bkNone : T.bkNoneT);
+  }
+  function openMarks(key, gid, pc) {
+    const T = t();
+    bk = { gid, pc, key, busy: false };
+    $("bkq").textContent = T.bkTitle(pc ? labelOf(pc) : groupName(gid)); $("bknew").textContent = T.bkNew; $("bknew").hidden = !admin; $("bkclose").textContent = T.paClose; $("bkstat").textContent = $("bkout").innerHTML = "";
+    bkShow(); $("bkdlg").showModal(); $("bkclose").focus();
+  }
+  async function runMark(id) {
+    const s = bk, b = marks().find(x => x.id === id), T = t(); if (!b || !s || s.busy) return;
+    if (!s.pc && !await pvAsk(T.bkAsk(b.name), "mark", bkMs(), () => $("bklist").querySelector(`[data-key="run:${id}"]`))) return;
+    if (bk !== s) return;
+    s.busy = true; bkShow(); $("bkout").innerHTML = ""; $("bkstat").textContent = T.bkGo(b.name);
+    const r = await post("/bookmark/run", { id, ...(s.pc ? { pc: s.pc } : toBody(s.gid)) });
+    s.busy = false; if (bk !== s) return;
+    bkShow();
+    if (!r.ok) { $("bkstat").textContent = t().wkNo(); return; }
+    const { done, failed } = r.j;
+    $("bkstat").textContent = T.bkDone(b.name, done.length, done.length + failed.length);
+    $("bkout").innerHTML = failed.map(x => `<div><b>${esc(labelOf(x.id))}</b> <span class="gbad">${esc([T.schFail[x.status] || x.status, x.why ? T.bkWhy[x.why] || x.why : ""].filter(Boolean).join(": "))}</span></div>`).join("")
+      + done.filter(x => x.say || x.waits || x.code).map(x => `<div><b>${esc(labelOf(x.id))}</b> <span class="small">${esc([x.name, x.waits ? T.bkWait : "", x.code ? T.bkCode(x.code) : ""].filter(Boolean).join(" · "))}</span>${x.say ? `<pre>${esc(x.say.trim())}</pre>` : ""}</div>`).join("");
+  }
+  $("bklist").addEventListener("click", e => { const b = e.target.closest("[data-key]"); if (!b || b.getAttribute("aria-disabled") === "true") return; const [k, id] = cut(b.dataset.key); if (k === "run") runMark(id); else openMark(id); });
+  $("bknew").addEventListener("click", () => openMark("")); $("bkclose").addEventListener("click", () => $("bkdlg").close());
+  $("bkdlg").addEventListener("close", () => { if ($("bkdlg").open || !bk) return; const b = keyBtn(bk.key); bk = null; if (b) b.focus(NS); });
+  const beKind = () => { const T = t(), k = $("bekind").value; $("bewhatl").textContent = T.bkWhat[k]; $("bewhat").placeholder = T.bkPh[k]; $("behint").textContent = T.bkHint[k]; };
+  function openMark(id) {
+    const T = t(), b = marks().find(x => x.id === id) || { name: "", kind: "app", what: "", teach: false };
+    be = id; $("beq").textContent = id ? T.bkEdit(b.name) : T.bkNew; $("benamel").textContent = T.bkName; $("bekindl").textContent = T.bkKind; $("beteachl").textContent = T.bkTeach;
+    $("bekind").innerHTML = Object.entries(T.bkKinds).map(([k, v]) => opt(k, v)).join(""); $("bename").value = b.name; $("bekind").value = b.kind; $("bewhat").value = b.what; $("beteach").checked = b.teach; beKind();
+    $("bedel").textContent = T.bkDel; $("bedel").hidden = !id; $("becancel").textContent = T.mCancel; $("besave").textContent = T.mSave; $("beerr").textContent = "";
+    $("bedlg").showModal(); $("bename").focus();
+  }
+  $("bekind").addEventListener("change", beKind); $("becancel").addEventListener("click", () => $("bedlg").close());
+  $("beform").addEventListener("submit", async e => {
+    e.preventDefault(); $("besave").disabled = true;
+    const b = { name: $("bename").value.trim(), kind: $("bekind").value, what: $("bewhat").value.trim(), teach: $("beteach").checked }, r = await post("/bookmark", { id: be, ...b });
+    $("besave").disabled = false;
+    if (!r.ok) { $("beerr").textContent = t().bkErr[r.error] || t().wkNo(); return; }
+    settle("marks", putIn("marks", { id: r.j.id, ...b })); bkShow(); render(); $("bedlg").close();
+  });
+  $("bedel").addEventListener("click", async () => {
+    const T = t(), b = marks().find(x => x.id === be);
+    if (!b || !await ask({ title: T.bkDelQ(b.name), yes: T.bkDel, no: T.mCancel, back: () => $("bedel") })) return;
+    const r = await post("/bookmark/delete", { id: b.id });
+    if (!r.ok && r.status !== 404) { $("beerr").textContent = T.wkNo(); return; }
+    settle("marks", putIn("marks", { id: b.id }, true)); bkShow(); render(); $("bedlg").close();
+  });
+  // saved here: into the list until the server's next answer has it
+  const putIn = (k, x, gone) => dt => { const v = dt[k] || [], i = v.findIndex(y => y.id === x.id); dt[k] = gone ? v.filter(y => y.id !== x.id) : i < 0 ? [...v, x] : v.map(y => y.id === x.id ? x : y); };
+  // ---- class templates
+  const tpls = () => lastDt && Array.isArray(lastDt.templates) ? lastDt.templates : [];
+  const tplSay = x => { const has = (l, ids) => l.filter(y => ids.includes(y.id)).length, f = (focusLists() || []).find(y => y.id === x.focus); return t().tpSum({ lists: has(blocklists() || [], x.lists), focus: f && f.name, marks: has(marks(), x.marks), chat: x.chat, text: x.text }); };
+  function tplHTML(on) {
+    const T = t(); if (!lastDt.templates || !can) return "";
+    return `<section class="panel">${secHead(T.tpTitle, "", newBtn("tpnew", T.tpNew))}${tpls().map(x => `<div class="grow"><div class="who"><b>${esc(x.name)}</b><span class="small">${esc([x.kind === "all" ? T.allPcs : groupName(x.target), ...tplSay(x)].join(" · "))}</span></div>
+      <div class="acts">${actBtn("tpgo:" + x.id, "right", T.tpGo, !!on, x.name)}${editBtn("tpedit:" + x.id, T.tpEdit(x.name))}</div></div>`).join("") || noRow(T.tpNone)}</section>`;
+  }
+  let tp = null;                              // the one that is edited, "" a new one
+  const ticks = (v, on) => v.map(x => `<label class="ckl"><input type="checkbox" value="${esc(x.id)}"${on.includes(x.id) ? " checked" : ""}><span>${esc(x.name)}</span></label>`).join("") || noRow(t().tpEmpty), ticked = el => [...$(el).querySelectorAll("input:checked")].map(i => i.value);
+  function openTpl(id) {
+    const T = t(), x = tpls().find(y => y.id === id) || { name: "", kind: "all", target: "", lists: [], focus: "", marks: [], text: "", chat: false };
+    tp = id; $("tpq").textContent = id ? T.tpEdit(x.name) : T.tpNew; $("tpnamel").textContent = T.bkName; $("tpwhol").textContent = T.schWho; $("tplistsl").textContent = T.tpLists; $("tpfocusl").textContent = T.tpFocus; $("tpmarksl").textContent = T.tpMarks; $("tpchatl").textContent = T.tpChat; $("tptextl").textContent = T.tpText; $("tphint").textContent = T.tpHint;
+    $("tpname").value = x.name; $("tpwho").innerHTML = opt("all:", T.allPcs) + groupList().map(g => opt("group:" + g.id, g.name)).join(""); $("tpwho").value = `${x.kind}:${x.target}`; $("tplists").innerHTML = ticks(blocklists() || [], x.lists); $("tpmarks").innerHTML = ticks(marks(), x.marks);
+    $("tpfocus").innerHTML = opt("", T.tpNoFocus) + (focusLists() || []).map(f => opt(f.id, f.name)).join(""); $("tpfocus").value = x.focus; $("tpchat").checked = x.chat; $("tptext").value = x.text;
+    $("tpdel").textContent = T.bkDel; $("tpdel").hidden = !id; $("tpcancel").textContent = T.mCancel; $("tpsave").textContent = T.mSave; $("tperr").textContent = "";
+    $("tpdlg").showModal(); $("tpname").focus();
+  }
+  $("tpcancel").addEventListener("click", () => $("tpdlg").close());
+  $("tpdlg").addEventListener("close", () => { if ($("tpdlg").open || tp === null) return; const b = keyBtn(tp ? "tpedit:" + tp : "tpnew") || keyBtn("tpnew"); tp = null; if (b) b.focus(NS); });
+  $("tpform").addEventListener("submit", async e => {
+    e.preventDefault(); $("tpsave").disabled = true;
+    const [kind, target] = cut($("tpwho").value), x = { name: $("tpname").value.trim(), kind, target, lists: ticked("tplists"), focus: $("tpfocus").value, marks: ticked("tpmarks"), text: $("tptext").value.trim(), chat: $("tpchat").checked }, r = await post("/template", { id: tp, ...x });
+    $("tpsave").disabled = false;
+    if (!r.ok) { $("tperr").textContent = t().bkErr[r.error] || t().leErr[r.error] || t().wkNo(); return; }
+    settle("templates", putIn("templates", { id: r.j.id, ...x })); render(); $("tpdlg").close();
+  });
+  $("tpdel").addEventListener("click", async () => {
+    const T = t(), x = tpls().find(y => y.id === tp);
+    if (!x || !await ask({ title: T.tpDelQ(x.name), yes: T.bkDel, no: T.mCancel, back: () => $("tpdel") })) return;
+    const r = await post("/template/delete", { id: x.id });
+    if (!r.ok && r.status !== 404) { $("tperr").textContent = T.wkNo(); return; }
+    settle("templates", putIn("templates", { id: x.id }, true)); render(); $("tpdlg").close();
+  });
+  // ---- search across everything
+  const se = { cat: "", at: 0, list: [], far: { q: "", soft: [], time: [] }, wait: 0 };
+  const seHas = (q, ...v) => { const s = v.filter(Boolean).join(" ").toLowerCase(); return q.split(/\s+/).every(w => s.includes(w)); };
+  function seFind(q) {
+    const T = t(), out = [], add = (cat, text, sub, go) => out.push({ cat, text, sub, go }), pg = (p, key) => () => { go(p, true); const b = keyBtn(key); if (b) { b.scrollIntoView({ block: "center" }); b.focus(NS); } };
+    if (!q || !lastDt) return out;
+    for (const m of lastDt.machines) if (seHas(q, m.name, m.id, m.desc, staff && m.ip, m.os, m.maint, T[stOf(m)])) add("pc", nm(m), [T[stOf(m)], inMaint(m) ? T.mtTag : "", m.desc].filter(Boolean).join(" · "), () => { go("pcs", true); openPane(m.id); });
+    for (const g of groupList()) if (seHas(q, g.name)) add("group", g.name, T.gCount ? scopeCount(g.id) : "", () => { ACT.tab(g.id); go("pcs", true); });
+    for (const p of PAGES) if ((p !== "inv" || staff) && seHas(q, T.nav[p], T.navSub[p])) add("page", T.nav[p], T.navSub[p] || "", () => go(p, true));
+    for (const b of blocklists() || []) if (seHas(q, b.name, b.apps.join(" "), (b.sites || []).join(" "))) add("list", b.name, T.nav.limit, pg("limit", "bflip:" + b.id));
+    for (const f of focusLists() || []) if (seHas(q, f.name, f.apps.join(" "), f.sites.join(" "))) add("list", f.name, T.foTitle, pg("class", "foflip:" + f.id));
+    for (const x of tpls()) if (seHas(q, x.name)) add("list", x.name, T.tpTitle, pg("class", "tpgo:" + x.id));
+    for (const b of marks()) if (seHas(q, b.name, b.what)) add("mark", b.name, T.bkKinds[b.kind], () => openMarks("search", "*"));
+    if (se.far.q === q) {
+      for (const x of se.far.soft) add("soft", x.name, T.seSoft(x.pcs.length), () => { go("inv", true); $("ivwhat").value = x.name; $("ivwho").value = "all:"; $("ivform").requestSubmit(); });
+      for (const e of se.far.time) add("time", tlSay(e), e.t.slice(0, 16), () => { go("time", true); $("tq").value = q; $("tq").dispatchEvent(new Event("input", { bubbles: true })); $("tq").dispatchEvent(new Event("change", { bubbles: true })); });
+    }
+    return out;
+  }
+  function seShow() {
+    const T = t(), q = $("sein").value.trim().toLowerCase(), all = seFind(q), box = $("seres"); let html = "", n = 0; se.list = [];
+    $("secats").innerHTML = ["", ...Object.keys(T.seCats).filter(k => k !== "soft" || staff)].map(k => `<button type="button" data-cat="${k}" aria-pressed="${k === se.cat}">${esc(k ? T.seCats[k] : T.seAll)}</button>`).join("");
+    for (const k of Object.keys(T.seCats)) {
+      const v = all.filter(x => x.cat === k); if (!v.length || (se.cat && se.cat !== k)) continue;
+      const most = se.cat ? 60 : 5; n += v.length;
+      html += `<h3>${esc(T.seCats[k])}</h3>` + v.slice(0, most).map(x => { se.list.push(x); const i = se.list.length - 1; return `<div role="option" id="se-${i}" data-i="${i}"><span>${esc(x.text)}</span><span class="small">${esc(x.sub || "")}</span></div>`; }).join("") + (v.length > most ? `<p class="small">${esc(T.seMore(v.length - most))}</p>` : "");
+    }
+    box.innerHTML = html; se.at = Math.min(se.at, Math.max(0, se.list.length - 1)); seMark();
+    $("sestat").textContent = !q ? T.seHint : n ? T.seCount(n) : se.far.q === q ? T.seNone : T.tlWait;
+  }
+  function seMark() {
+    for (const o of $("seres").querySelectorAll("[role=option]")) o.setAttribute("aria-selected", Number(o.dataset.i) === se.at);
+    const o = $("se-" + se.at); if (o) { o.scrollIntoView({ block: "nearest" }); $("sein").setAttribute("aria-activedescendant", o.id); } else $("sein").removeAttribute("aria-activedescendant");
+  }
+  function seType() {                         // the server has the programs and the events
+    se.at = 0; clearTimeout(se.wait); seShow();
+    const q = $("sein").value.trim().toLowerCase(); if (!q) return;
+    se.wait = setTimeout(async () => {
+      const [a, b] = await Promise.all([staff && q.length > 1 ? post("/inventory/find", { q, kind: "all" }) : null, fetch("/timeline?" + new URLSearchParams({ q }), { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null)]);
+      if ($("sein").value.trim().toLowerCase() !== q) return;
+      se.far = { q, soft: a && a.ok ? a.j.found : [], time: b ? b.entries : [] }; if ($("sedlg").open) seShow();
+    }, 250);
+  }
+  function openSearch() {
+    if (!lastDt || $("sedlg").open || document.querySelector("dialog[open]") || ed) return;
+    const T = t(); $("seq").textContent = T.seBtn; $("sein").placeholder = T.sePh; $("sein").setAttribute("aria-label", T.sePh); $("seclose").textContent = T.paClose; $("secats").setAttribute("aria-label", T.seIn); $("seres").setAttribute("aria-label", T.seBtn);
+    $("sein").value = ""; se.cat = ""; se.at = 0; seShow(); $("sedlg").showModal(); $("sein").focus();
+  }
+  const seGo = i => { const x = se.list[i]; if (!x) return; $("sedlg").close(); x.go(); };
+  $("search").addEventListener("click", openSearch); $("seclose").addEventListener("click", () => $("sedlg").close()); $("sein").addEventListener("input", seType);
+  $("sein").addEventListener("keydown", e => {
+    if (e.isComposing) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const n = se.list.length; if (n) { se.at = (se.at + (e.key === "ArrowDown" ? 1 : n - 1)) % n; seMark(); } } else if (e.key === "Enter") { e.preventDefault(); seGo(se.at); }
+  });
+  $("seres").addEventListener("click", e => { const o = e.target.closest("[data-i]"); if (o) seGo(Number(o.dataset.i)); });
+  $("secats").addEventListener("click", e => { const b = e.target.closest("[data-cat]"); if (b) { se.cat = b.dataset.cat; se.at = 0; seShow(); $("sein").focus(); } });
+  addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k" && authState === "in" && !document.querySelector("dialog[open]")) { e.preventDefault(); openSearch(); } });
   // ---- a closer look at one computer: programs, network, inventory
   const tbl = (cols, rows) => `<table><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
   const lkErr = r => t().lkErr[r.status] || t().lkFail;
@@ -5881,20 +6134,27 @@
   function invCsv() { csvSave(`${t().nav.inv}.csv`, [t().ivCols, ...invRows().map(invCells)]); }
   // ---- class sessions
   let leRep = null;                           // the report that is shown
-  function openLesson() {
-    const T = t();
+  function openLesson(tp) {
+    const T = t(), v = tpls();
     $("lnq").textContent = T.leNew; $("lnnamel").textContent = T.leName; $("lnname").placeholder = T.lePh; $("lnwhol").textContent = T.schWho; $("lnhint").textContent = T.leHint;
     $("lncancel").textContent = T.mCancel; $("lngo").textContent = T.leNew; $("lngo").disabled = false; $("lnerr").textContent = ""; $("lnname").value = "";
     $("lnwho").innerHTML = opt("all:", T.allPcs) + groupList().map(g => opt("group:" + g.id, g.name)).join("");
-    $("lndlg").showModal(); $("lnname").focus();
+    $("lntpbox").hidden = !v.length; $("lntpl").textContent = T.tpPick; $("lntp").innerHTML = opt("", T.tpNo) + v.map(x => opt(x.id, x.name)).join(""); $("lntp").value = typeof tp === "string" ? tp : "";
+    lnTpl(); $("lndlg").showModal(); $("lnname").focus();
   }
+  function lnTpl() {                          // what the template will do, and to whom
+    const x = tpls().find(i => i.id === $("lntp").value), name = $("lnname").value;
+    if (x) { if (!name || tpls().some(i => i.name === name)) $("lnname").value = x.name; $("lnwho").value = x.kind + ":" + x.target; }
+    $("lnpv").innerHTML = x ? `<p>${esc([...tplSay(x), t().tpHint].join(" · "))}</p>` : "";
+  }
+  $("lntp").addEventListener("change", lnTpl);
   $("lncancel").addEventListener("click", () => $("lndlg").close());
   $("lndlg").addEventListener("close", () => { if ($("lndlg").open) return; const b = keyBtn("lenew") || keyBtn("lepause"); if (b) b.focus(NS); });
   $("lnform").addEventListener("submit", async e => {
     e.preventDefault();
     const [kind, target] = cut($("lnwho").value);
     $("lngo").disabled = true;
-    const r = await post("/lesson/start", { name: $("lnname").value, kind, target });
+    const r = await post("/lesson/start", { name: $("lnname").value, kind, target, ...($("lntp").value ? { template: $("lntp").value } : {}) });
     $("lngo").disabled = false;
     if (!r.ok) { $("lnerr").textContent = t().leErr[r.error] || t().wkNo(); $("lnname").focus(); return; }
     leHold(r.j.lesson); render(); $("lndlg").close();

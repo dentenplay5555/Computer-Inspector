@@ -17,6 +17,7 @@ struct lesson {
   std::string id,name,kind,target,to,by;     // kind, target: as for polls
   int64_t start=0,end=0,ms=0;                // ms: without the pauses
   bool paused=false;
+  nlohmann::json undo;                       // what its template turned on, turned off again at the end: {lists,focus,chat}
   std::map<std::string,pc> pcs;              // every computer of the class, also those that never came
   std::vector<file> files; std::vector<poll> polls; std::vector<act> acts;
   size_t more=0;                             // actions beyond MOST_ACTS
@@ -30,6 +31,7 @@ public:
   std::string start(lesson l);               // "" or "open"
   std::string pause(bool on);                // "" or "none"
   bool end(int64_t now,lesson&l);
+  void undo(const nlohmann::json&u);         // of the one that runs
   bool drop(const std::string&id,std::string&name);      // a report
   bool running(lesson&l) const;
   bool get(const std::string&id,lesson&l) const;

@@ -462,6 +462,16 @@ int main(int argc, char *argv[]) {
               std::cout<<(action=="quit"?"Close ":"End ")<<what<<(why.empty()?"":": "+why)<<std::endl;
             }
           }
+          else if (action=="bookmark") {
+            const json b=json::parse(m.contains("text")&&m["text"].is_string()?m["text"].get<std::string>():std::string(),nullptr,false);
+            list=json::array();
+            if (!b.is_object()||!b.contains("kind")||!b["kind"].is_string()||!b.contains("what")||!b["what"].is_string()) why="bad bookmark";
+            else {
+              const mark_done d=run_mark(b["kind"].get<std::string>(),b["what"].get<std::string>());
+              why=d.why; list.push_back({{"name",d.name},{"say",d.say},{"waits",d.waits},{"code",d.code}});
+              std::cout<<"Bookmark: "<<b["what"].get<std::string>()<<(why.empty()?"":": "+why)<<std::endl;
+            }
+          }
           else if (action=="lock_on"||action=="lock_off") {
             const std::string text=m.contains("text")&&m["text"].is_string()?m["text"].get<std::string>():std::string();
             why=text.size()>4000?"bad message":set_lock(action=="lock_on",text);

@@ -202,7 +202,7 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
       {"id",m.id},{"ip",m.ip},{"os",m.os},
       {"status",status_of(m,n)},
       {"cpu",m.cpu},{"ram",m.ram},{"disk",m.disk},
-      {"rx",m.rx},{"tx",m.tx},{"look",m.look},{"health",m.health},{"crashes",m.crashes},{"hangs",m.hangs},{"crash_at",m.crash_at},
+      {"rx",m.rx},{"tx",m.tx},{"maint",m.maint?json(m.maint_text):json()},{"look",m.look},{"health",m.health},{"crashes",m.crashes},{"hangs",m.hangs},{"crash_at",m.crash_at},
       {"age",n-m.l_s},
       {"abn",h.abnormal(m.id,n)},
       {"learn",h.learning(m.id,n)},
@@ -574,6 +574,7 @@ void core::loop() {
     std::vector<mrow> rows;
     rows.reserve(snp.size());
     for (const auto&m:snp) {
+      if (m.maint) continue;                 // no group alerts because of it
       mrow r;
       r.id=m.id;
       r.status=status_of(m,n);
@@ -664,6 +665,13 @@ void core::loop() {
         const auto v=polls_.list();
         sn["polls"]={{"n",v.size()},{"last",v.empty()?json():poll_json(v[0])}};
       }
+      json teach=json::array();
+      {
+        std::lock_guard<std::mutex> lock(mu_);
+        sn["marks"]=json::array(); sn["templates"]=json::array();
+        for (auto&b:marks_) {sn["marks"].push_back({{"id",b.id},{"name",b.name},{"kind",b.kind},{"what",b.what},{"teach",b.teach}}); if (b.teach) teach.push_back({{"id",b.id},{"name",b.name},{"kind",b.kind},{"teach",true}});}
+        for (auto&x:tpls_) sn["templates"].push_back(tpl_json(x));
+      }
       {lesson l; sn["lesson"]=lessons_.running(l)?lessons::say(l,false):json();}
       std::error_code ec;
       const auto sz=std::filesystem::file_size(exe_dir()+"/audit.log",ec);
@@ -672,7 +680,7 @@ void core::loop() {
       // teachers: without wrong passwords and removed computers, which are for the others
       json few=json::array();
       for (auto&x:na) if (x["kind"]!="login") few.push_back(x);
-      sn["notices"]=few; sn["removed"]=json::array();
+      sn["notices"]=few; sn["removed"]=json::array(); sn["marks"]=teach;
       std::string plt=sn.dump(-1,' ',false,json::error_handler_t::replace);
       std::lock_guard<std::mutex> lock(mu_);
       snap_=pl; snap_t_=plt;
@@ -709,6 +717,7 @@ std::string core::forget(const std::string&id) {
   }
   if (locked) send_to(id,json{{"type","control"},{"n",0},{"action","lock_off"}}.dump());
   inv_.drop(id);
+  {std::lock_guard<std::mutex> lock(mu_); maint_.erase(id);}
   save_meta();
   push_blocks(id);
   log(lvl::info,"Removed "+id+" from the list. Its data is ignored until it is added back on the dashboard.");
@@ -1178,7 +1187,10 @@ void core::lesson_end(const std::string&by) {
   lesson l; question p;
   if (!lessons_.running(l)) return;
   if (polls_.last(p)&&!p.ended&&p.at>=l.start) lessons_.poll(now_ms(),p.q,p.opts,p.sums());      // still open: as it is now
-  if (lessons_.end(now_ms(),l)) auth_->audit(by,"class session \""+l.name+"\" ended");
+  if (lessons_.end(now_ms(),l)) {
+    auth_->audit(by,"class session \""+l.name+"\" ended");
+    if (l.undo.is_object()) tpl_undo(l.undo);
+  }
 }
 bool core::in_poll(const question&p,const std::string&id) const {
   if (p.kind=="all") return true;
@@ -1592,7 +1604,8 @@ void core::note(const std::string&kind,const std::string&pc,const std::string&wh
 void core::happened(const std::string&kind,const std::string&pc,const std::string&ip,const std::string&what) {
   if (auth_) auth_->audit(ip,"event "+kind+" "+pc+": "+what);
   log(kind=="crash"||kind=="storage"||kind=="uac"?lvl::warn:lvl::info,pc+": "+kind+(what.empty()?"":", "+what));
-  if (kind!="uac"||what!="refused") note(kind,pc,what);
+  bool quiet; {std::lock_guard<std::mutex> lock(mu_); quiet=maint_.count(pc)>0;}      // somebody works on it
+  if (!quiet&&(kind!="uac"||what!="refused")) note(kind,pc,what);
   if (kind=="crash"||kind=="app") {std::lock_guard<std::mutex> lock(mu_); auto&b=bad_[pc]; (kind=="app"?b.app:b.sys).push_back(now_ms());}
 }
 // what an agent told
@@ -1681,6 +1694,70 @@ void core::lost_tick(const std::vector<mah>&now,int64_t n) {
   for (auto&i:ids) {if (k++==20) {list+=" and "+std::to_string(ids.size()-20)+" more"; break;} list+=(list.empty()?"":", ")+i;}
   happened("many","*","server",std::to_string(ids.size())+" of "+std::to_string(ids.size()+left)+" computers lost the connection within "+std::to_string(std::max<int64_t>(1,(b-a+999)/1000))+" s"+(where.empty()?"":", "+where)+": "+list);
 }
+// ---------- maintenance, bookmarks, class templates ----------
+json core::tpl_json(const class_tpl&t) {
+  return {{"id",t.id},{"name",t.name},{"kind",t.kind},{"target",t.target},{"lists",t.lists},{"focus",t.focus},{"marks",t.marks},{"text",t.text},{"chat",t.chat}};
+}
+void core::load_tools(const json&j) {
+  if (j.contains("maint")&&j["maint"].is_object()&&maint_.empty())
+    for (auto&[id,x]:j["maint"].items()) try {maint_[id]={x.at("text"),x.at("by"),x.at("at")};} catch (const json::exception&) {}
+  if (j.contains("marks")&&j["marks"].is_array()&&marks_.empty())
+    for (auto&x:j["marks"]) try {marks_.push_back({x.at("id"),x.at("name"),x.at("kind"),x.at("what"),x.at("teach")});} catch (const json::exception&) {}
+  if (j.contains("templates")&&j["templates"].is_array()&&tpls_.empty())
+    for (auto&x:j["templates"]) try {tpls_.push_back({x.at("id"),x.at("name"),x.at("kind"),x.at("target"),x.at("focus"),x.at("text"),x.at("lists"),x.at("marks"),x.at("chat")});} catch (const json::exception&) {}
+}
+void core::set_chat(bool on) {
+  {std::lock_guard<std::mutex> lock(mu_); chat_on_=on;}
+  save_meta();
+  if (!on) chat_.lower_all();
+  push_desk("");
+}
+json core::run_bookmark(const bookmark&b,const std::vector<std::string>&ids,const std::string&to,const std::string&by) {
+  json done=json::array(),failed=json::array(); std::string bad;
+  for (auto&r:control(ids,"bookmark",json{{"kind",b.kind},{"what",b.what}}.dump())) {
+    if (r.st==502&&r.why=="unknown action") {r.st=501; r.why.clear();}
+    if (r.st!=200) {failed.push_back({{"id",r.id},{"status",r.st},{"why",r.why}}); bad+="; "+r.id+": "+ctl_say(r); continue;}
+    json x={{"id",r.id}};
+    const json d=json::parse(r.data,nullptr,false);
+    if (d.is_array()&&!d.empty()&&d[0].is_object()) for (const char*k:{"say","waits","code","name"}) if (d[0].contains(k)) x[k]=d[0][k];
+    done.push_back(x);
+  }
+  auth_->audit(by,"start of bookmark \""+b.name+"\" on "+to+": "+std::to_string(done.size())+" of "+std::to_string(done.size()+failed.size())+" done"+bad.substr(0,1000));
+  return {{"done",done},{"failed",failed}};
+}
+void core::tpl_start(const class_tpl&t,const std::string&by,int role) {
+  json u={{"lists",json::array()},{"focus",""},{"chat",false}};
+  for (auto&x:blocklists()) if (!x.on&&std::find(t.lists.begin(),t.lists.end(),x.id)!=t.lists.end()) {
+    blocklist b=x; std::string bad; b.on=true;
+    if (set_blocklist(b,bad).empty()) {u["lists"].push_back(b.id); auth_->audit(by,"block list \""+b.name+"\" on (template)");}
+  }
+  for (auto&x:focus_lists()) if (x.id==t.focus&&!x.until) {
+    focus_list f;
+    if (run_focus(x.id,x.mins,true,f).empty()) {u["focus"]=x.id; auth_->audit(by,"focus mode \""+x.name+"\" on (template)");}
+  }
+  bool chat; std::vector<bookmark> go;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    chat=chat_on_;
+    for (auto&b:marks_) if ((b.teach||role>=STAFF)&&std::find(t.marks.begin(),t.marks.end(),b.id)!=t.marks.end()) go.push_back(b);
+  }
+  if (t.chat&&!chat) {set_chat(true); u["chat"]=true; auth_->audit(by,"messages from students on (template)");}
+  lessons_.undo(u);                          // before the slow part
+  std::vector<std::string> ids; std::string to;
+  if (!pick(t.kind,t.target,ids,to)) return;
+  for (auto&b:go) run_bookmark(b,ids,to,by);
+  if (!t.text.empty()) {control(ids,"message",t.text); auth_->audit(by,"message to "+to+": \""+t.text+"\" (template)");}
+}
+void core::tpl_undo(const json&u) {
+  if (u.contains("lists")&&u["lists"].is_array()) for (auto&x:blocklists()) if (x.on&&std::find(u["lists"].begin(),u["lists"].end(),json(x.id))!=u["lists"].end()) {
+    blocklist b=x; std::string bad; b.on=false;
+    if (set_blocklist(b,bad).empty()) auth_->audit("server","block list \""+b.name+"\" off, the class session is over");
+  }
+  if (u.contains("focus")&&u["focus"].is_string()) for (auto&x:focus_lists()) if (x.id==u["focus"].get<std::string>()&&x.until) {
+    focus_list f; if (run_focus(x.id,0,false,f).empty()) auth_->audit("server","focus mode \""+x.name+"\" ended, the class session is over");
+  }
+  if (u.contains("chat")&&u["chat"]==true) {set_chat(false); auth_->audit("server","messages from students off, the class session is over");}
+}
 // once a second: who came, who went without a word, whose disk is full
 void core::watch_pcs(const std::vector<mah>&now,int64_t n) {
   struct ev {std::string kind,id,ip,what;};
@@ -1699,7 +1776,7 @@ void core::watch_pcs(const std::vector<mah>&now,int64_t n) {
   }
   for (auto&e:v) {
     happened(e.kind,e.id,e.ip,e.what);
-    if (e.kind=="offline") for (auto&m:now) if (m.id==e.id) {lost_.push_back({e.id,e.ip,m.l_s}); lost_new_=n;}
+    if (e.kind=="offline") for (auto&m:now) if (m.id==e.id&&!m.maint) {lost_.push_back({e.id,e.ip,m.l_s}); lost_new_=n;}
   }
   lost_tick(now,n);
   if (n/60000!=(n-1000)/60000) {             // once a minute
@@ -1760,17 +1837,17 @@ std::vector<core::schedule> core::schedules() const {
   std::lock_guard<std::mutex> lock(mu_);
   return sched_;
 }
-bool core::pick(const std::string&kind,const std::string&target,std::vector<std::string>&ids,std::string&who) const {
+bool core::pick(const std::string&kind,const std::string&target,std::vector<std::string>&ids,std::string&who,bool whole) const {
   std::lock_guard<std::mutex> lock(mu_);
   if (kind=="pc") {ids={target}; who=target; return true;}
   if (kind=="all") {
     who="all computers";
-    for (auto&[x,m]:mah_) if (!removed_.count(x)) ids.push_back(x);
+    for (auto&[x,m]:mah_) if (!removed_.count(x)&&(whole||!maint_.count(x))) ids.push_back(x);
     return true;
   }
   for (auto&g:groups_) if (g.id==target) {
     who="group \""+g.name+"\"";
-    for (auto&x:g.ids) if (mah_.count(x)&&!removed_.count(x)) ids.push_back(x);
+    for (auto&x:g.ids) if (mah_.count(x)&&!removed_.count(x)&&(whole||!maint_.count(x))) ids.push_back(x);
     return true;
   }
   return false;
@@ -1960,6 +2037,7 @@ void core::load_meta() {
         if (f.id.size()>1&&f.id[0]=='f'&&!f.name.empty()&&f.mins>=0&&f.mins<=focus_list::MOST&&clean_focus(f,bad).empty()) focus_.push_back(std::move(f));
       } catch (const json::exception&) {}    // a damaged one is left out
     }
+  load_tools(j);
   if (j.contains("web")&&j["web"].is_object()) {
     const json&w=j["web"];
     web_on_=w.contains("on")&&w["on"]==true;
@@ -2000,6 +2078,10 @@ void core::save_meta() {
     j["web"]={{"on",web_on_},{"dns",web_dns_}};
     j["chat"]=chat_on_; j["autostart"]=autostart_.load(); j["addr"]=addr_; j["macs"]=macs_;
     j["notify"]=notify_; j["crash"]=crash_;
+    j["maint"]=json::object(); j["marks"]=json::array(); j["templates"]=json::array();
+    for (auto&[id,x]:maint_) j["maint"][id]={{"text",x.text},{"by",x.by},{"at",x.at}};
+    for (auto&b:marks_) j["marks"].push_back({{"id",b.id},{"name",b.name},{"kind",b.kind},{"what",b.what},{"teach",b.teach}});
+    for (auto&x:tpls_) j["templates"].push_back(tpl_json(x));
     for (auto&g:groups_) j["groups"].push_back({{"id",g.id},{"name",g.name},{"ids",g.ids}});
     for (auto&s:sched_) {
       json res=json::array();
@@ -2467,7 +2549,7 @@ void core::sync_lock(ix::WebSocket&ws,const std::string&id,bool is,bool tell,con
 std::vector<core::ctl_res> core::control(const std::vector<std::string>&ids,const std::string&action,const std::string&text) {
   const bool warn=action=="warn",msg=action=="message"||warn,on=action=="lock";
   const bool power=action=="shutdown"||action=="reboot"||action=="programs"||action=="installed"
-    ||action=="launch"||action=="quit"||action=="quit_force"||action=="app_check";   // no lock; text: which program
+    ||action=="launch"||action=="quit"||action=="quit_force"||action=="app_check"||action=="bookmark";   // no lock; text: which program
   std::vector<std::shared_ptr<ix::WebSocket>> all;
   if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
   std::vector<ctl_res> out;
@@ -2906,7 +2988,7 @@ static int role_for(bool post,const std::string&path) {
     {"/watch",TEACHER},{"/unwatch",TEACHER},{"/thumbs",TEACHER},{"/control",TEACHER},{"/programs",TEACHER},
     {"/file",TEACHER},{"/file/data",TEACHER},{"/file/cancel",TEACHER},{"/wake",TEACHER},
     {"/chat/get",TEACHER},{"/chat/say",TEACHER},{"/chat/file",TEACHER},{"/chat/clear",TEACHER},{"/chat/on",TEACHER},{"/chat/hand",TEACHER},
-    {"/look",STAFF},{"/inventory/get",STAFF},{"/inventory/find",STAFF},{"/lesson/start",TEACHER},{"/lesson/pause",TEACHER},{"/lesson/end",TEACHER},{"/lesson/get",TEACHER},{"/lesson/delete",TEACHER},
+    {"/look",STAFF},{"/maint",STAFF},{"/bookmark",ADMIN},{"/bookmark/delete",ADMIN},{"/bookmark/run",TEACHER},{"/template",TEACHER},{"/template/delete",TEACHER},{"/inventory/get",STAFF},{"/inventory/find",STAFF},{"/lesson/start",TEACHER},{"/lesson/pause",TEACHER},{"/lesson/end",TEACHER},{"/lesson/get",TEACHER},{"/lesson/delete",TEACHER},
     {"/poll",TEACHER},{"/poll/end",TEACHER},{"/poll/delete",TEACHER},
     {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
     {"/focus",TEACHER},{"/focus/run",TEACHER},{"/focus/delete",TEACHER},
@@ -3458,6 +3540,126 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     return reply(200,"OK",got);
   }
   if (post?(u=="/update"||u=="/updates/new"||u=="/updates/data"||u=="/updates/delete"):u=="/updates") return upd_http(u,post,rq,j,ip,by,who.name,reply);
+  if (post&&u=="/maint") {
+    // under maintenance or not: "id" or "ids"
+    if (!j.contains("on")||!j["on"].is_boolean()) return reply(400,"Bad Request",{{"error","needs \"on\""}});
+    const bool on=j["on"].get<bool>(); std::string why,text=clean_message(str("text"),why,200);
+    if (on&&why.rfind("too long",0)==0) return reply(400,"Bad Request",{{"error","too long"}});
+    std::vector<std::string> ids; std::string list;
+    if (!str("id").empty()) ids.push_back(str("id"));
+    if (j.contains("ids")&&j["ids"].is_array()&&j["ids"].size()<=1000) for (auto&x:j["ids"]) if (x.is_string()) ids.push_back(x.get<std::string>());
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      ids.erase(std::remove_if(ids.begin(),ids.end(),[&](const std::string&x){return !mah_.count(x)||removed_.count(x);}),ids.end());
+      for (auto&x:ids) {if (on) maint_[x]={text,who.name,now}; else maint_.erase(x);}
+    }
+    if (ids.empty()) return reply(404,"Not Found",{{"error","unknown id"}});
+    save_meta();
+    for (size_t i=0;i<ids.size()&&i<20;i++) list+=(i?", ":"")+ids[i];
+    if (ids.size()>20) list+=" and "+std::to_string(ids.size()-20)+" more";
+    std::replace(text.begin(),text.end(),'\n',' ');
+    auth_->audit(by,std::string("maintenance ")+(on?"on":"off")+" for "+list+(on&&!text.empty()?": "+text:""));
+    return reply(200,"OK",{{"ok",true}});
+  }
+  if (post&&u=="/bookmark") {
+    bookmark b; std::string why;
+    b.id=str("id"); b.name=clean_message(str("name"),why,60); std::replace(b.name.begin(),b.name.end(),'\n',' ');
+    if (!why.empty()) return reply(400,"Bad Request",{{"error",why=="empty message"?"no name":"too long"}});
+    b.kind=str("kind"); b.what=str("what"); b.teach=j.contains("teach")&&j["teach"]==true;
+    while (!b.what.empty()&&(b.what.back()==' '||b.what.back()=='\n'||b.what.back()=='\r')) b.what.pop_back();
+    if (b.kind!="app"&&b.kind!="site"&&b.kind!="cmd") return reply(400,"Bad Request",{{"error","bad kind"}});
+    if (b.what.empty()) return reply(400,"Bad Request",{{"error","empty"}});
+    if (b.what.size()>1000) return reply(400,"Bad Request",{{"error","too long"}});
+    for (unsigned char c:b.what) if (c<32) return reply(400,"Bad Request",{{"error","one line"}});
+    if (b.kind=="site"&&b.what.rfind("https://",0)!=0&&b.what.rfind("http://",0)!=0) return reply(400,"Bad Request",{{"error","bad site"}});
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      if (b.id.empty()) {
+        if (marks_.size()>=100) return reply(400,"Bad Request",{{"error","too many"}});
+        int n=0; for (auto&x:marks_) n=std::max(n,std::atoi(x.id.c_str()+1));
+        b.id="k"+std::to_string(n+1); marks_.push_back(b);
+      } else {
+        auto i=std::find_if(marks_.begin(),marks_.end(),[&](const bookmark&x){return x.id==b.id;});
+        if (i==marks_.end()) return reply(404,"Not Found",{{"error","unknown"}});
+        *i=b;
+      }
+    }
+    save_meta(); auth_->audit(by,"bookmark \""+b.name+"\" saved: "+b.kind+" "+b.what.substr(0,300)+(b.teach?" (teachers too)":""));
+    return reply(200,"OK",{{"ok",true},{"id",b.id}});
+  }
+  if (post&&u=="/bookmark/delete") {
+    std::string name;
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      auto i=std::find_if(marks_.begin(),marks_.end(),[&](const bookmark&x){return x.id==str("id");});
+      if (i==marks_.end()) return reply(404,"Not Found",{{"error","unknown"}});
+      name=i->name; marks_.erase(i);
+      for (auto&x:tpls_) x.marks.erase(std::remove(x.marks.begin(),x.marks.end(),str("id")),x.marks.end());
+    }
+    save_meta(); auth_->audit(by,"bookmark \""+name+"\" deleted");
+    return reply(200,"OK",{{"ok",true}});
+  }
+  if (post&&u=="/bookmark/run") {
+    // on one computer ("pc"), some ("ids"), a group ("group") or all of them ("all")
+    bookmark b; std::vector<std::string> ids; std::string to;
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      auto i=std::find_if(marks_.begin(),marks_.end(),[&](const bookmark&x){return x.id==str("id");});
+      if (i==marks_.end()||(!i->teach&&who.role<STAFF)) return reply(404,"Not Found",{{"error","unknown"}});
+      b=*i;
+    }
+    if (j.contains("ids")&&j["ids"].is_array()&&j["ids"].size()<=1000) {
+      std::vector<std::string> every; pick("all","",every,to,true); to.clear();
+      for (auto&x:every) if (std::find(j["ids"].begin(),j["ids"].end(),json(x))!=j["ids"].end()) {ids.push_back(x); if (ids.size()<=20) to+=(to.empty()?"":", ")+x;}
+      if (ids.size()>20) to+=" and "+std::to_string(ids.size()-20)+" more";
+    } else {
+      const std::string pc=str("pc"),g=str("group"); const bool all=j.contains("all")&&j["all"]==true;
+      if (pc.empty()&&g.empty()&&!all) return reply(400,"Bad Request",{{"error","needs \"pc\", \"ids\", \"group\" or \"all\""}});
+      if (!pick(!pc.empty()?"pc":all?"all":"group",!pc.empty()?pc:g,ids,to)) return reply(404,"Not Found",{{"error","unknown group"}});
+    }
+    if (ids.empty()) return reply(404,"Not Found",{{"error","unknown id"}});
+    json r=run_bookmark(b,ids,to,by); r["ok"]=true;
+    return reply(200,"OK",r);
+  }
+  if (post&&u=="/template") {
+    class_tpl x; std::string why;
+    x.id=str("id"); x.name=clean_message(str("name"),why,60); std::replace(x.name.begin(),x.name.end(),'\n',' ');
+    if (!why.empty()) return reply(400,"Bad Request",{{"error",why=="empty message"?"no name":"too long"}});
+    x.kind=str("kind"); x.target=x.kind=="all"?"":str("target"); x.focus=str("focus"); x.chat=j.contains("chat")&&j["chat"]==true;
+    if (!str("text").empty()) {x.text=clean_message(str("text"),why); if (why.rfind("too long",0)==0) return reply(400,"Bad Request",{{"error","too long"}});}
+    std::vector<std::string> ids; std::string to;
+    if ((x.kind!="all"&&x.kind!="group")||!pick(x.kind,x.target,ids,to)) return reply(404,"Not Found",{{"error","unknown group"}});
+    std::set<std::string> known; for (auto&b:blocklists()) known.insert(b.id);
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      for (auto&b:marks_) known.insert(b.id);
+      if (!x.focus.empty()&&std::none_of(focus_.begin(),focus_.end(),[&](const focus_list&f){return f.id==x.focus;})) x.focus.clear();
+      for (auto&[k,v]:{std::pair<const char*,std::vector<std::string>*>{"lists",&x.lists},{"marks",&x.marks}})
+        if (j.contains(k)&&j[k].is_array()&&j[k].size()<=200) for (auto&i:j[k]) if (i.is_string()&&known.count(i.get<std::string>())) v->push_back(i.get<std::string>());
+      if (x.id.empty()) {
+        if (tpls_.size()>=100) return reply(400,"Bad Request",{{"error","too many"}});
+        int n=0; for (auto&i:tpls_) n=std::max(n,std::atoi(i.id.c_str()+1));
+        x.id="t"+std::to_string(n+1); tpls_.push_back(x);
+      } else {
+        auto i=std::find_if(tpls_.begin(),tpls_.end(),[&](const class_tpl&y){return y.id==x.id;});
+        if (i==tpls_.end()) return reply(404,"Not Found",{{"error","unknown"}});
+        *i=x;
+      }
+    }
+    save_meta(); auth_->audit(by,"class template \""+x.name+"\" saved for "+to);
+    return reply(200,"OK",{{"ok",true},{"id",x.id}});
+  }
+  if (post&&u=="/template/delete") {
+    std::string name;
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      auto i=std::find_if(tpls_.begin(),tpls_.end(),[&](const class_tpl&x){return x.id==str("id");});
+      if (i==tpls_.end()) return reply(404,"Not Found",{{"error","unknown"}});
+      name=i->name; tpls_.erase(i);
+    }
+    save_meta(); auth_->audit(by,"class template \""+name+"\" deleted");
+    return reply(200,"OK",{{"ok",true}});
+  }
   if (post&&u=="/look") {
     // programs, network or inventory of one computer, measured now
     const std::string id=str("id"),what=str("what");
@@ -3481,7 +3683,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
   if (post&&u=="/inventory/find") {
     std::vector<std::string> ids; std::string to;
     if (str("q").empty()||str("q").size()>200) return reply(400,"Bad Request",{{"error","needs \"q\""}});
-    if (!pick(str("kind")=="group"?"group":"all",str("target"),ids,to)) return reply(404,"Not Found",{{"error","unknown group"}});
+    if (!pick(str("kind")=="group"?"group":"all",str("target"),ids,to,true)) return reply(404,"Not Found",{{"error","unknown group"}});
     json r=inv_.find(str("q"),ids); r["ok"]=true;
     return reply(200,"OK",r);
   }
@@ -3496,10 +3698,18 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     if (!why.empty()) return reply(400,"Bad Request",{{"error",why=="empty message"?"no name":"too long"}});
     l.kind=str("kind"); l.target=l.kind=="all"?"":str("target");
     if ((l.kind!="all"&&l.kind!="group")||!pick(l.kind,l.target,ids,l.to)) return reply(404,"Not Found",{{"error","unknown group"}});
+    class_tpl tp;
+    if (!str("template").empty()) {
+      std::lock_guard<std::mutex> lock(mu_);
+      auto i=std::find_if(tpls_.begin(),tpls_.end(),[&](const class_tpl&x){return x.id==str("template");});
+      if (i==tpls_.end()) return reply(404,"Not Found",{{"error","unknown template"}});
+      tp=*i; tp.kind=l.kind; tp.target=l.target;
+    }
     l.id=rand_hex(8); l.by=who.name; l.start=now;
     for (auto&id:ids) l.pcs[id];
     if (!lessons_.start(l).empty()) return reply(409,"Conflict",{{"error","open"}});
-    auth_->audit(by,"class session \""+l.name+"\" started for "+l.to);
+    auth_->audit(by,"class session \""+l.name+"\" started for "+l.to+(tp.id.empty()?"":", template \""+tp.name+"\""));
+    if (!tp.id.empty()) tpl_start(tp,by,who.role);
     return reply(200,"OK",{{"ok",true},{"lesson",lessons::say(l,false)}});
   }
   if (post&&u=="/lesson/pause") {
@@ -3569,11 +3779,8 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
   if (post&&u=="/chat/on") {
     if (!j.contains("on")||!j["on"].is_boolean()) return reply(400,"Bad Request",{{"error","needs \"on\""}});
     const bool on=j["on"].get<bool>();
-    {std::lock_guard<std::mutex> lock(mu_); chat_on_=on;}
-    save_meta();
-    if (!on) chat_.lower_all();
+    set_chat(on);
     auth_->audit(by,std::string("messages from students ")+(on?"on":"off"));
-    push_desk("");
     return reply(200,"OK",{{"ok",true}});
   }
   if (post&&u=="/chat/hand"&&j.contains("all")&&j["all"]==true) {chat_.lower_all(); push_desk(""); return reply(200,"OK",{{"ok",true}});}
@@ -3724,7 +3931,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     std::string who;
     if (id.empty()&&!all&&gid.empty()) {
       std::vector<std::string> every; std::string x;
-      pick("all","",every,x);                  // only ones that are there
+      pick("all","",every,x,true);             // only ones that are there
       for (auto&i:every) if (std::find(some.begin(),some.end(),i)!=some.end()) {
         ids.push_back(i);
         if (ids.size()<=20) who+=(who.empty()?"":", ")+i;
@@ -3865,6 +4072,7 @@ std::vector<mah> core::machines() const {
     if (it!=meta_.end()) {v.back().name=it->second.name; v.back().desc=it->second.desc;}
     auto l=lock_.find(id);
     v.back().locked=l!=lock_.end()&&l->second;
+    if (auto x=maint_.find(id);x!=maint_.end()) {v.back().maint=true; v.back().maint_text=x->second.text;}
     auto sp=specs_.find(id);
     if (sp!=specs_.end()) {
       v.back().cpu_model=sp->second.cpu_model;
