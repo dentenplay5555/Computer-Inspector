@@ -774,6 +774,8 @@
     #cadlg { width: min(560px, calc(100vw - 32px)); }
     #calist { padding-left: 20px; display: grid; gap: 6px; }
     #calist:empty { display: none; }
+    #ssdlg { width: min(960px, calc(100vw - 32px)); } #sspics { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-top: 14px; max-height: 52vh; overflow-y: auto; } #sspics:empty { display: none; }
+    #sspics button { display: block; width: 100%; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--raise); color: inherit; font: inherit; text-align: left; overflow: hidden; cursor: pointer; } #sspics img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: var(--track); } #sspics span { display: block; padding: 8px 10px; font-size: 14px; overflow-wrap: anywhere; }
     #hidlg { width: min(860px, calc(100vw - 32px)); } #hibody { max-height: 52vh; overflow-y: auto; } #hibody h3 { margin: 18px 0 6px; font-size: 15px; } #hibody td.f { white-space: normal; overflow-wrap: anywhere; min-width: 160px; } #hibody .late { color: var(--crit); }
     #updlg, #wsdlg, #ledlg { width: min(680px, calc(100vw - 32px)); }
     #wslist { max-height: min(46vh, 440px); overflow: auto; }
@@ -1147,6 +1149,16 @@
         <p class="err" id="mterr" role="alert"></p>
         <div class="acts"><button type="button" class="btn" id="mtoff"></button><span class="grow"></span><button type="button" class="btn" id="mtcancel"></button><button type="submit" class="btn primary" id="mtgo"></button></div>
       </form>
+    </dialog>
+    <dialog class="ask" id="ssdlg" aria-labelledby="ssq">
+      <h2 id="ssq"></h2>
+      <label class="sw" for="sstell"><span id="sstelll"></span><input type="checkbox" role="switch" id="sstell"></label>
+      <p class="small" id="sshint"></p>
+      <div id="sspics" tabindex="0" role="group" aria-labelledby="ssq"></div>
+      <p class="small" id="ssbad"></p>
+      <p class="small" id="ssstat" role="status"></p>
+      <p class="err" id="sserr" role="alert"></p>
+      <div class="acts"><span class="grow"></span><button type="button" class="btn" id="ssclose"></button><button type="button" class="btn" id="sssave"></button><button type="button" class="btn primary" id="ssgo"></button></div>
     </dialog>
     <dialog class="ask" id="bkdlg" aria-labelledby="bkq">
       <div class="rbar"><h2 id="bkq"></h2><button type="button" class="btn" id="bknew"></button><button type="button" class="btn" id="bkclose"></button></div>
@@ -2109,6 +2121,7 @@
     unlock: svg(`<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V7.5a4 4 0 0 1 7.6-1.7"/>`),
     hand: svg(`<path d="M7 12V6.5a1.5 1.5 0 0 1 3 0V11V4.5a1.5 1.5 0 0 1 3 0V11V5.5a1.5 1.5 0 0 1 3 0V12V8.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a6 6 0 0 1-4.8-2.4L3.5 14.5a1.6 1.6 0 0 1 2.5-2z"/>`),
     expand: svg(`<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>`),
+    camera: svg(`<path d="M4 8h3.500l1.500-2.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3.500"/>`),
     screen: svg(`<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/>`),
     view: svg(`<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>`),
     globe: svg(`<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>`),
@@ -2321,7 +2334,7 @@
     const T = t(), ms = membersOf(gid), on = ms.filter(online).length, n = groupName(gid), wait = busy.has("g:" + gid), zz = asleep(gid).length;
     const b = (kind, ic, text, ok) => actBtn(`${kind}:${gid}`, ic, text, !ok || wait, n);
     return b("gmsg", "message", T.msgBtn, on) + (gid === "=" ? "" : b("gfile", "file", T.fiBtn, ms.length)) + b("glock", "lock", T.lockBtn, on && ms.some(m => !m.locked && online(m)))
-      + b("gunlock", "unlock", T.unlockBtn, ms.some(m => m.locked)) + b("gpwoff", "power", T.pwOff, on) + b("gpwre", "restart", T.pwRe, on) + (zz ? b("gwake", "wake", T.wkBtn, true) : "") + (marks().length || admin && lastDt.marks ? b("gmark", "star", T.bkBtn, on) : "") + (staff && gid === "=" && ms.some(m => "maint" in m) ? b("gmaint", "gear", T.mtBtn, true) : "");
+      + b("gunlock", "unlock", T.unlockBtn, ms.some(m => m.locked)) + b("gpwoff", "power", T.pwOff, on) + b("gpwre", "restart", T.pwRe, on) + (zz ? b("gwake", "wake", T.wkBtn, true) : "") + b("gshot", "camera", T.ssBtn, on) + (marks().length || admin && lastDt.marks ? b("gmark", "star", T.bkBtn, on) : "") + (staff && gid === "=" && ms.some(m => "maint" in m) ? b("gmaint", "gear", T.mtBtn, true) : "");
   }
   const scopeCount = gid => { const ms = membersOf(gid), zz = asleep(gid).length, T = t(); return [ms.length ? T.gCount(ms.length, ms.filter(online).length, ms.filter(m => m.locked).length) : zz ? "" : T.gEmpty, zz ? T.wkCount(zz) : ""].filter(Boolean).join(" · "); };
 
@@ -2458,7 +2471,7 @@
     setHTML($("pane"), `<div class="ph"><h2>${esc(n)}</h2>${can ? editBtn("edit:" + id, T.editBtn(n)) : ""}${icoBtn("pclose", "close", T.pnClose)}</div>
       <div class="sub">${stTag(m)}${m.locked ? lockTag() : ""}${maintTag(m)}${handTag(m)}${g.tag ? `<span${g.title}>${g.tag}</span>` : ""}${off ? `<span class="small">${esc(T.noData(fmtDur(m.age)))}</span>` : ""}</div>
       ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ""}${m.maint ? `<p class="desc">${esc(`${T.mtTag}: ${m.maint}`)}</p>` : ""}${off ? "" : picBtn(m)}${hitHTML(m)}
-      ${!can ? "" : `<h3>${esc(T.pnClass)}</h3><div class="acts">${off ? "" : b("msg", "message", T.msgBtn) + b("file", "file", T.fiBtn)}${chats() && (c.all || (chats().on && !off)) ? b("chat", "class", c.fresh ? `${T.chBtn} (${c.fresh})` : T.chBtn) : ""}${off && !m.locked ? "" : b("lock", m.locked ? "unlock" : "lock", m.locked ? T.unlockBtn : T.lockBtn, W.has("lock:" + id))}${c.hand && !off ? b("hlow", "hand", T.chLow) : ""}</div>
+      ${!can ? "" : `<h3>${esc(T.pnClass)}</h3><div class="acts">${off ? "" : b("msg", "message", T.msgBtn) + b("file", "file", T.fiBtn) + b("shot", "camera", T.ssBtn)}${chats() && (c.all || (chats().on && !off)) ? b("chat", "class", c.fresh ? `${T.chBtn} (${c.fresh})` : T.chBtn) : ""}${off && !m.locked ? "" : b("lock", m.locked ? "unlock" : "lock", m.locked ? T.unlockBtn : T.lockBtn, W.has("lock:" + id))}${c.hand && !off ? b("hlow", "hand", T.chLow) : ""}</div>
       ${off || !can || !marks().length ? "" : `<h3>${esc(T.bkBtn)}</h3><div class="acts">${marks().map(k => actBtn(`mark:${k.id}:${id}`, MARK_ICON[k.kind], k.name, W.has("mark"), n)).join("")}</div>`}
       ${!staff || (off && !("maint" in m)) ? "" : `<h3>${esc(T.pnTech)}</h3><div class="acts">${"maint" in m ? b("maint", "gear", T.mtBtn) : ""}${off ? "</div>" : `${staff && m.look ? b("proc", "poll", T.prBtn) + b("netw", "wake", T.nwBtn) + b("inve", "list", T.ivBtn) : ""}${staff && (m.fs || (admin && m.hfs)) ? b("fman", "folder", T.fmBtn) : ""}${admin ? b("apps", "apps", T.paBtn) + b("term", "term", T.tmBtn) + (m.svc ? b("serv", "serv", T.svBtn) : "") : ""}</div>`}`}
       ${off && !m.wake ? "" : `<h3>${esc(T.pnPower)}</h3><div class="acts">${off ? b("wake", "wake", T.wkBtn, W.has("wake:" + id)) : b("pwoff", "power", T.pwOff) + b("pwre", "restart", T.pwRe) + (schedules() && staff ? b("sch", "clock", T.schBtn) : "")}</div>`}`}
@@ -3542,7 +3555,7 @@
       if (what === "wake") wake(key, kind === "pc" ? { id } : kind === "all" ? { all: true } : { group: id }, key, kind === "pc" ? labelOf(id) : groupName(kind === "all" ? "*" : id));
       else openPower(key, kind, id, what);
     },
-    shnew: () => openShare(), shstop: () => shStop(), shagain: () => shAgain(), chflip: () => chatFlip(), fonew: () => openFocus(""), foflip: flipFocus, foedit: openFocus, ponew: () => openPoll(), hinew: () => openWork(), hiall: () => openWorks(""), hishow: id => openWorks(id), lenew: () => openLesson(), tpgo: id => openLesson(id), tpnew: () => openTpl(""), tpedit: openTpl, swnew: () => openSw(""), swedit: openSw, swin: (id, key) => openRun(key, "install", id), swout: (id, key) => openRun(key, "remove", id), swrm: (n, key) => openRun(key, "remove", "", n), swstop: swStop, maint: (id, key) => openMaint(key, [id]), gmaint: (id, key) => openMaint(key, membersOf(id).map(m => m.id)), gmark: (id, key) => openMarks(key, id), mark: (x, key) => { const [k, pc] = cut(x); openMarks(key, "", pc); runMark(k); }, lereps: () => openReports(), lepause: pauseLesson, leend: endLesson, poshow: () => openPolls(), poend: () => endPoll(pollNow().last.id),
+    shnew: () => openShare(), shstop: () => shStop(), shagain: () => shAgain(), chflip: () => chatFlip(), fonew: () => openFocus(""), foflip: flipFocus, foedit: openFocus, ponew: () => openPoll(), hinew: () => openWork(), hiall: () => openWorks(""), hishow: id => openWorks(id), lenew: () => openLesson(), tpgo: id => openLesson(id), tpnew: () => openTpl(""), tpedit: openTpl, swnew: () => openSw(""), swedit: openSw, swin: (id, key) => openRun(key, "install", id), swout: (id, key) => openRun(key, "remove", id), swrm: (n, key) => openRun(key, "remove", "", n), swstop: swStop, maint: (id, key) => openMaint(key, [id]), gmaint: (id, key) => openMaint(key, membersOf(id).map(m => m.id)), gshot: (id, key) => openShots(key, id), shot: (id, key) => openShots(key, "", id), gmark: (id, key) => openMarks(key, id), mark: (x, key) => { const [k, pc] = cut(x); openMarks(key, "", pc); runMark(k); }, lereps: () => openReports(), lepause: pauseLesson, leend: endLesson, poshow: () => openPolls(), poend: () => endPoll(pollNow().last.id),
     bnew: () => openBlock(""), bflip: flipBlock, bedit: openBlock, wflip: flipWeb, asflip: flipStart, wedit: openWeb, caon: () => openCa("caon"), canew: () => openCa("canew"), caoff: () => openCa("caoff"),
     wset: () => { $("wserr").textContent = ""; $("wslist")._html = null; $("wsdlg").showModal(); wsShow(); $("wsclose").focus(); },
     snew: () => openSched("snew", "all:"), sdrop: id => dropSched(id), sedit: (id, key) => openSched(key, "", id),
@@ -5026,6 +5039,8 @@
     swWhy: { "other system": "โปรแกรมนี้ไม่มีสำหรับระบบของเครื่อง", offline: "ออฟไลน์นานเกิน 7 วัน", "no answer": "ไม่มีการตอบสนอง", "not installed": "ไม่ได้ติดตั้งโปรแกรมนี้", "the helper has no full rights": "helper ไม่มีสิทธิเต็ม", "it can only be removed at the computer itself": "ต้องถอนที่เครื่องโดยตรง", "winget does not know this package": "ไม่พบรหัสนี้ใน winget", "this package has no installer for all users": "ไม่มีตัวติดตั้งสำหรับผู้ใช้ทุกคน", "winget is not on this computer": "ไม่มี winget บนเครื่องนี้", "another installation is running": "มีการติดตั้งอื่นทำงานอยู่", "it took longer than 30 minutes": "ใช้เวลานานเกิน 30 นาที", "not enough disk space": "พื้นที่ไม่เพียงพอ", "not possible on macOS": "ไม่รองรับบน macOS" },
     // maintenance, bookmarks, class templates, search
     mtBtn: "บำรุงรักษา", mtTag: "อยู่ระหว่างบำรุงรักษา", mtTitle: n => `การบำรุงรักษา: ${n}`, mtText: "รายละเอียด (ไม่บังคับ)", mtPh: "เช่น กำลังติดตั้งโปรแกรมใหม่", mtHint: "คำสั่งสำหรับกลุ่มหรือทุกเครื่องจะข้ามเครื่องนี้ และจะไม่มีการแจ้งเตือนเกี่ยวกับเครื่องนี้ ยังสั่งงานเป็นรายเครื่องได้ตามปกติ", mtLock: "ล็อกเครื่องและแสดงรายละเอียดนี้บนหน้าจอ", mtOn: "เริ่มบำรุงรักษา", mtSave: "บันทึก", mtOff: "สิ้นสุดการบำรุงรักษา",
+    ssBtn: "ถ่ายภาพหน้าจอ", ssTitle: n => `ภาพหน้าจอ: ${n}`, ssTell: "แจ้งให้นักเรียนทราบ", ssHint: "ภาพขนาดเต็มจะอยู่ในหน้าต่างนี้จนกว่าจะปิด กรุณาบันทึกภาพที่ต้องการ ทุกครั้งที่ถ่ายจะมีบันทึกในไทม์ไลน์", ssGo: "ถ่ายภาพ", ssAgain: "ถ่ายอีกครั้ง", ssSave: n => n === 1 ? "บันทึกภาพ" : `บันทึกทั้งหมด (${n})`, ssOne: n => `บันทึกภาพของ ${n}`, ssStat: (n, m) => `ได้รับ ${n} จาก ${m} เครื่อง`, ssBad: "ไม่ได้รับภาพ", ssBusy: "มีการถ่ายภาพหลายรายการพร้อมกัน กรุณารอสักครู่", ssZip: "ภาพหน้าจอ",
+    ssWhy: { offline: "ออฟไลน์", old: "ต้องอัปเดต agent", "no-view": "ไม่อนุญาตให้ดูหน้าจอ", "no picture": "ระบบไม่ให้อ่านหน้าจอ", "no answer": "ไม่ตอบกลับ", "too large": "ภาพมีขนาดใหญ่เกินไป" },
     bkBtn: "บุ๊กมาร์ก", bkTitle: n => `บุ๊กมาร์ก: ${n}`, bkNone: "ยังไม่มีบุ๊กมาร์ก", bkNoneT: "ยังไม่มีบุ๊กมาร์กที่คุณครูใช้ได้ ผู้ดูแลระบบเป็นผู้สร้าง", bkNew: "สร้างบุ๊กมาร์ก", bkEdit: n => `แก้ไข ${n}`, bkKinds: { app: "โปรแกรม", site: "เว็บไซต์", cmd: "คำสั่ง" }, bkDel: "ลบ", bkRun: "เปิดใช้", bkName: "ชื่อที่แสดง", bkKind: "ประเภท", bkWhat: { app: "ชื่อโปรแกรม", site: "ที่อยู่เว็บไซต์", cmd: "คำสั่ง" }, bkPh: { app: "เช่น Google Chrome", site: "https://", cmd: "เช่น start ms-settings:" },
     bkHint: { app: "ใช้ชื่อเดียวกับในเมนูเริ่มหรือ Applications ระบุเพียงบางส่วนได้", site: "เปิดในเบราว์เซอร์ของนักเรียน", cmd: "ทำงานด้วยสิทธิของนักเรียน ผ่าน cmd บน Windows และ sh บน Linux และ macOS" }, bkTeach: "อนุญาตให้คุณครูใช้", bkDelQ: n => `ยืนยันการลบ ${n}`, bkGo: n => `กำลังดำเนินการ ${n}...`, bkDone: (n, k, all) => `${n}: สำเร็จ ${k} จาก ${all} เครื่อง`, bkWait: "ยังทำงานอยู่", bkCode: c => `จบด้วยรหัส ${c}`, bkAsk: n => `ยืนยันการใช้ ${n}`,
     bkErr: { "no name": "กรุณาระบุชื่อ", "too long": "ข้อความยาวเกินไป", empty: "กรุณาระบุให้ครบถ้วน", "bad site": "ที่อยู่ต้องขึ้นต้นด้วย https:// หรือ http://", "one line": "คำสั่งต้องอยู่ในบรรทัดเดียว", "too many": "มีรายการมากเกินไป" }, bkWhy: { "not installed": "ไม่ได้ติดตั้งโปรแกรมนี้", unknown: "ไม่รองรับ" },
@@ -5070,6 +5085,8 @@
     swWhy: { "other system": "there is none for this system", offline: "offline for more than 7 days", "no answer": "no answer", "not installed": "the program is not installed", "the helper has no full rights": "the helper has no full rights" },
     // maintenance, bookmarks, class templates, search
     mtBtn: "Maintenance", mtTag: "Under maintenance", mtTitle: n => `Maintenance: ${n}`, mtText: "Details (optional)", mtPh: "For example: new programs are being installed", mtHint: "Actions for a group or for all computers skip this computer, and there are no notifications about it. It can still be controlled on its own.", mtLock: "Lock the computer and show these details on its screen", mtOn: "Start maintenance", mtSave: "Save", mtOff: "End maintenance",
+    ssBtn: "Screenshot", ssTitle: n => `Screenshots: ${n}`, ssTell: "Tell the students", ssHint: "Full-size pictures stay in this window until it is closed: save the ones you need. Each time is recorded in the timeline.", ssGo: "Take", ssAgain: "Take again", ssSave: n => n === 1 ? "Save" : `Save all (${n})`, ssOne: n => `Save the picture of ${n}`, ssStat: (n, m) => `${n} of ${m} received`, ssBad: "No picture", ssBusy: "Several screenshots are being taken already, please wait a moment", ssZip: "Screenshots",
+    ssWhy: { offline: "offline", old: "its agent needs an update", "no-view": "does not permit viewing", "no picture": "the system does not let the screen be read", "no answer": "no answer", "too large": "the picture is too large" },
     bkBtn: "Bookmarks", bkTitle: n => `Bookmarks: ${n}`, bkNone: "There are no bookmarks yet", bkNoneT: "There are no bookmarks for teachers yet. Administrators create them", bkNew: "New bookmark", bkEdit: n => `Edit ${n}`, bkKinds: { app: "Program", site: "Website", cmd: "Command" }, bkDel: "Delete", bkRun: "Run", bkName: "Name", bkKind: "Type", bkWhat: { app: "Name of the program", site: "Address of the website", cmd: "Command" }, bkPh: { app: "For example Google Chrome", site: "https://", cmd: "For example start ms-settings:" },
     bkHint: { app: "As in the start menu or in Applications. A part of the name is enough", site: "Opens in the student's browser", cmd: "Runs with the student's rights, through cmd on Windows and sh on Linux and macOS" }, bkTeach: "Teachers may use it", bkDelQ: n => `Delete ${n}?`, bkGo: n => `${n} is running...`, bkDone: (n, k, all) => `${n}: done on ${k} of ${all} computer${all === 1 ? "" : "s"}`, bkWait: "still running", bkCode: c => `ended with code ${c}`, bkAsk: n => `Use ${n}?`,
     bkErr: { "no name": "Please enter a name", "too long": "The text is too long", empty: "Please fill in every field", "bad site": "The address must start with https:// or http://", "one line": "A command must be on one line", "too many": "There are too many" }, bkWhy: { "not installed": "this program is not installed", unknown: "not supported" },
@@ -6527,6 +6544,75 @@ const at = ms => ms ? srvTime(ms) : "";
     csvSave(`${l.name}.csv`, [[T.leName, l.name], [T.leBy(l.by, srvTime(l.start), srvTime(l.end)), T.leMin(mins(l.ms))], [], [T.leH[0]], T.leCols,
       ...leRows(l).map(p => p.first ? [p.n, at(p.first), mins(p.ms), p.drops, p.hands] : [p.n, T.leAbsent, 0, 0, p.hands]), [], [T.leH[1]], ...l.files.map(x => [at(x.at), labelOf(x.pc), x.name, fSize(x.size)]),
       ...(l.works || []).flatMap(w => [[], [T.hiWhich, w.title], ...hiRows(w)]), [], [T.leH[2]], ...l.polls.map(p => [p.q, ...p.opts.map((o, i) => `${o}: ${p.sums[i]}`)]), [], [T.leH[3]], ...l.acts.map(a => [at(a.at), a.by, a.what])]);
+  });
+  // ---- screenshots. ss: {gid, pc, key, id, pics: [{pc, at, blob, crc, url}], bad: {pc: why}, n, run}
+  let ss = null;
+  const ssClear = () => { for (const p of ss.pics) URL.revokeObjectURL(p.url); ss.pics = []; ss.bad = {}; ss.n = 0; };
+  const ssStamp = ms => { const off = Math.round((Date.parse(lastDt.clock + "Z") - lastDt.ts) / 9e5) * 9e5; return new Date(ms + off).toISOString().slice(0, 19).replace("T", " ").replace(/:/g, "-"); };      // the server's time, sorted by name
+  const ssName = p => `${fit(labelOf(p.pc), 100)} ${ssStamp(p.at)}.jpg`.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_");
+  function ssShow() {
+    const T = t(), s = ss, n = s.pics.length, bad = Object.keys(s.bad).sort(byPc);
+    $("ssgo").textContent = s.n ? T.ssAgain : T.ssGo; $("ssgo").disabled = s.run; $("sssave").hidden = !n; $("sssave").disabled = s.run; $("sssave").textContent = T.ssSave(n);
+    $("ssstat").textContent = s.n ? T.ssStat(n, s.n) : "";
+    $("ssbad").textContent = bad.length ? `${T.ssBad}: ${bad.map(x => `${labelOf(x)} (${T.ssWhy[s.bad[x]] || s.bad[x]})`).join(", ")}` : "";
+    const box = $("sspics"), have = new Map([...box.children].map(b => [b.dataset.pc, b]));
+    const v = [...s.pics].sort((a, b) => byPc(labelOf(a.pc), labelOf(b.pc)));
+    for (const [pc, b] of have) if (!v.some(p => p.pc === pc && p.url === b.dataset.u)) b.remove();
+    v.forEach((p, i) => {      // those that are there already stay: no flicker, no picture decoded twice
+      if (box.children[i] && box.children[i].dataset.u === p.url) return;
+      const b = document.createElement("button"), im = document.createElement("img"), x = document.createElement("span");
+      b.type = "button"; b.dataset.pc = p.pc; b.dataset.u = p.url; b.setAttribute("aria-label", T.ssOne(labelOf(p.pc))); im.src = p.url; im.alt = ""; im.loading = "lazy"; x.textContent = `${labelOf(p.pc)} · ${srvTime(p.at, true)}`; b.append(im, x);
+      box.insertBefore(b, box.children[i] || null);
+    });
+  }
+  function openShots(key, gid, pc) {
+    const T = t();
+    ss = { gid, pc: pc || "", key, id: "", pics: [], bad: {}, n: 0, run: false };
+    $("ssq").textContent = T.ssTitle(pc ? labelOf(pc) : groupName(gid)); $("sstelll").textContent = T.ssTell; $("sstell").checked = true; $("sshint").textContent = T.ssHint; $("ssclose").textContent = T.close; $("sserr").textContent = "";
+    ssShow(); $("ssdlg").showModal(); $("ssgo").focus();
+  }
+  async function ssTake() {
+    const s = ss, T = t(); if (!s || s.run) return;
+    ssClear(); s.run = true; $("sserr").textContent = ""; ssShow();
+    const r = await post("/shot", { tell: $("sstell").checked, ...(s.pc ? { id: s.pc } : toBody(s.gid)) });
+    if (ss !== s) { if (r.ok) post("/shot/end", { id: r.j.id }); return; }
+    if (!r.ok) { s.run = false; $("sserr").textContent = r.status === 429 ? T.ssBusy : T.errNet; ssShow(); return; }
+    s.id = r.j.id; s.n = r.j.n; let got = [], miss = 0;
+    while (ss === s) {
+      const g = await post("/shot/get", { id: s.id, got });
+      if (ss !== s) break;
+      if (!g.ok) { if (g.status === 404 || ++miss > 5) { $("sserr").textContent = T.errNet; break; } await new Promise(f => setTimeout(f, 1000)); continue; }
+      miss = 0; got = [];
+      const st = Object.entries(g.j.pcs), left = st.filter(([, x]) => x.st < 2).length, ready = st.filter(([, x]) => x.st === 2);
+      for (const [id, x] of st) if (x.st === 4) s.bad[id] = x.why;
+      await Promise.all(ready.map(async ([id, x]) => {
+        try {
+          if (!s.pics.some(p => p.pc === id)) {
+            const q = await fetch("/shot/pic", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: s.id, pc: id }) }); if (!q.ok) return;
+            const d = new Uint8Array(await q.arrayBuffer()), blob = new Blob([d], { type: "image/jpeg" });
+            if (ss !== s) return;
+            s.pics.push({ pc: id, at: x.at, blob, crc: (crcOf(-1, d) ^ -1) >>> 0, url: URL.createObjectURL(blob) });
+          }
+          got.push(id);
+        } catch (e) { /* asked for again in the next round */ }
+      }));
+      if (ss !== s) break;
+      ssShow();
+      if (!left && !ready.length) break;
+      if (!got.length) await new Promise(f => setTimeout(f, 300));
+    }
+    post("/shot/end", { id: s.id });
+    if (ss === s) { s.run = false; ssShow(); }
+  }
+  $("ssgo").addEventListener("click", ssTake);
+  $("ssclose").addEventListener("click", () => $("ssdlg").close());
+  $("ssdlg").addEventListener("close", () => { if ($("ssdlg").open || !ss) return; const b = keyBtn(ss.key); ssClear(); ss = null; $("sspics").innerHTML = ""; if (b) b.focus(NS); });
+  $("sspics").addEventListener("click", e => { const b = e.target.closest("button"), p = b && ss && ss.pics.find(x => x.pc === b.dataset.pc); if (p) fileSave(ssName(p), p.blob); });
+  $("sssave").addEventListener("click", () => {
+    const v = ss ? ss.pics : []; if (!v.length) return;
+    if (v.length === 1) { fileSave(ssName(v[0]), v[0].blob); return; }
+    const used = new Set(), f = v.map(p => { let n = ssName(p); for (let i = 2; used.has(n); i++) n = ssName(p).replace(/\.jpg$/, ` (${i}).jpg`); used.add(n); return { name: n, blob: p.blob, crc: p.crc, at: p.at }; });
+    fileSave(`${t().ssZip} ${ssStamp(v[0].at)}.zip`, zipOf(f));
   });
   // ---- assignments: the submissions
   let hiId = null, hi = null, hiTimer = 0, hiLoad = false, hiList = [];      // hiId: the one in the window, null: closed. hiLoad: files are being fetched

@@ -109,7 +109,7 @@ class Pc(Agent):
         self.put({"type": "head", "id": self.aid, "os": self.os, "cpu_model": "Virtual CPU", "core": 4, "ram_tot_mb": 8192,
                   "thumb": True, "remote": False, "input": False, "draw": False,
                   "locked": self.locked, **({"lock_text": self.words} if self.locked else {}),
-                  "block": True, "focus": "", "fs": True, "files": True, "desk": True, "poll": True, "work": True, "autostart": True, "look": True,
+                  "block": True, "focus": "", "fs": True, "files": True, "desk": True, "poll": True, "work": True, "shot": True, "autostart": True, "look": True,
                   "build": {"sha": hashlib.sha256(b"virtual agent").hexdigest(), "os": self.os, "arch": "x64", "why": "a virtual agent"},
                   **({"web_setup": self.web} if self.os == "windows" else {})})
 
@@ -172,6 +172,8 @@ class Pc(Agent):
         elif t == "ask_ack" and m["n"] in self.giving:       # the server takes the file: here it is
             data = self.giving.pop(m["n"])
             if m.get("ok"): self.ws.send_bin(b"S" + struct.pack(">Q", 0) + m["f"].encode() + struct.pack(">Q", 0) + data)
+        elif t == "shot":
+            self.later(self.rnd.uniform(.1, .6), lambda: self.ws.send_bin(b"P" + struct.pack(">Q", m["n"]) + screen(self.hue, len(self.open), int(time.time()), self.locked)))
         elif t == "files":
             for f in m["list"]:
                 self.later(self.rnd.uniform(1, 4), lambda f=f: self.put({"type": "file_done", "f": f["f"], "ok": True, "why": "", "name": f["name"]}))
@@ -234,7 +236,7 @@ def seat_ids(n):
     out = []
     for i in range(n):
         row, col = divmod(i, 6)
-        out.append(f"{chr(ord('A') + row % 26)}-{col + 1:02d}")
+        out.append(f"{chr(ord('A') + row // 26 - 1) if row > 25 else ''}{chr(ord('A') + row % 26)}-{col + 1:02d}")
     return out
 
 def main():
@@ -257,8 +259,8 @@ def main():
     pin = pin_from_args(a.pin, a.pin_file)
     store = KeyStore(a.key_file, pin)
     join_key = join_key_from_args(a.join_key, a.join_key_file)
-    if not 1 <= a.count <= 200:
-        sys.exit("--count must be between 1 and 200")
+    if not 1 <= a.count <= 600:
+        sys.exit("--count must be between 1 and 600")
     rnd = random.Random(a.seed)
 
     ids = seat_ids(a.count)

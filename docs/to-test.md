@@ -100,6 +100,14 @@ a teacher refused, the log.
 - [ ] Windows: the lockout after wrong passwords, and deleting an account that is logged in
 - [ ] The dashboard used for a whole day: the logout after 30 minutes without use does not get in the way
 
+## Screenshots
+
+Done (2026-12-22): `tests/shots_test.py`; a real screen on macOS; the window with 16 computers in a browser.
+
+- [ ] Several screens on one computer: is the picture what the teacher expects
+- [ ] The notice on a student's screen
+- [ ] A whole classroom at once over Wi-Fi
+
 ## Assignments
 
 Done (2026-12-22): `tests/works_test.py` on macOS and Arch; server and agent on Windows 10 (a file in pieces, Thai names, replaced,

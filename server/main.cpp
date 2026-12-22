@@ -1,3 +1,7 @@
+#ifndef _WIN32
+#include <sys/resource.h>
+#endif
+#include <algorithm>
 #include <iostream>
 #include <atomic>
 #include <csignal>
@@ -69,6 +73,10 @@ void hde(int) {
   r=0;
 }
 int main(int argc,char*argv[]) {
+#ifndef _WIN32
+  // each computer is an open file, and a service or a desktop session may start with 256 of them
+  if (rlimit r{};!getrlimit(RLIMIT_NOFILE,&r)&&r.rlim_cur<8192) {r.rlim_cur=r.rlim_max==RLIM_INFINITY?8192:std::min<rlim_t>(8192,r.rlim_max); setrlimit(RLIMIT_NOFILE,&r);}
+#endif
   core srv;
   for (int i=1;i<argc;i++) if (std::string(argv[i])=="--set-password") return set_password_cmd(i+1<argc?argv[i+1]:"");
   for (int i=1;i<argc;i++) {

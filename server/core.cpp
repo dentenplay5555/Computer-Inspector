@@ -354,7 +354,7 @@ bool core::start(std::string&err) {
   // backlog 128 (ixwebsocket's default is 5): a classroom of pcs reconnecting at once after
   // a restart must not be turned away
   // (and at most 128 connections): every pc may have two, the agent and the helper
-  wsr_=std::make_unique<ix::WebSocketServer>(ws_port,"0.0.0.0",128,512);
+  wsr_=std::make_unique<ix::WebSocketServer>(ws_port,"0.0.0.0",512,2048);   // a computer has two: its agent and its helper
   wsr_->setTLSOptions(tlso);
   wsr_->setOnClientMessageCallback([this](std::shared_ptr<ix::ConnectionState> state,ix::WebSocket&ws,const ix::WebSocketMessagePtr&msg){
     try {
@@ -378,15 +378,18 @@ bool core::start(std::string&err) {
           for (const auto&[t,v]:terms_) if (v.helper.get()==&ws) terms.push_back(t);
         }
         for (auto&t:terms) term_end(t,4410,"computer disconnected");
+        std::string left;
         {
           std::lock_guard<std::mutex> lock(mu_);
           auto it=conns_.find(&ws);
           if (it!=conns_.end()) {
+            if (it->second.authed&&!it->second.helper) left=it->second.id;
             if (!it->second.id.empty()) {frames_.erase(it->second.id); thumbs_.erase(it->second.id);}   // no stale frame left behind
             conns_.erase(it);
           }
           fs_cv_.notify_all();
         }
+        if (!left.empty()) shots_.gone(left);
         log(lvl::info,"agent disconnected: "+state->getRemoteIp());
         break;
       }
@@ -403,6 +406,12 @@ bool core::start(std::string&err) {
             if (ours) {fs_came(ws,n,{200,"",msg->str.substr(9),true}); break;}
           }
           if (!helper&&!msg->str.empty()&&msg->str[0]=='S') chat_piece(ws,msg->str);
+          else if (!helper&&msg->str.size()>11&&msg->str[0]=='P') {            // a screenshot
+            if (msg->str.size()>9+shots::MAX_PIC||msg->str.compare(9,2,"\xff\xd8")!=0) break;
+            uint64_t n=0; for (size_t i=1;i<9;i++) n=n<<8|(unsigned char)msg->str[i];
+            std::string id; {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()&&it->second.authed&&!removed_.count(it->second.id)) id=it->second.id;}
+            if (!id.empty()&&shots_.came(n,id,msg->str.substr(9),"",now_ms())) shot_ask();
+          }
           else if (helper) helper_out(ws,msg->str);
           else if (rp::is_frame(msg->str)) remote_frame(ws,msg->str);
           else agent_frame(ws,msg->str);
@@ -616,6 +625,7 @@ void core::loop() {
     thumb_tick(tick);
     upd_tick();
     if (tick%60==0) chat_.tick(now_ms());
+    shot_ask();                              // also what takes too long
     if (works_.tick(now_ms())) push_desk("");  // a deadline
     {
       std::vector<std::string> over;
@@ -1224,6 +1234,42 @@ void core::lesson_end(const std::string&by) {
     auth_->audit(by,"class session \""+l.name+"\" ended");
     if (l.undo.is_object()) tpl_undo(l.undo);
   }
+}
+int core::pick_some(const json&j,std::vector<std::string>&ids,std::string&to) const {
+  auto str=[&](const char*k){return j.contains(k)&&j[k].is_string()?j[k].get<std::string>():std::string();};
+  ids.clear(); to.clear();
+  if (j.contains("ids")&&j["ids"].is_array()&&j["ids"].size()<=2000) {
+    std::set<std::string> in; for (auto&x:j["ids"]) if (x.is_string()) in.insert(x.get<std::string>());
+    std::vector<std::string> every; std::string all; pick("all","",every,all,true);
+    for (auto&x:every) if (in.count(x)) {ids.push_back(x); if (ids.size()<=20) to+=(to.empty()?"":", ")+x;}
+    if (ids.size()>20) to+=" and "+std::to_string(ids.size()-20)+" more";
+  } else {
+    const std::string pc=str("pc").empty()?str("id"):str("pc"),g=str("group"); const bool all=j.contains("all")&&j["all"]==true;
+    if (pc.empty()&&g.empty()&&!all) return 400;
+    if (!pick(!pc.empty()?"pc":all?"all":"group",!pc.empty()?pc:g,ids,to)) return 404;
+    if (!pc.empty()) {std::lock_guard<std::mutex> lock(mu_); if (!mah_.count(pc)||removed_.count(pc)) return 404;}
+  }
+  return ids.empty()?404:0;
+}
+void core::shot_ask() {
+  const auto w=shots_.next(now_ms());
+  if (w.empty()||!wsr_) return;
+  std::map<std::string,std::shared_ptr<ix::WebSocket>> on; std::map<std::string,std::string> no;
+  const auto all=wsr_->getClients();
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    for (const auto&c:all) if (auto it=conns_.find(c.get());it!=conns_.end()&&it->second.authed&&!it->second.helper) {
+      const conn&x=it->second;
+      if (noview_.count(x.id)) no[x.id]="no-view"; else if (!x.shot) no[x.id]="old"; else on[x.id]=c;
+    }
+  }
+  bool again=false;
+  for (auto&x:w) {
+    if (auto i=on.find(x.pc);i!=on.end()) {i->second->send(json{{"type","shot"},{"n",x.n},{"tell",x.tell}}.dump()); continue;}
+    auto i=no.find(x.pc);
+    shots_.came(x.n,x.pc,"",i==no.end()?"offline":i->second,now_ms()); again=true;
+  }
+  if (again) shot_ask();                     // these took no time
 }
 std::vector<std::string> core::work_missing(const works::work&w) const {
   std::vector<std::string> ids,r; std::string who;
@@ -2280,7 +2326,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
         }
       }
       upd_head(ws,j);
-      {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()) {it->second.desk=j.contains("desk")&&j["desk"]==true; it->second.look=j.contains("look")&&j["look"]==true; it->second.show=j.contains("show")&&j["show"]==true; it->second.poll=j.contains("poll")&&j["poll"]==true; it->second.work=j.contains("work")&&j["work"]==true;
+      {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()) {it->second.desk=j.contains("desk")&&j["desk"]==true; it->second.look=j.contains("look")&&j["look"]==true; it->second.show=j.contains("show")&&j["show"]==true; it->second.poll=j.contains("poll")&&j["poll"]==true; it->second.work=j.contains("work")&&j["work"]==true; it->second.shot=j.contains("shot")&&j["shot"]==true;
         const bool can=j.contains("autostart")&&j["autostart"]==true;
         if (it!=conns_.end()) it->second.autostart=can;
         if (can) {if (starts_[c.id].old) starts_.erase(c.id);} else {starts_[c.id]={}; starts_[c.id].old=true;}}}
@@ -2415,6 +2461,10 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
     else if (type=="ask"||type=="ask_file"||type=="hand") chat_msg(ws,ip,type,j);
     else if (type=="vote") poll_vote(ws,j);
     else if (type=="hand_in") work_msg(ws,j);
+    else if (type=="shot_no"&&j.contains("n")&&j["n"].is_number_unsigned()) {
+      std::string note,why=clean_message(str("why"),note,200);
+      if (shots_.came(j["n"].get<uint64_t>(),c.id,"",why,now_ms())) shot_ask();
+    }
     else if (type=="autostart") {
       std::string note,why=clean_message(str("why"),note);
       if (why.size()>300) why.resize(300);
@@ -3117,7 +3167,7 @@ static int role_for(bool post,const std::string&path) {
     {"/file",TEACHER},{"/file/data",TEACHER},{"/file/cancel",TEACHER},{"/wake",TEACHER},
     {"/chat/get",TEACHER},{"/chat/say",TEACHER},{"/chat/file",TEACHER},{"/chat/clear",TEACHER},{"/chat/on",TEACHER},{"/chat/hand",TEACHER},
     {"/look",STAFF},{"/software/item",ADMIN},{"/software/new",ADMIN},{"/software/data",ADMIN},{"/software/delete",ADMIN},{"/software/run",STAFF},{"/software/cancel",STAFF},{"/maint",STAFF},{"/bookmark",ADMIN},{"/bookmark/delete",ADMIN},{"/bookmark/run",TEACHER},{"/template",TEACHER},{"/template/delete",TEACHER},{"/inventory/get",STAFF},{"/inventory/find",STAFF},{"/lesson/start",TEACHER},{"/lesson/pause",TEACHER},{"/lesson/end",TEACHER},{"/lesson/get",TEACHER},{"/lesson/delete",TEACHER},
-    {"/work",TEACHER},{"/work/get",TEACHER},{"/work/close",TEACHER},{"/work/remind",TEACHER},{"/work/file",TEACHER},{"/work/delete",TEACHER},
+    {"/shot",TEACHER},{"/shot/get",TEACHER},{"/shot/pic",TEACHER},{"/shot/end",TEACHER},{"/work",TEACHER},{"/work/get",TEACHER},{"/work/close",TEACHER},{"/work/remind",TEACHER},{"/work/file",TEACHER},{"/work/delete",TEACHER},
     {"/poll",TEACHER},{"/poll/end",TEACHER},{"/poll/delete",TEACHER},
     {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
     {"/focus",TEACHER},{"/focus/run",TEACHER},{"/focus/delete",TEACHER},
@@ -3984,6 +4034,30 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     push_desk("");
     return reply(200,"OK",{{"ok",true}});
   }
+  if (post&&u=="/shot") {
+    std::vector<std::string> ids; std::string to;
+    if (int st=pick_some(j,ids,to)) return reply(st,"Error",{{"error",st==400?"needs \"id\", \"ids\", \"group\" or \"all\"":"unknown"}});
+    const bool tell=!(j.contains("tell")&&j["tell"]==false); const std::string id=rand_hex(8);
+    if (!shots_.start(id,who.name,tell,ids,now)) return reply(429,"Too Many Requests",{{"error","busy"}});
+    auth_->audit(by,"screenshot of "+to+(tell?"":", without telling the students"));
+    shot_ask();
+    return reply(200,"OK",{{"ok",true},{"id",id},{"n",ids.size()}});
+  }
+  if (post&&u=="/shot/get") {
+    shots::job x; std::vector<std::string> got; json p=json::object();
+    if (j.contains("got")&&j["got"].is_array()) for (auto&k:j["got"]) if (k.is_string()) got.push_back(k.get<std::string>());
+    if (!shots_.get(str("id"),who.name,got,now,x)) return reply(404,"Not Found",{{"error","unknown"}});
+    if (!got.empty()) shot_ask();
+    for (auto&[pc,y]:x.pcs) p[pc]={{"st",y.st},{"why",y.why},{"at",y.at}};
+    return reply(200,"OK",{{"ok",true},{"pcs",p}});
+  }
+  if (post&&u=="/shot/pic") {
+    std::string jpg;
+    if (!shots_.read(str("id"),who.name,str("pc"),jpg)) return reply(404,"Not Found",{{"error","unknown"}});
+    head["Content-Type"]="image/jpeg";
+    return std::make_shared<ix::HttpResponse>(200,"OK",ix::HttpErrorCode::Ok,head,jpg);
+  }
+  if (post&&u=="/shot/end") {shots_.end(str("id"),who.name); return reply(200,"OK",{{"ok",true}});}
   if (!post&&u=="/works") {
     json a=json::array();
     for (auto&w:works_.list()) a.push_back(work_json(w,false));
