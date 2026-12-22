@@ -270,6 +270,22 @@ int auth::active(int64_t now,int64_t within_ms) const {
   return c;
 }
 
+// at 32 MB (some 300,000 lines) the newest 8 MB stay, for the timeline. the whole file is kept as audit-<date>.log
+static constexpr size_t LOG_MOST=32u*1024*1024,LOG_KEEP=8u*1024*1024;
+void auth::log_old() {
+  namespace fs=std::filesystem;
+  const fs::path p=dir_+"/audit.log",tmp=dir_+"/audit.log.tmp";
+  std::string s;
+  {
+    std::ifstream f(p,std::ios::binary); f.seekg(-(std::streamoff)LOG_KEEP,std::ios::end);
+    s.resize(LOG_KEEP); f.read(s.data(),(std::streamsize)s.size()); s.resize((size_t)f.gcount());
+    if (const size_t k=s.find('\n');k!=std::string::npos) s.erase(0,k+1);          // whole lines
+  }
+  {std::ofstream f(tmp,std::ios::binary|std::ios::trunc); f<<s; if (!f.flush()) return;}
+  std::error_code e; fs::permissions(tmp,fs::status(p,e).permissions(),e);
+  const std::time_t t=std::time(nullptr); char d[32]; std::strftime(d,sizeof d,"%Y%m%d-%H%M%S",std::gmtime(&t));
+  fs::rename(p,dir_+"/audit-"+d+".log",e); if (!e) fs::rename(tmp,p,e);
+}
 void auth::audit(const std::string& ip,const std::string& what) {
   std::time_t t=std::time(nullptr);
   std::tm u{};
@@ -285,7 +301,8 @@ void auth::audit(const std::string& ip,const std::string& what) {
   {
     std::lock_guard<std::mutex> lock(log_);
     std::ofstream f(dir_+"/audit.log",std::ios::app|std::ios::binary);
-    f<<line<<'\n';
+    f<<line<<'\n'; f.flush();
+    if (f.tellp()>(std::streamoff)LOG_MOST) {f.close(); log_old();}
   }
   if (heard) heard(ip,what);
 }

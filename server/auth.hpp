@@ -71,5 +71,6 @@ private:
   std::map<std::string,user> users_;                    // by name
   std::map<std::string,sess> sess_;                     // by sha-256 of the token
   std::map<std::string,fails> fail_;                    // by address, and by address and name
+  void log_old();                            // moves the older part away. with log_
   std::mutex log_;
 };

@@ -445,7 +445,7 @@ bool core::start(std::string&err) {
   help_.open(exe_dir()+"/help.json"); inc_.open(exe_dir()+"/incidents.json");
   for (auto&i:help_.list(false)) for (auto&p:i.pcs) chat_.hand(p,true,i.at);     // still waiting after a restart
   lessons_.open(exe_dir()+"/lessons.json");
-  inv_.open(exe_dir()+"/inventory.json");
+  inv_.open(exe_dir()+"/inventory.json"); comply_.open(exe_dir()+"/comply.json"); wear_.open(exe_dir()+"/wear.json");
   sw_.open(std::filesystem::u8path(exe_dir()));
   load_crashes();
   // the report of a class session has what teachers did: "name (address)" in the log
@@ -588,7 +588,20 @@ void core::loop() {
     }
     int64_t n=now_ms();
     watch_pcs(snp,n);
-    inv_tick(); sw_tick(); share_tick();
+    for (int k=0;k<4;k++) inv_tick();
+    inv_.flush(n); sw_tick(); share_tick();
+    if (tick%60==0) {
+      for (const auto&m:snp) if (status_of(m,n)!="offline") {
+        wear::now_of x; x.disk=m.disk; const json&h=m.health;
+        if (h.is_object()) {
+          if (h.contains("temp")) x.temp=h["temp"].get<int>();
+          if (h.contains("up")) x.up=h["up"].get<int64_t>();
+          if (h.contains("bat")&&h["bat"].contains("health")) x.bat=h["bat"]["health"].get<int>();
+        }
+        wear_.add(m.id,x,n);
+      }
+      wear_.save(false,n);
+    }
     std::vector<mrow> rows;
     rows.reserve(snp.size());
     for (const auto&m:snp) {
@@ -735,6 +748,7 @@ void core::stop() {
   if (web_th_.joinable()) web_th_.join();
   {std::lock_guard<std::mutex> lock(web_mu_); web_.stop();}
   {std::lock_guard<std::mutex> lock(mu_); alerts_.clear();}
+  inv_.flush(now_ms(),true); wear_.save(true,now_ms());
   if (http_) {http_->stop(); http_.reset();}
   {std::lock_guard<std::mutex> lock(mu_); remote_.clear(); terms_.clear();}
   if (wsr_) {wsr_->stop(); wsr_.reset();}
@@ -752,7 +766,7 @@ std::string core::forget(const std::string&id) {
     if (l!=lock_.end()) {locked=l->second; l->second=false;}
   }
   if (locked) send_to(id,json{{"type","control"},{"n",0},{"action","lock_off"}}.dump());
-  inv_.drop(id);
+  inv_.drop(id); wear_.drop(id);
   {std::lock_guard<std::mutex> lock(mu_); maint_.erase(id);}
   save_meta();
   push_blocks(id);
@@ -1282,6 +1296,36 @@ int core::pick_some(const json&j,std::vector<std::string>&ids,std::string&to) co
     if (!pc.empty()) {std::lock_guard<std::mutex> lock(mu_); if (!mah_.count(pc)||removed_.count(pc)) return 404;}
   }
   return ids.empty()?404:0;
+}
+json core::comply_json() {
+  std::map<std::string,std::string> os;
+  for (auto&m:machines()) os[m.id]=m.os;
+  json out=json::array(); const json cat=sw_.say()["items"];
+  for (auto&r:comply_.list()) {
+    std::vector<std::string> ids,all; std::string to;
+    const bool known=pick(r.group.empty()?"all":"group",r.group,all,to,true);
+    for (auto&i:all) if (os.count(i)&&(r.os.empty()||os[i]==r.os)) ids.push_back(i);
+    const auto h=inv_.has(r.match,ids,comply::cmp);
+    std::map<std::string,std::string> top;                 // the newest one of each system: their versions are not the same
+    if (r.min=="latest") for (auto&[id,x]:h) if (x.first==2&&(!top.count(os[id])||comply::cmp(top[os[id]],x.second)<0)) top[os[id]]=x.second;
+    json miss=json::array(),old=json::array(),odd=json::array(),un=json::array(); int ok=0;
+    for (auto&[id,x]:h) {
+      const std::string min=r.min=="latest"?top[os[id]]:r.min;
+      if (x.first==0) un.push_back(id);
+      else if (x.first==1) miss.push_back(id);
+      else if (!r.min.empty()&&!comply::has_number(x.second)) odd.push_back(id);
+      else if (!r.min.empty()&&comply::cmp(x.second,min)<0) old.push_back({{"id",id},{"ver",x.second},{"min",min}});
+      else ok++;
+    }
+    std::string item;
+    for (auto&c:cat) {
+      const auto low=[](std::string s){for (char&c:s) if (c>='A'&&c<='Z') c=(char)(c+32); return s;};
+      const std::string m=low(c.value("match","")),n=low(c.value("name","")),w=low(r.match);
+      if (item.empty()&&!w.empty()&&(n==w||m==w||n==low(r.name))) item=c.value("id","");
+    }
+    out.push_back({{"id",r.id},{"name",r.name},{"match",r.match},{"min",r.min},{"os",r.os},{"group",r.group},{"known",known},{"n",ids.size()},{"ok",ok},{"miss",miss},{"old",old},{"odd",odd},{"unknown",un},{"item",item}});
+  }
+  return out;
 }
 void core::shot_ask() {
   const auto w=shots_.next(now_ms());
@@ -1857,7 +1901,9 @@ void core::inv_tick() {
     std::lock_guard<std::mutex> lock(mu_);
     for (const auto&c:all) {
       auto i=conns_.find(c.get());
-      if (i==conns_.end()||!i->second.authed||!i->second.look||i->second.helper||removed_.count(i->second.id)||n-inv_.at(i->second.id)<24*3600000LL) continue;
+      if (i==conns_.end()||!i->second.authed||!i->second.look||i->second.helper||removed_.count(i->second.id)) continue;
+      if (inv_now_.erase(i->second.id)) {inv_ask_[i->second.id]=n; to=c; break;}
+      if (n-inv_.at(i->second.id)<24*3600000LL) continue;
       int64_t&a=inv_ask_[i->second.id]; if (n-a<3600000) continue;
       a=n; to=c; break;
     }
@@ -3192,14 +3238,14 @@ static bool soon(const std::string&date,const std::string&time) {
 // who may do what: the lowest role for a path. what is not here is for administrators, so
 // something new is never open by accident. the same table is in README "Accounts ..."
 static int role_for(bool post,const std::string&path) {
-  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/files",TEACHER},{"/inventory",STAFF},{"/software",STAFF},{"/polls",TEACHER},{"/works",TEACHER},{"/people",TEACHER},{"/help",TEACHER},{"/incidents",STAFF},{"/lessons",TEACHER},{"/layout.json",TEACHER}};
+  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/files",TEACHER},{"/inventory",STAFF},{"/software",STAFF},{"/polls",TEACHER},{"/works",TEACHER},{"/people",TEACHER},{"/comply",STAFF},{"/wear",STAFF},{"/help",TEACHER},{"/incidents",STAFF},{"/lessons",TEACHER},{"/layout.json",TEACHER}};
   static const std::map<std::string,int> POST={
     {"/logout",TEACHER},{"/password",TEACHER},
     {"/watch",TEACHER},{"/unwatch",TEACHER},{"/thumbs",TEACHER},{"/control",TEACHER},{"/programs",TEACHER},
     {"/file",TEACHER},{"/file/data",TEACHER},{"/file/cancel",TEACHER},{"/wake",TEACHER},
     {"/chat/get",TEACHER},{"/chat/say",TEACHER},{"/chat/file",TEACHER},{"/chat/clear",TEACHER},{"/chat/on",TEACHER},{"/chat/hand",TEACHER},
     {"/look",STAFF},{"/software/item",ADMIN},{"/software/new",ADMIN},{"/software/data",ADMIN},{"/software/delete",ADMIN},{"/software/run",STAFF},{"/software/cancel",STAFF},{"/maint",STAFF},{"/bookmark",ADMIN},{"/bookmark/delete",ADMIN},{"/bookmark/run",TEACHER},{"/template",TEACHER},{"/template/delete",TEACHER},{"/inventory/get",STAFF},{"/inventory/find",STAFF},{"/lesson/start",TEACHER},{"/lesson/pause",TEACHER},{"/lesson/end",TEACHER},{"/lesson/get",TEACHER},{"/lesson/delete",TEACHER},
-    {"/help/get",TEACHER},{"/help/set",TEACHER},{"/incident",STAFF},{"/incident/get",STAFF},{"/incident/set",STAFF},{"/shot",TEACHER},{"/shot/get",TEACHER},{"/shot/pic",TEACHER},{"/shot/end",TEACHER},{"/work",TEACHER},{"/work/get",TEACHER},{"/work/close",TEACHER},{"/work/remind",TEACHER},{"/work/file",TEACHER},{"/work/delete",TEACHER},
+    {"/comply/rule",STAFF},{"/comply/delete",STAFF},{"/comply/ask",STAFF},{"/help/get",TEACHER},{"/help/set",TEACHER},{"/incident",STAFF},{"/incident/get",STAFF},{"/incident/set",STAFF},{"/shot",TEACHER},{"/shot/get",TEACHER},{"/shot/pic",TEACHER},{"/shot/end",TEACHER},{"/work",TEACHER},{"/work/get",TEACHER},{"/work/close",TEACHER},{"/work/remind",TEACHER},{"/work/file",TEACHER},{"/work/delete",TEACHER},
     {"/poll",TEACHER},{"/poll/end",TEACHER},{"/poll/delete",TEACHER},
     {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
     {"/focus",TEACHER},{"/focus/run",TEACHER},{"/focus/delete",TEACHER},
@@ -4065,6 +4111,32 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     if (lesson l;u=="/poll/end"&&lessons_.running(l)&&p.at>=l.start) lessons_.poll(now,p.q,p.opts,p.sums());
     push_desk("");
     return reply(200,"OK",{{"ok",true}});
+  }
+  if (!post&&u=="/comply") return reply(200,"OK",{{"ok",true},{"rules",comply_json()}});
+  if (post&&u=="/comply/rule") {
+    std::string no; comply::rule r{str("id"),clean_message(str("name"),no,120),str("match"),str("min"),str("os"),str("group")};
+    if (!no.empty()) return reply(400,"Bad Request",{{"error","no name"}});
+    if (!r.group.empty()) {std::vector<std::string> x; std::string to; if (!pick("group",r.group,x,to,true)) return reply(404,"Not Found",{{"error","unknown group"}});}
+    if (const std::string why=comply_.set(r);!why.empty()) return reply(why=="unknown"?404:400,"Error",{{"error",why}});
+    auth_->audit(by,"required program saved: "+r.name+(r.min.empty()?"":r.min=="latest"?", the newest version":", from version "+r.min));
+    return reply(200,"OK",{{"ok",true},{"id",r.id},{"rules",comply_json()}});
+  }
+  if (post&&u=="/comply/delete") {
+    std::string name; if (!comply_.drop(str("id"),name)) return reply(404,"Not Found",{{"error","unknown"}});
+    auth_->audit(by,"required program deleted: "+name);
+    return reply(200,"OK",{{"ok",true},{"rules",comply_json()}});
+  }
+  if (post&&u=="/comply/ask") {              // new inventories of all that are on, a few in a second
+    std::lock_guard<std::mutex> lock(mu_); inv_now_.clear();
+    for (auto&[k,c]:conns_) if (c.authed&&c.look&&!c.helper&&!removed_.count(c.id)) inv_now_.insert(c.id);
+    return reply(200,"OK",{{"ok",true},{"n",inv_now_.size()}});
+  }
+  if (!post&&u=="/wear") {
+    std::vector<std::string> ids; std::string to; pick("all","",ids,to,true);
+    std::map<std::string,std::pair<std::vector<int64_t>,std::vector<int64_t>>> bad;
+    {std::lock_guard<std::mutex> lock(mu_); for (auto&[id,b]:bad_) bad[id]={{b.sys.begin(),b.sys.end()},{b.app.begin(),b.app.end()}};}
+    json r=wear_.find(ids,bad,now); r["ok"]=true;
+    return reply(200,"OK",r);
   }
   if (!post&&u=="/people") {
     // who can take care of something. only the names

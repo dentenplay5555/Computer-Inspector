@@ -49,6 +49,8 @@ Status: `[x]` done, `[ ]` planned. [FEATURES.md](FEATURES.md) has every feature 
 - [x] Messages and files from students to the teacher, and raised hands
 - [x] Drawing on a student's screen
 - [x] Polls: a question to the students, with the answers counted live
+- [x] Required programs: from which version on, and which computers miss them or have an old one
+- [x] Maintenance suggestions from several days of disk use, temperature, crashes, uptime and battery
 - [x] Assistance queue: raised hands with a question, a place in the queue, who helps, and a history
 - [x] Incidents: group alerts and own entries that somebody is assigned to, acknowledges, investigates and resolves
 - [x] Screenshots: of one computer, the selected ones or all, saved with name and time; the students can be told
@@ -759,6 +761,47 @@ For IT staff and administrators. Every group alert (offline, high load or high t
 - All changes are in the timeline. The last 500 closed ones are kept, also as CSV.
 
 The dashboard uses `GET /incidents`, `POST /incident`, `/incident/get` and `/incident/set`. File: `incidents.json`.
+
+### Required programs
+
+On the page **Software**, for IT staff and administrators: which programs the computers must have, from which version on (or the
+newest found in the room), for one system or group. The page then lists the computers where it is missing or outdated.
+
+- It is checked against the inventory. That is renewed once a day and after every installation; "Check again" asks at once.
+- Versions are compared number by number: 119.10 is newer than 119.9. The number a Linux package adds (`-2`) does not count.
+- A computer without an inventory, or a version without numbers, is listed as not known, never as in order.
+- "Install" appears when the program is also in the list of programs that can be installed. The computers need the helper.
+- A version is only compared with what is in the room or what you entered. The server does not look up new versions on the internet.
+
+The dashboard uses `GET /comply`, `POST /comply/rule`, `/comply/delete` and `/comply/ask`. File: `comply.json`. Test: `tests/comply_test.py`.
+
+### Maintenance suggestions
+
+On the page **Incidents**. Once a minute the server notes disk use, temperature, uptime and battery, and keeps one line for each
+day (120 days). It suggests maintenance only when several days say the same:
+
+| Reason | When |
+|---|---|
+| Disk almost full | 92% or more on 3 of the last 5 days |
+| Disk fills up | a steady rise over at least 7 days of data that reaches the end within 45 days |
+| Hot | an average of 80 °C, or a peak of 90 °C, on 4 of the last 7 days of use |
+| Hotter than before | 10 °C more on average than in the time before, from 60 °C on |
+| System crashes | 3 or more in 30 days, on at least 2 days |
+| Programs crash or hang | 10 or more in 30 days, on at least 3 days |
+| Battery | less than 60% of its original charge on 3 days |
+| Not restarted | for 30 days |
+
+One reason is "keep an eye on it", several are "should be checked". It never says that a part is broken: that has to be looked
+at. What a computer does not tell is left out: many desktops and virtual machines have no temperature, and the disk's own
+error counters (SMART) are not read. The dashboard uses `GET /wear`. File: `wear.json`.
+
+### How large the files get
+
+- `history/`: at least the last day for each computer, at most 5 MB each.
+- `audit.log`: at 32 MB it is saved as `audit-<date>.log` and the newest 8 MB stay for the timeline. The old ones are never
+  deleted by the server: move or delete them yourself.
+- `inventory.json`: some 20 KB for each computer, written at most every 20 seconds. `wear.json`: some 5 KB for each computer.
+- `help.json`, `incidents.json`: the last 500 closed entries.
 
 ### Screenshots
 
