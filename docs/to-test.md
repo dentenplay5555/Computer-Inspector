@@ -140,6 +140,8 @@ Done (2026-12-22): `tests/cases_test.py`; the real agent's page in `tests/chat_t
 
 ## Screenshots
 
+Done (2026-12-22): a real screenshot of the Windows VM.
+
 Done (2026-12-22): `tests/shots_test.py`; a real screen on macOS; the window with 16 computers in a browser.
 
 - [ ] Several screens on one computer: is the picture what the teacher expects
