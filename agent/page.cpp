@@ -237,6 +237,7 @@ std::shared_ptr<ix::HttpResponse> Page::http(const std::shared_ptr<ix::HttpReque
     if (rq->uri=="/state?front") {looked_=now_s(); if (news_.exchange(false)) icon();}
     std::lock_guard<std::mutex> l(mu_);
     return reply(200,{{"online",online_.load()},{"hand",state_.is_object()&&state_.contains("hand")&&state_["hand"]==true},{"msgs",state_.is_object()&&state_.contains("msgs")?state_["msgs"]:json::array()},
+      {"help",state_.is_object()&&state_.contains("help")?state_["help"]:json()},
       {"chat",!(state_.is_object()&&state_.contains("chat"))||state_["chat"]==true},{"poll",state_.is_object()&&state_.contains("poll")?state_["poll"]:json()},{"works",state_.is_object()&&state_.contains("works")?state_["works"]:json::array()}});
   }
   if (rq->method!="POST") return reply(405,{{"why","method"}});
@@ -252,7 +253,7 @@ std::shared_ptr<ix::HttpResponse> Page::http(const std::shared_ptr<ix::HttpReque
     if (!j.is_object()) return reply(400,{{"why","bad"}});
     if (u=="/say") a=ask({{"type","ask"},{"text",field(j,"text")}});
     else if (u=="/vote"&&j.contains("i")&&j["i"].is_number_unsigned()) a=ask({{"type","vote"},{"p",field(j,"p")},{"i",j["i"]}});
-    else if (u=="/hand") a=ask({{"type","hand"},{"on",j.contains("on")&&j["on"]==true}});
+    else if (u=="/hand") a=ask({{"type","hand"},{"on",j.contains("on")&&j["on"]==true},{"text",field(j,"text")}});
     else if (u=="/file"&&j.contains("size")&&j["size"].is_number_unsigned()) a=ask({{"type","ask_file"},{"name",field(j,"name")},{"size",j["size"]}});
     else if (u=="/hand-in"&&j.contains("size")&&j["size"].is_number_unsigned()) a=ask({{"type","hand_in"},{"w",field(j,"w")},{"student",field(j,"student")},{"name",field(j,"name")},{"size",j["size"]}});
     else return reply(404,{{"why","not found"}});

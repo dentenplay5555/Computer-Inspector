@@ -442,6 +442,8 @@ bool core::start(std::string&err) {
   chat_.open(exe_dir()+"/student-messages");
   polls_.open(exe_dir()+"/polls.json");
   works_.open(exe_dir()+"/assignments");
+  help_.open(exe_dir()+"/help.json"); inc_.open(exe_dir()+"/incidents.json");
+  for (auto&i:help_.list(false)) for (auto&p:i.pcs) chat_.hand(p,true,i.at);     // still waiting after a restart
   lessons_.open(exe_dir()+"/lessons.json");
   inv_.open(exe_dir()+"/inventory.json");
   sw_.open(std::filesystem::u8path(exe_dir()));
@@ -612,11 +614,16 @@ void core::loop() {
     for (const auto&a:al) {
       std::string k=a.kind+"|"+a.group;
       now_on.insert(k);
+      if (!alerts_on.count(k)||tick%30==0) {               // computers that joined later are added
+        cases::item i,o; bool fresh; i.key=k; i.kind=a.kind; i.title=a.group; i.pcs=a.ids; inc_.cause(i,n,o,fresh);
+        if (fresh&&auth_) auth_->audit("server","incident: "+a.kind+" in group "+a.group);
+      }
       if (!alerts_on.count(k))
         log(lvl::warn,"Group alert: "+a.kind+" in group "+a.group+" ("+std::to_string(a.n)+"/"+std::to_string(a.total)+" computers)");
     }
     for (const auto&k:alerts_on)
       if (!now_on.count(k)) {
+        inc_.over(k,n);
         size_t bar=k.find('|');
         log(lvl::info,"Group alert cleared: "+k.substr(0,bar)+" in group "+k.substr(bar+1));
       }
@@ -626,6 +633,10 @@ void core::loop() {
     upd_tick();
     if (tick%60==0) chat_.tick(now_ms());
     shot_ask();                              // also what takes too long
+    if (tick%10==0) {
+      for (auto&i:help_.tick(now_ms(),0,12ll*3600*1000)) for (auto&p:i.pcs) {chat_.hand(p,false,0); push_desk(p);}     // from yesterday
+      inc_.tick(now_ms(),10*60*1000,0);
+    }
     if (works_.tick(now_ms())) push_desk("");  // a deadline
     {
       std::vector<std::string> over;
@@ -685,6 +696,9 @@ void core::loop() {
         const auto ws=works_.list(); json wo=json::array();
         for (auto&w:ws) if (w.open(now_ms())) wo.push_back(work_json(w,false));
         sn["works"]={{"n",ws.size()},{"open",wo}};
+        sn["help"]=sn["incidents"]=json::array();
+        for (auto&i:help_.list(false)) sn["help"].push_back(case_json(i,false));
+        for (auto&i:inc_.list(false)) sn["incidents"].push_back(case_json(i,false));
       }
       json teach=json::array();
       {
@@ -702,7 +716,7 @@ void core::loop() {
       // teachers: without wrong passwords and removed computers, which are for the others
       json few=json::array();
       for (auto&x:na) if (x["kind"]!="login") few.push_back(x);
-      sn["notices"]=few; sn["removed"]=json::array(); sn["marks"]=teach;
+      sn["notices"]=few; sn["removed"]=json::array(); sn["marks"]=teach; sn.erase("incidents");
       std::string plt=sn.dump(-1,' ',false,json::error_handler_t::replace);
       std::lock_guard<std::mutex> lock(mu_);
       snap_=pl; snap_t_=plt;
@@ -1152,6 +1166,7 @@ void core::push_desk(const std::string&only) {
     }
   }
   const auto sums=on?chat_.sums():std::map<std::string,chat::info>();
+  const auto queue=on?help_.list(false):std::vector<cases::item>();
   for (auto&[ws,id,asked,works]:to) {
     json m={{"type","desk"},{"on",on||asked||!works.empty()},{"chat",on},{"works",works}};
     if (asked) {
@@ -1168,6 +1183,11 @@ void core::push_desk(const std::string&only) {
         if (v[i].f.empty()) l.back()["text"]=v[i].text; else l.back()["name"]=v[i].name;
       }
       m["msgs"]=l; m["hand"]=s!=sums.end()&&s->second.hand!=0;
+      int before=0;
+      for (auto&i:queue) {
+        if (i.key==id) {m["help"]={{"st",i.st},{"owner",i.owner},{"text",i.text},{"before",before}}; break;}
+        before+=i.st=="wait";
+      }
     }
     ws->send(m.dump(-1,' ',false,json::error_handler_t::replace));
   }
@@ -1189,6 +1209,12 @@ void core::chat_msg(ix::WebSocket&ws,const std::string&ip,const std::string&type
   if (why.empty()&&type=="hand") {
     const bool up=j.contains("on")&&j["on"]==true;
     if (chat_.hand(id,up,n)&&up) {auth_->audit(ip,"hand raised by "+id); note("hand",id,""); lessons_.hand(id);}
+    if (up) {
+      cases::item i; std::string no; i.key=id; i.pcs={id}; i.text=clean_message(str("text"),no,200); std::replace(i.text.begin(),i.text.end(),'\n',' ');
+      if (!no.empty()) i.text.clear();
+      if (help_.add(i,n)=="full") {chat_.hand(id,false,n); why="too many";}
+      push_desk("");                         // the place in the queue
+    } else help_end(id,"","gone");
   } else if (why.empty()&&type=="ask") {
     const std::string text=clean_message(str("text"),why);
     if (why.empty()) {
@@ -1234,6 +1260,12 @@ void core::lesson_end(const std::string&by) {
     auth_->audit(by,"class session \""+l.name+"\" ended");
     if (l.undo.is_object()) tpl_undo(l.undo);
   }
+}
+void core::help_end(const std::string&pc,const std::string&by,const char*st) {
+  const std::string to=st; cases::item o;
+  for (auto&i:help_.list(false)) if (pc.empty()||i.key==pc) help_.set(i.id,by,0,&to,nullptr,nullptr,now_ms(),o);
+  if (pc.empty()) chat_.lower_all(); else chat_.hand(pc,false,0);
+  if (!pc.empty()) push_desk("");
 }
 int core::pick_some(const json&j,std::vector<std::string>&ids,std::string&to) const {
   auto str=[&](const char*k){return j.contains(k)&&j[k].is_string()?j[k].get<std::string>():std::string();};
@@ -1870,7 +1902,7 @@ void core::load_tools(const json&j) {
 void core::set_chat(bool on) {
   {std::lock_guard<std::mutex> lock(mu_); chat_on_=on;}
   save_meta();
-  if (!on) chat_.lower_all();
+  if (!on) help_end("","server","gone");
   push_desk("");
 }
 json core::run_bookmark(const bookmark&b,const std::vector<std::string>&ids,const std::string&to,const std::string&by) {
@@ -3160,14 +3192,14 @@ static bool soon(const std::string&date,const std::string&time) {
 // who may do what: the lowest role for a path. what is not here is for administrators, so
 // something new is never open by accident. the same table is in README "Accounts ..."
 static int role_for(bool post,const std::string&path) {
-  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/files",TEACHER},{"/inventory",STAFF},{"/software",STAFF},{"/polls",TEACHER},{"/works",TEACHER},{"/lessons",TEACHER},{"/layout.json",TEACHER}};
+  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/files",TEACHER},{"/inventory",STAFF},{"/software",STAFF},{"/polls",TEACHER},{"/works",TEACHER},{"/people",TEACHER},{"/help",TEACHER},{"/incidents",STAFF},{"/lessons",TEACHER},{"/layout.json",TEACHER}};
   static const std::map<std::string,int> POST={
     {"/logout",TEACHER},{"/password",TEACHER},
     {"/watch",TEACHER},{"/unwatch",TEACHER},{"/thumbs",TEACHER},{"/control",TEACHER},{"/programs",TEACHER},
     {"/file",TEACHER},{"/file/data",TEACHER},{"/file/cancel",TEACHER},{"/wake",TEACHER},
     {"/chat/get",TEACHER},{"/chat/say",TEACHER},{"/chat/file",TEACHER},{"/chat/clear",TEACHER},{"/chat/on",TEACHER},{"/chat/hand",TEACHER},
     {"/look",STAFF},{"/software/item",ADMIN},{"/software/new",ADMIN},{"/software/data",ADMIN},{"/software/delete",ADMIN},{"/software/run",STAFF},{"/software/cancel",STAFF},{"/maint",STAFF},{"/bookmark",ADMIN},{"/bookmark/delete",ADMIN},{"/bookmark/run",TEACHER},{"/template",TEACHER},{"/template/delete",TEACHER},{"/inventory/get",STAFF},{"/inventory/find",STAFF},{"/lesson/start",TEACHER},{"/lesson/pause",TEACHER},{"/lesson/end",TEACHER},{"/lesson/get",TEACHER},{"/lesson/delete",TEACHER},
-    {"/shot",TEACHER},{"/shot/get",TEACHER},{"/shot/pic",TEACHER},{"/shot/end",TEACHER},{"/work",TEACHER},{"/work/get",TEACHER},{"/work/close",TEACHER},{"/work/remind",TEACHER},{"/work/file",TEACHER},{"/work/delete",TEACHER},
+    {"/help/get",TEACHER},{"/help/set",TEACHER},{"/incident",STAFF},{"/incident/get",STAFF},{"/incident/set",STAFF},{"/shot",TEACHER},{"/shot/get",TEACHER},{"/shot/pic",TEACHER},{"/shot/end",TEACHER},{"/work",TEACHER},{"/work/get",TEACHER},{"/work/close",TEACHER},{"/work/remind",TEACHER},{"/work/file",TEACHER},{"/work/delete",TEACHER},
     {"/poll",TEACHER},{"/poll/end",TEACHER},{"/poll/delete",TEACHER},
     {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
     {"/focus",TEACHER},{"/focus/run",TEACHER},{"/focus/delete",TEACHER},
@@ -4034,6 +4066,45 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     push_desk("");
     return reply(200,"OK",{{"ok",true}});
   }
+  if (!post&&u=="/people") {
+    // who can take care of something. only the names
+    json a=json::array();
+    for (const auto&x:auth_->accounts()) if (x.on) a.push_back({{"name",x.name},{"role",role_name(x.role)}});
+    return reply(200,"OK",{{"people",a}});
+  }
+  if (!post&&(u=="/help"||u=="/incidents")) {
+    json a=json::array();
+    for (auto&i:(u=="/help"?help_:inc_).list(true)) {a.push_back(case_json(i,false)); if (a.size()>=200) break;}
+    return reply(200,"OK",{{"ok",true},{"closed",a}});
+  }
+  if (post&&u=="/incident") {
+    cases::item i; std::string why,to;
+    i.title=clean_message(str("title"),why,120); std::replace(i.title.begin(),i.title.end(),'\n',' ');
+    if (!why.empty()) return reply(400,"Bad Request",{{"error",why=="empty message"?"no title":"too long"}});
+    if (!str("text").empty()) {i.text=clean_message(str("text"),why,1000); if (why.rfind("too long",0)==0) return reply(400,"Bad Request",{{"error","too long"}});}
+    if (j.contains("ids")&&!j["ids"].empty()&&pick_some(json{{"ids",j["ids"]}},i.pcs,to)) return reply(404,"Not Found",{{"error","unknown id"}});
+    i.kind="own"; i.by=who.name;
+    if (!inc_.add(i,now).empty()) return reply(409,"Conflict",{{"error","full"}});
+    auth_->audit(by,"incident \""+i.title+"\" created");
+    return reply(200,"OK",{{"ok",true},{"item",case_json(i,true)}});
+  }
+  if (post&&(u=="/help/get"||u=="/help/set"||u=="/incident/get"||u=="/incident/set")) {
+    const bool help=u[1]=='h'; cases&c=help?help_:inc_; cases::item i;
+    if (!c.get(str("id"),i)) return reply(404,"Not Found",{{"error","unknown"}});
+    if (u.compare(u.size()-3,3,"get")==0) return reply(200,"OK",{{"ok",true},{"item",case_json(i,true)}});
+    std::string note,no; const std::string st=str("st"),own=auth::clean_name(str("owner"));
+    if (!str("note").empty()) {note=clean_message(str("note"),no,1000); if (no.rfind("too long",0)==0) return reply(400,"Bad Request",{{"error","too long"}});}
+    const bool has=j.contains("owner")&&j["owner"].is_string();
+    if (has&&!own.empty()) {const auto v=auth_->accounts(); if (std::none_of(v.begin(),v.end(),[&](const auto&x){return x.on&&x.name==own&&(help||x.role>=STAFF);})&&own!=who.name) return reply(404,"Not Found",{{"error","unknown person"}});}
+    if (help&&!i.open()) return reply(409,"Conflict",{{"error","changed"},{"item",case_json(i,true)}});      // the student raises the hand again
+    const std::string r=c.set(i.id,who.name,j.contains("upd")&&j["upd"].is_number_integer()?j["upd"].get<int64_t>():0,st.empty()?nullptr:&st,has?&own:nullptr,note.empty()?nullptr:&note,now,i);
+    if (r=="changed") return reply(409,"Conflict",{{"error",r},{"item",case_json(i,true)}});
+    if (!r.empty()) return reply(r=="unknown"?404:400,"Error",{{"error",r}});
+    const std::string what=help?"help for "+i.key:"incident \""+(i.kind=="own"?i.title:i.kind+" in group "+i.title)+"\"";
+    if (!st.empty()||has) auth_->audit(by,what+": "+(st.empty()?"":i.st)+(has?std::string(st.empty()?"":", ")+(own.empty()?"nobody":own):""));
+    if (help) {if (!i.open()) chat_.hand(i.key,false,now); push_desk("");}
+    return reply(200,"OK",{{"ok",true},{"item",case_json(i,true)}});
+  }
   if (post&&u=="/shot") {
     std::vector<std::string> ids; std::string to;
     if (int st=pick_some(j,ids,to)) return reply(st,"Error",{{"error",st==400?"needs \"id\", \"ids\", \"group\" or \"all\"":"unknown"}});
@@ -4131,7 +4202,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     auth_->audit(by,std::string("messages from students ")+(on?"on":"off"));
     return reply(200,"OK",{{"ok",true}});
   }
-  if (post&&u=="/chat/hand"&&j.contains("all")&&j["all"]==true) {chat_.lower_all(); push_desk(""); return reply(200,"OK",{{"ok",true}});}
+  if (post&&u=="/chat/hand"&&j.contains("all")&&j["all"]==true) {help_end("",who.name,"done"); push_desk(""); return reply(200,"OK",{{"ok",true}});}
   if (post&&u.rfind("/chat/",0)==0) {
     const std::string id=str("id");
     {std::lock_guard<std::mutex> lock(mu_); if (!mah_.count(id)||removed_.count(id)) return reply(id.empty()?400:404,"Error",{{"error",id.empty()?"needs \"id\"":"unknown id"}});}
@@ -4163,7 +4234,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
       push_desk(id);
       return reply(200,"OK",{{"ok",true}});
     }
-    if (u=="/chat/hand") {chat_.hand(id,false,now); push_desk(id); return reply(200,"OK",{{"ok",true}});}
+    if (u=="/chat/hand") {help_end(id,who.name,"done"); push_desk(""); return reply(200,"OK",{{"ok",true}});}
   }
   if (post&&u=="/wake") {
     // turns computers on that are off: one ("id"), a group ("group") or all of them ("all")

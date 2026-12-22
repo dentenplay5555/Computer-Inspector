@@ -49,6 +49,8 @@ Status: `[x]` done, `[ ]` planned. [FEATURES.md](FEATURES.md) has every feature 
 - [x] Messages and files from students to the teacher, and raised hands
 - [x] Drawing on a student's screen
 - [x] Polls: a question to the students, with the answers counted live
+- [x] Assistance queue: raised hands with a question, a place in the queue, who helps, and a history
+- [x] Incidents: group alerts and own entries that somebody is assigned to, acknowledges, investigates and resolves
 - [x] Screenshots: of one computer, the selected ones or all, saved with name and time; the students can be told
 - [x] Assignments: students submit files with their name; who has submitted, a deadline, reminders, all files in one zip
 - [x] Focus mode: for a while, only the chosen programs and websites can be used
@@ -730,6 +732,33 @@ too soon, `501` the agent is too old, `502` failed on the computer (`why` says h
 `504` no answer. With `"ids": [...]`, `"group": "<group id>"` or `"all": true` instead of `"id"` the answer is
 `200` with `{"done": [ids], "failed": [{"id", "st", "why"}]}`, where `st` is one of the codes above, or `423` for the server's own computer, which is not shut down along with others.
 `"notext": [ids]` names computers that were locked but cannot show the message.
+
+### Assistance queue
+
+A raised hand is a request with a state: **waiting**, **assigned**, **being helped**, **resolved**. The queue is under Class
+activities; the first ones are also in the overview.
+
+- The student may write what the help is about. The student's page shows how many computers are before it, and then who will come.
+- "Take" and "Start helping" put your name on it. If somebody else was faster, you are told so and nothing is changed.
+- "Details" assigns it to another person, adds a note and shows what happened. "History" has the last 500, also as CSV with
+  the minutes until somebody began to help.
+- One request for each computer. It ends when it is resolved, when the student lowers the hand, or after 12 hours. It stays
+  when the computer or the server restarts.
+
+It works with agents from before this too, without the question and the place in the queue. The dashboard uses `GET /help`,
+`GET /people`, `POST /help/get` and `/help/set`. All roles may use it. File: `help.json`. Test: `tests/cases_test.py`.
+
+### Incidents
+
+For IT staff and administrators. Every group alert (offline, high load or high traffic together) becomes an incident:
+**new**, **acknowledged**, **being investigated**, **resolved**. "New incident" adds one of your own, for the selected computers.
+
+- Each has a person, notes and everything that happened with its time. A resolved one can be opened again.
+- When the cause ends, the incident says so and stays open: somebody should find out why. Only one that nobody took is
+  closed by itself, 10 minutes later. If the same alert comes back within a day, that one is opened again and counts how often.
+- All changes are in the timeline. The last 500 closed ones are kept, also as CSV.
+
+The dashboard uses `GET /incidents`, `POST /incident`, `/incident/get` and `/incident/set`. File: `incidents.json`.
 
 ### Screenshots
 
