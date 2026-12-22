@@ -784,7 +784,6 @@
     .ask fieldset { border: 0; margin: 14px 0 0; padding: 0; } .ask legend { padding: 0; font-size: 14px; font-weight: 600; } .ask fieldset > div { max-height: 170px; overflow-y: auto; }
     .ask .grow { flex: 1; } #bklist { margin-top: 8px; } #bkout pre { margin: 4px 0 0; padding: 8px 12px; max-height: 160px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
     #bkdlg { width: min(600px, calc(100vw - 32px)); } .l2 .st { min-width: 0; } .l2 .ltag { white-space: normal; min-width: 0; overflow-wrap: anywhere; }
-    .tile .l2 { flex-wrap: wrap; } .tile .l2 .st { flex: 1 1 150px; }
     #bkout > div { padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; } #bkstat:empty { display: none; }
     #sedlg { width: min(680px, calc(100vw - 32px)); margin-top: 10vh; } #sein { flex: 1; min-width: 0; min-height: 44px; } .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     #secats { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; } #secats button { min-height: 34px; padding: 4px 12px; border: 1px solid var(--off-line); border-radius: 8px; background: none; font-size: 14px; cursor: pointer; } #secats button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
@@ -2354,7 +2353,8 @@
   const inMaint = m => typeof m.maint === "string", maintTag = m => inMaint(m) ? `<span class="ltag"${m.maint ? ` data-tip="${esc(m.maint)}"` : ""}>${ICON.gear}${esc(t().mtTag)}</span>` : "";
   const lockTag = () => `<span class="ltag">${ICON.lock}${esc(t().lockTag)}</span>`;
   const handTag = m => chatOf(m.id).hand && online(m) ? `<span class="ltag htag">${ICON.hand}${esc(t().chTag)}</span>` : "";
-  const oddTag = m => oddOf(m) ? `<span class="ltag htag">${ICON.alert}${esc(t().abn)}</span>` : "";
+  // only the sign; its words when the mouse is on it (and for screen readers)
+  const oddTag = m => oddOf(m) ? `<span class="ltag htag" role="img" tabindex="0" aria-label="${esc(t().abn)}" data-tip="${esc(t().abn)}">${ICON.alert}</span>` : "";
   const stOf = m => STATES.includes(m.status) ? m.status : "offline";
   const stTag = m => `<span class="state ${stOf(m)}"><span class="dot"></span>${esc(t()[stOf(m)])}</span>`;
   const pickBox = m => `<label><input type="checkbox" data-key="pick:${esc(m.id)}" aria-label="${esc(t().pick(nm(m)))}"${picked.has(m.id) ? " checked" : ""}></label>`;
