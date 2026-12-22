@@ -26,7 +26,7 @@ behaves abnormally, so it can be checked.
  
 ## Features
  
-Status: `[x]` done, `[ ]` planned.
+Status: `[x]` done, `[ ]` planned. [FEATURES.md](FEATURES.md) has every feature with where it is, who may use it and on which systems.
  
 - [x] Read CPU / RAM / network statistics (Linux)
 - [x] Read CPU / RAM / network statistics (Windows)
