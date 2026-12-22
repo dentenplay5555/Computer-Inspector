@@ -13,6 +13,7 @@
 #include "agent/pin.hpp"
 #include "agent/receive.hpp"
 #include "common/filer.hpp"
+#include "common/safe.hpp"
 #include "common/updater.hpp"
 #include "common/build_mark.hpp"
 #include "common/exedir.hpp"
@@ -167,7 +168,7 @@ static void work() {
   Installer inst([&ws](const std::string&job,uint64_t at){ws.send(dump({{"type","sw_get"},{"job",job},{"at",at}}));},
     [&ws](const std::string&job,const std::string&why,const std::string&note){ws.send(dump({{"type","sw_done"},{"job",job},{"ok",why.empty()},{"why",why},{"note",note}}));});
   std::string nonce; std::atomic<bool> authed{false};
-  ws.setOnMessageCallback([&](const ix::WebSocketMessagePtr&msg){
+  const auto on_msg=[&](const ix::WebSocketMessagePtr&msg){
     if (msg->type==ix::WebSocketMessageType::Close||msg->type==ix::WebSocketMessageType::Error) {
       if (authed) std::cout<<"Disconnected"<<std::endl;
       authed=false; updater.lost(); stop_all(); // nobody is left who could see or end them
@@ -255,11 +256,13 @@ static void work() {
       else if (type=="term_ack") {{std::lock_guard<std::mutex> l(s->m); s->seen=std::min<uint64_t>(s->sent,s->seen+(uint64_t)std::max(num("n"),0));} s->cv.notify_all();}
       else if (type=="term_close") stop(s);
     }
-  });
+  };
+  ws.setOnMessageCallback([&](const ix::WebSocketMessagePtr&msg){safe("A message from the server",[&]{on_msg(msg);});});
   ws.start();
   for (int i=1;run;i++) {
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    if (i%5==0&&updater.tick(authed)) {fresh=true; break;}
+    if (i%5==0) safe("The update",[&]{if (updater.tick(authed)) fresh=true;});
+    if (fresh) break;
   }
   stop_all();
   for (int i=0;i<50&&alive;i++) std::this_thread::sleep_for(std::chrono::milliseconds(100));

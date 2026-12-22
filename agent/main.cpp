@@ -12,6 +12,8 @@
 #include "keystore.hpp"
 #include "autostart.hpp"
 #include "sound.hpp"
+#include "common/safe.hpp"
+#include "common/stream_proto.hpp"
 #include "stream.hpp"
 #include "desk.hpp"
 #include "lock.hpp"
@@ -329,7 +331,7 @@ int main(int argc, char *argv[]) {
     if (authed) ws.send(json{{"type","event"},{"kind",kind},{"what",what}}.dump(-1,' ',false,json::error_handler_t::replace));
   });
   if (!have_key) sk={pin,id,""};
-  ws.setOnMessageCallback([&](const ix::WebSocketMessagePtr& msg){
+  const auto on_msg=[&](const ix::WebSocketMessagePtr& msg){
     switch (msg->type) {
       case ix::WebSocketMessageType::Open:
         std::cout<<"Connected, signing in...\n";
@@ -530,17 +532,22 @@ int main(int argc, char *argv[]) {
         break;
       default: break;
     }
+  };
+  // whatever one message sets off, the agent stays: the teacher hears that it did not work
+  ws.setOnMessageCallback([&](const ix::WebSocketMessagePtr& msg){
+    if (safe("A message from the server",[&]{on_msg(msg);})||msg->type!=ix::WebSocketMessageType::Message||msg->binary) return;
+    const json m=json::parse(msg->str,nullptr,false);
+    if (m.is_object()&&m.contains("type")&&m["type"]=="control"&&m.contains("n")&&m["n"].is_number_unsigned()) safe("The answer",[&]{ws.send(json{{"type","control_ack"},{"n",m["n"]},{"ok",false},{"why","failed"}}.dump());});
   });
   ws.start();
   events.start();
-  col cor;
+  col cor; int told=0; json said; auto sent=std::chrono::steady_clock::now(),said_at=sent;
   auto seen=std::chrono::steady_clock::now();   // the server, while locked or blocking
   while (r) {
     std::this_thread::sleep_for(std::chrono::seconds(1));
     if (!r) break;
-    receiver.tick();
-    if (updater.tick(authed)) {fresh=true; break;}
-    stats rev=cor.st();
+    safe("Receiving files",[&]{receiver.tick();});
+    safe("The update",[&]{if (updater.tick(authed)) fresh=true;}); if (fresh) break;
     const auto now=std::chrono::steady_clock::now();
     if (authed||(!locked&&!blocker.on()&&!focus.on())) seen=now;
     else if (now-seen>std::chrono::minutes(5)) {
@@ -557,13 +564,18 @@ int main(int argc, char *argv[]) {
       }
       if (!why.empty()&&authed) ws.send(json{{"type","lock_state"},{"on",false},{"why",why}}.dump(-1,' ',false,json::error_handler_t::replace));
     }
-    if (!authed) continue;                // nothing counts before signing in
+    if (!authed) {told=0; said=json(); continue;}      // nothing counts before signing in
+    // every 3 s, the average of that time. a screen or a file on its way goes first, but never for longer than 10 s
+    if (told&&now-sent<std::chrono::milliseconds(told==1?900:2900)) continue;
+    if (told&&ws.bufferedAmount()>sp::BACKLOG_BAD&&now-sent<std::chrono::seconds(10)) continue;
+    told=std::min(told+1,3); sent=now;    // the first ones quickly: the computer has just come
+    const stats rev=cor.st();
     auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(); 
     json j; 
     j=rev;
     if (j.contains("cpu")&&j["cpu"].is_number()) streamer.cpu_pct=j["cpu"].get<double>();  // for the quality controller
     j["type"]="metrics"; j["id"]=id; j["os"]=osname; j["ts"]=ms;
-    {std::lock_guard<std::mutex> l(hm); if (health.is_object()) j["health"]=health;}
+    {std::lock_guard<std::mutex> l(hm); if (health.is_object()&&(health!=said||now-said_at>std::chrono::minutes(1))) {j["health"]=said=health; said_at=now;}}      // rarely another one
     try {
       std::string jd=j.dump(-1,' ',false,json::error_handler_t::replace);
       std::cout<<jd<<'\n';

@@ -100,6 +100,13 @@ a teacher refused, the log.
 - [ ] Windows: the lockout after wrong passwords, and deleting an account that is logged in
 - [ ] The dashboard used for a whole day: the logout after 30 minutes without use does not get in the way
 
+## Reports, congestion and failures
+
+Done (2026-12-22): `tests/robust_test.py` on macOS and Linux, `tests/scale_test.py` with 300 computers.
+
+- [ ] A whole class on Wi-Fi while several screens are watched: do the computers stay online
+- [ ] Windows: `robust_test.py` does not run there
+
 ## Network map
 
 Done (2026-12-22): `tests/topo_test.py`; the real report of the Mac, the Linux computer and the Windows VM.
