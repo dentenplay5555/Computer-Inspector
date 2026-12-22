@@ -300,6 +300,7 @@ add_executable(server
   server/chat.cpp
   server/poll.cpp
   server/lesson.cpp
+  server/works.cpp
   server/inventory.cpp
   server/software.cpp
   server/share.cpp
@@ -392,6 +393,7 @@ if (SERVER_GUI)
     server/chat.cpp
     server/poll.cpp
     server/lesson.cpp
+    server/works.cpp
   server/inventory.cpp
   server/software.cpp
   server/share.cpp

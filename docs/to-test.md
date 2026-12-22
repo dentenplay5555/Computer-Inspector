@@ -100,6 +100,17 @@ a teacher refused, the log.
 - [ ] Windows: the lockout after wrong passwords, and deleting an account that is logged in
 - [ ] The dashboard used for a whole day: the logout after 30 minutes without use does not get in the way
 
+## Assignments
+
+Done (2026-12-22): `tests/works_test.py` on macOS and Arch; server and agent on Windows 10 (a file in pieces, Thai names, replaced,
+deleted); the student's page and the dashboard in a browser with 14 virtual agents; the zip opened with unzip, Python and macOS.
+
+- [ ] The zip opened in Windows Explorer: are the Thai names right
+- [ ] The page opens by itself in a student's session on Windows and macOS (polls use the same way, there it worked)
+- [ ] A student chooses files with the real file window, also from a USB drive
+- [ ] A whole class submits large files at the same moment over Wi-Fi, and "Download all" with more than 1 GB
+- [ ] The reminder on a student's screen
+
 ## Polls
 
 Done (2026-12-21): a question to Windows 10, Arch (Hyprland, Firefox) and macOS at once; it opened by itself on Windows and

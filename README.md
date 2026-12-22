@@ -49,6 +49,7 @@ Status: `[x]` done, `[ ]` planned. [FEATURES.md](FEATURES.md) has every feature 
 - [x] Messages and files from students to the teacher, and raised hands
 - [x] Drawing on a student's screen
 - [x] Polls: a question to the students, with the answers counted live
+- [x] Assignments: students submit files with their name; who has submitted, a deadline, reminders, all files in one zip
 - [x] Focus mode: for a while, only the chosen programs and websites can be used
 - [x] Agents start by themselves when a student signs in, with one switch for all computers
 - [x] Updates for agents and helpers from the dashboard, with a way back when a new one fails
@@ -254,7 +255,7 @@ accounts**. As long as there is only one account, logging in asks for the passwo
 |---|---|---|---|
 | See the computers, their screens and history; full-resolution view with mouse and keyboard | yes | yes | yes |
 | Show the own screen to the students | yes | yes | yes |
-| Messages, files, locks, waking, shutdown and restart, focus mode, polls, groups, names, seat map | yes | yes | yes |
+| Messages, files, locks, waking, shutdown and restart, focus mode, polls, assignments, groups, names, seat map | yes | yes | yes |
 | Turn a block list that is there on or off | yes | yes | yes |
 | Make, change and delete block lists | no | yes | yes |
 | Plan shutdowns and restarts ahead; change or delete weekly ones | no | yes | yes |
@@ -385,7 +386,7 @@ The menu on the left has seven pages:
 |---|---|
 | **Overview** | how many computers are connected, what is going on in class, what needs attention, the newest events, and the actions for all computers |
 | **Computers** | every computer as a list, as screens or on the room map; groups; one computer's details |
-| **Class activities** | class sessions and templates, the teacher's screen, messages from students and raised hands, focus mode, polls |
+| **Class activities** | class sessions and templates, assignments, the teacher's screen, messages from students and raised hands, focus mode, polls |
 | **Access restrictions** | restricted programs and websites, the website filter |
 | **Power** | shut down, restart or wake, now or at a set time |
 | **Inventory**, **Software** | what the computers have, installing and removing programs (IT staff and administrators) |
@@ -736,6 +737,7 @@ resume it, end it. One runs at a time. The report then has
 
 - **attendance**: since when each computer was connected, for how long, how often and when it was disconnected, and which ones never came
 - raised hands, files that students sent, and the results of polls that ended during the session
+- its assignments: who submitted which file and when, and which computers did not
 - what teachers did: messages, locks, files, restrictions and the like, with time and name (the first 500)
 
 Time and disconnections count only while the session is not paused. A disconnection is a connection that ended, whether the
@@ -800,6 +802,30 @@ It is off until a teacher turns it on under "Messages from students".
 
 The dashboard uses `POST /chat/on`, `/chat/get`, `/chat/say`, `/chat/file`, `/chat/clear` and `/chat/hand`.
 `python3 tests/chat_test.py` tests it on macOS and Linux.
+
+### Assignments
+
+**Class activities**, **New assignment** collects work from all computers, a group or one computer: a title, instructions and,
+if wanted, a deadline. During a class session it can belong to it: it then closes when the session ends and is part of the report.
+
+- The page for submitting opens on the students' screens by itself, also while messages from students are off. A student enters
+  a name, chooses files and submits. The server knows computers, not people: the name is what the student wrote.
+- Students may submit more files, or again, until it is closed. A file replaces an older one only if the computer, the
+  student's name and the file's name are the same, so the next class at the same computer replaces nothing.
+- After the deadline files are still taken and marked as late, or with "Accept nothing after the deadline" it closes then.
+  A file whose upload began in time counts. A teacher can close it at any time and open it again.
+- **Submissions** shows live who has not submitted, and each file with computer, student and time. "Remind the others" sends
+  a message to the computers without a file. Computers under maintenance are not expected to submit.
+- **Download all** makes one zip with the files named `A-01 - Mali Dee - essay.docx` (the computer's name in the dashboard, the
+  student, the file) and the list as CSV. It is made in the browser: keep the window open until it is done.
+- **Limits:** 200 MB for a file, 20 files for each computer, 3.5 GB for an assignment, 20 GB and 100 assignments in all.
+- Files are kept in `assignments/` until a teacher deletes the assignment; nothing is removed by itself. They carry students'
+  names: delete them when they are no longer needed, and back the folder up if they matter. They are not checked for viruses.
+- Until it is closed, the page also shows the next user of the computer the names and file names that were submitted there.
+- Agents from before this, or with `--no-control`, do not have it; they are marked in the list.
+
+The dashboard uses `GET /works` and `POST /work`, `/work/get`, `/work/close`, `/work/remind`, `/work/file` and `/work/delete`.
+All roles may use them. `python3 tests/works_test.py` tests it on macOS and Linux, with `CI_PORT=8280` beside a running server.
 
 ### Polls
 

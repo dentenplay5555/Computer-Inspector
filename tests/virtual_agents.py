@@ -4,7 +4,7 @@
 Each virtual agent opens its own WebSocket to the server (like a real agent), says what it
 can do ("head") and sends a metrics message every second, in the same JSON format as
 agent/main.cpp. It answers the dashboard like a real one: made-up screens, messages, the
-lock, polls, files, programs, blocked programs, focus mode, shutdown and restart (it is
+lock, polls, assignments, files, programs, blocked programs, focus mode, shutdown and restart (it is
 back after 20 s). It only pretends: nothing on this computer is opened, locked or saved.
 What needs a real computer is refused: full resolution, control, the file manager, updates.
 
@@ -75,6 +75,7 @@ def screen(hue, wins, step, locked):
     return jpeg(px)
 
 # ---------- one virtual pc ----------
+STUDENTS = ["มะลิ ใจดี", "สมชาย รักเรียน", "Nok Srisuk", "Anan Chaiyo", "ปิติ มานะ"]
 PROGRAMS = {"windows": ["chrome", "winword", "excel", "powerpnt", "notepad", "mspaint"],
             "linux": ["firefox", "libreoffice", "gedit", "gimp", "krita", "nautilus"]}
 
@@ -92,6 +93,7 @@ class Pc(Agent):
     def offline(self):
         """What ends with the connection."""
         self.live, self.seq, self.shown, self.voted, self.chatted, self.n, self.todo = False, 0, None, "", False, 0, []
+        self.given, self.giving = set(), {}         # assignments seen; files on their way, by the request
 
     def put(self, m):
         self.ws.send(json.dumps(m))
@@ -107,7 +109,7 @@ class Pc(Agent):
         self.put({"type": "head", "id": self.aid, "os": self.os, "cpu_model": "Virtual CPU", "core": 4, "ram_tot_mb": 8192,
                   "thumb": True, "remote": False, "input": False, "draw": False,
                   "locked": self.locked, **({"lock_text": self.words} if self.locked else {}),
-                  "block": True, "focus": "", "fs": True, "files": True, "desk": True, "poll": True, "autostart": True, "look": True,
+                  "block": True, "focus": "", "fs": True, "files": True, "desk": True, "poll": True, "work": True, "autostart": True, "look": True,
                   "build": {"sha": hashlib.sha256(b"virtual agent").hexdigest(), "os": self.os, "arch": "x64", "why": "a virtual agent"},
                   **({"web_setup": self.web} if self.os == "windows" else {})})
 
@@ -167,6 +169,9 @@ class Pc(Agent):
             self.block = [x.lower().removesuffix(".exe") for x in m["apps"]]
             self.close_blocked()
         elif t == "desk": self.desk(m)
+        elif t == "ask_ack" and m["n"] in self.giving:       # the server takes the file: here it is
+            data = self.giving.pop(m["n"])
+            if m.get("ok"): self.ws.send_bin(b"S" + struct.pack(">Q", 0) + m["f"].encode() + struct.pack(">Q", 0) + data)
         elif t == "files":
             for f in m["list"]:
                 self.later(self.rnd.uniform(1, 4), lambda f=f: self.put({"type": "file_done", "f": f["f"], "ok": True, "why": "", "name": f["name"]}))
@@ -184,10 +189,19 @@ class Pc(Agent):
         if p and p["open"] and p["mine"] < 0 and p["id"] != self.voted:
             self.voted = p["id"]
             self.later(self.rnd.uniform(2, 15), lambda: self.ask({"type": "vote", "p": p["id"], "i": self.rnd.randrange(len(p["opts"]))}))
+        for w in m.get("works") or []:
+            if w["id"] in self.given: continue
+            self.given.add(w["id"])
+            if not w["files"] and self.rnd.random() < .75: self.later(self.rnd.uniform(2, 20), lambda w=w: self.hand_in(w))
         if m.get("chat") and not self.chatted:
             self.chatted = True
             if self.role == "hand" and not m.get("hand"): self.later(3, lambda: self.ask({"type": "hand", "on": True}))
             if self.role == "write" and not m.get("msgs"): self.later(5, lambda: self.ask({"type": "ask", "text": "ขออนุญาตสอบถามเรื่องการบ้านค่ะ / May I ask about the homework?"}))
+
+    def hand_in(self, w):
+        who, data = self.rnd.choice(STUDENTS), f"{w['title']}\n{self.aid}\n".encode() * self.rnd.randint(1, 4000)
+        self.giving[self.n + 1] = data
+        self.ask({"type": "hand_in", "w": w["id"], "student": who, "name": self.rnd.choice(["report.docx", "งาน.pdf", "answers.txt"]), "size": len(data)})
 
     def control(self, m):
         a, text, why, more, end = m.get("action"), m.get("text", ""), "", {}, None

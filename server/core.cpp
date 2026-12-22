@@ -432,6 +432,7 @@ bool core::start(std::string&err) {
   ups_.open(exe_dir()+"/updates");
   chat_.open(exe_dir()+"/student-messages");
   polls_.open(exe_dir()+"/polls.json");
+  works_.open(exe_dir()+"/assignments");
   lessons_.open(exe_dir()+"/lessons.json");
   inv_.open(exe_dir()+"/inventory.json");
   sw_.open(std::filesystem::u8path(exe_dir()));
@@ -615,6 +616,7 @@ void core::loop() {
     thumb_tick(tick);
     upd_tick();
     if (tick%60==0) chat_.tick(now_ms());
+    if (works_.tick(now_ms())) push_desk("");  // a deadline
     {
       std::vector<std::string> over;
       {std::lock_guard<std::mutex> lock(mu_); for (auto&f:focus_) if (f.until&&f.until<=now_ms()) {f.until=0; over.push_back(f.name);}}
@@ -670,6 +672,9 @@ void core::loop() {
         for (auto&f:focus_lists()) sn["focus"].push_back({{"id",f.id},{"name",f.name},{"kind",f.kind},{"target",f.target},{"apps",f.apps},{"sites",f.sites},{"mins",f.mins},{"on",f.until!=0},{"until",f.until==focus_list::FOREVER?0:f.until}});
         const auto v=polls_.list();
         sn["polls"]={{"n",v.size()},{"last",v.empty()?json():poll_json(v[0])}};
+        const auto ws=works_.list(); json wo=json::array();
+        for (auto&w:ws) if (w.open(now_ms())) wo.push_back(work_json(w,false));
+        sn["works"]={{"n",ws.size()},{"open",wo}};
       }
       json teach=json::array();
       {
@@ -1113,21 +1118,32 @@ void core::file_result(const outbox::file&f) {
 void core::push_desk(const std::string&only) {
   std::vector<std::shared_ptr<ix::WebSocket>> all;
   if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
-  struct one {std::shared_ptr<ix::WebSocket> ws; std::string id; bool asked;};
+  struct one {std::shared_ptr<ix::WebSocket> ws; std::string id; bool asked; json works;};
   std::vector<one> to;
   bool on;
   question p; const bool up=polls_.last(p)&&p.live(now_ms());
+  auto wl=works_.list();
+  wl.erase(std::remove_if(wl.begin(),wl.end(),[](const works::work&w){return !w.open(now_ms());}),wl.end());
+  auto mine=[&](const std::string&id) {      // with mu_
+    json a=json::array();
+    for (auto&w:wl) if (in_to(w.kind,w.target,id)) {
+      json f=json::array();
+      for (auto&x:w.files) if (x.pc==id) f.push_back({{"student",x.student},{"name",x.name},{"size",x.size},{"at",x.at},{"late",x.late}});
+      a.push_back({{"id",w.id},{"title",w.title},{"text",w.text},{"at",w.at},{"due",w.due},{"hard",w.hard},{"files",f}});
+    }
+    return a;
+  };
   {
     std::lock_guard<std::mutex> lock(mu_);
     on=chat_on_;
     for (const auto&c:all) {
       auto it=conns_.find(c.get());
-      if (it!=conns_.end()&&it->second.authed&&it->second.desk&&(only.empty()||it->second.id==only)&&!removed_.count(it->second.id)) to.push_back({c,it->second.id,up&&it->second.poll&&in_poll(p,it->second.id)});
+      if (it!=conns_.end()&&it->second.authed&&it->second.desk&&(only.empty()||it->second.id==only)&&!removed_.count(it->second.id)) to.push_back({c,it->second.id,up&&it->second.poll&&in_poll(p,it->second.id),it->second.work?mine(it->second.id):json::array()});
     }
   }
   const auto sums=on?chat_.sums():std::map<std::string,chat::info>();
-  for (auto&[ws,id,asked]:to) {
-    json m={{"type","desk"},{"on",on||asked},{"chat",on}};
+  for (auto&[ws,id,asked,works]:to) {
+    json m={{"type","desk"},{"on",on||asked||!works.empty()},{"chat",on},{"works",works}};
     if (asked) {
       auto mine=p.votes.find(id);
       m["poll"]={{"id",p.id},{"q",p.q},{"opts",p.opts},{"open",!p.ended},{"mine",mine==p.votes.end()?-1:mine->second}};
@@ -1194,15 +1210,73 @@ void core::lesson_end(const std::string&by) {
   lesson l; question p;
   if (!lessons_.running(l)) return;
   if (polls_.last(p)&&!p.ended&&p.at>=l.start) lessons_.poll(now_ms(),p.q,p.opts,p.sums());      // still open: as it is now
+  {
+    json a=json::array(); works::work x;
+    for (auto&w:works_.list()) if (w.lesson==l.id) {
+      if (w.open(now_ms())&&works_.close(w.id,true,now_ms(),x)) auth_->audit(by,"assignment \""+w.title+"\" closed with its class session");
+      json f=json::array();
+      for (auto&y:w.files) f.push_back({{"pc",y.pc},{"student",y.student},{"name",y.name},{"size",y.size},{"at",y.at},{"late",y.late}});
+      a.push_back({{"title",w.title},{"at",w.at},{"due",w.due},{"files",f},{"missing",work_missing(w)}});
+    }
+    if (!a.empty()) {lessons_.works(a); push_desk("");}
+  }
   if (lessons_.end(now_ms(),l)) {
     auth_->audit(by,"class session \""+l.name+"\" ended");
     if (l.undo.is_object()) tpl_undo(l.undo);
   }
 }
-bool core::in_poll(const question&p,const std::string&id) const {
-  if (p.kind=="all") return true;
-  if (p.kind=="pc") return p.target==id;
-  for (auto&g:groups_) if (g.id==p.target) return std::find(g.ids.begin(),g.ids.end(),id)!=g.ids.end();
+std::vector<std::string> core::work_missing(const works::work&w) const {
+  std::vector<std::string> ids,r; std::string who;
+  pick(w.kind,w.target,ids,who);             // a group that was deleted: nobody
+  for (auto&id:ids) if (std::none_of(w.files.begin(),w.files.end(),[&](const works::file&x){return x.pc==id;})) r.push_back(id);
+  return r;
+}
+json core::work_json(const works::work&w,bool all) {
+  std::set<std::string> got; int late=0;
+  for (auto&x:w.files) {got.insert(x.pc); late+=x.late;}
+  const auto miss=work_missing(w);
+  json j={{"id",w.id},{"title",w.title},{"text",w.text},{"kind",w.kind},{"target",w.target},{"to",w.to},{"by",w.by},{"lesson",w.lesson},{"at",w.at},{"due",w.due},{"hard",w.hard},{"ended",w.ended},
+    {"open",w.open(now_ms())},{"got",got.size()},{"of",got.size()+miss.size()},{"n",w.files.size()},{"late",late}};
+  if (!all) return j;
+  j["files"]=json::array();
+  for (auto&x:w.files) j["files"].push_back({{"f",x.f},{"pc",x.pc},{"student",x.student},{"name",x.name},{"size",x.size},{"at",x.at},{"late",x.late}});
+  j["missing"]=miss; j["old"]=j["off"]=json::array();      // old: their agent does not know assignments, or runs with --no-control
+  std::lock_guard<std::mutex> lock(mu_);
+  for (auto&id:miss) {
+    bool on=false,can=false;
+    for (auto&[c,x]:conns_) if (x.authed&&!x.helper&&x.id==id) {on=true; can=x.work;}
+    if (!on) j["off"].push_back(id); else if (!can) j["old"].push_back(id);
+  }
+  return j;
+}
+void core::work_msg(ix::WebSocket&ws,const json&j) {
+  if (!j.contains("n")||!j["n"].is_number_unsigned()) return;
+  auto str=[&](const char*k){return j.contains(k)&&j[k].is_string()?j[k].get<std::string>():std::string();};
+  std::string id,why,f; const int64_t n=now_ms();
+  works::work w; const bool any=works_.get(str("w"),w);
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto it=conns_.find(&ws);
+    if (it==conns_.end()||!it->second.authed||it->second.helper) return;
+    conn&c=it->second; id=c.id;
+    if (n-c.ask_at>60000) {c.ask_at=n; c.asks=0;}
+    if (!any||!w.open(n)||removed_.count(id)||!in_to(w.kind,w.target,id)) why="work closed";
+    else if (++c.asks>30) why="too many";
+  }
+  // the name becomes part of a file's name later
+  std::string bad,student=clean_message(str("student"),bad,60);
+  for (char&c:student) if (c=='\n') c=' '; else if (c=='/'||c=='\\') c='_';
+  if (bad.empty()) student=fp::safe_name(student);
+  if (why.empty()&&(!bad.empty()||student.empty())) why="student";
+  if (why.empty()) why=j.contains("size")&&j["size"].is_number_unsigned()?works_.begin(w.id,id,student,str("name"),j["size"].get<uint64_t>(),n,f):"size";
+  json a={{"type","ask_ack"},{"n",j["n"]},{"ok",why.empty()},{"f",f}};
+  if (!why.empty()) a["why"]=why;
+  ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));
+}
+bool core::in_to(const std::string&kind,const std::string&target,const std::string&id) const {
+  if (kind=="all") return true;
+  if (kind=="pc") return target==id;
+  for (auto&g:groups_) if (g.id==target) return std::find(g.ids.begin(),g.ids.end(),id)!=g.ids.end();
   return false;
 }
 json core::poll_json(const question&p) {
@@ -1237,14 +1311,26 @@ void core::chat_piece(ix::WebSocket&ws,const std::string&b) {
   if (b.size()<34||b.size()>33+1024*1024) return;
   uint64_t n=0,at=0,have=0;
   for (size_t i=0;i<8;i++) {n=n<<8|(unsigned char)b[1+i]; at=at<<8|(unsigned char)b[25+i];}
-  std::string id,ip,why; chat::entry done;
+  std::string id,ip,why; chat::entry done; bool chat_ok;
   {
     std::lock_guard<std::mutex> lock(mu_);
     auto it=conns_.find(&ws);
     if (it==conns_.end()||!it->second.authed||it->second.helper) return;
     id=it->second.id; ip=it->second.ip;
-    if (!chat_on_||removed_.count(id)) why="off";
+    chat_ok=chat_on_&&!removed_.count(id);
   }
+  if (const std::string f=b.substr(9,16);works_.loading(id,f)) {      // for an assignment
+    works::file x; works::work w;
+    why=works_.piece(id,f,at,b.substr(33),now_ms(),have,x,w);
+    json a={{"type","ask_ack"},{"n",n},{"ok",why.empty()},{"have",have}};
+    if (!why.empty()) a["why"]=why;
+    ws.send(a.dump());
+    if (x.f.empty()) return;
+    auth_->audit(ip,"assignment \""+w.title+"\": \""+x.name+"\" ("+size_say(x.size)+") from "+id+", "+x.student+(x.late?", late":""));
+    push_desk(id);
+    return;
+  }
+  if (!chat_ok) why="off";
   if (why.empty()) why=chat_.piece(id,b.substr(9,16),at,b.substr(33),now_ms(),have,done);
   json a={{"type","ask_ack"},{"n",n},{"ok",why.empty()},{"have",have}};
   if (!why.empty()) a["why"]=why;
@@ -2194,7 +2280,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
         }
       }
       upd_head(ws,j);
-      {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()) {it->second.desk=j.contains("desk")&&j["desk"]==true; it->second.look=j.contains("look")&&j["look"]==true; it->second.show=j.contains("show")&&j["show"]==true; it->second.poll=j.contains("poll")&&j["poll"]==true;
+      {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()) {it->second.desk=j.contains("desk")&&j["desk"]==true; it->second.look=j.contains("look")&&j["look"]==true; it->second.show=j.contains("show")&&j["show"]==true; it->second.poll=j.contains("poll")&&j["poll"]==true; it->second.work=j.contains("work")&&j["work"]==true;
         const bool can=j.contains("autostart")&&j["autostart"]==true;
         if (it!=conns_.end()) it->second.autostart=can;
         if (can) {if (starts_[c.id].old) starts_.erase(c.id);} else {starts_[c.id]={}; starts_[c.id].old=true;}}}
@@ -2328,6 +2414,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
     else if (type=="update_get"||type=="update_done") upd_msg(ws,type,j);
     else if (type=="ask"||type=="ask_file"||type=="hand") chat_msg(ws,ip,type,j);
     else if (type=="vote") poll_vote(ws,j);
+    else if (type=="hand_in") work_msg(ws,j);
     else if (type=="autostart") {
       std::string note,why=clean_message(str("why"),note);
       if (why.size()>300) why.resize(300);
@@ -3023,13 +3110,14 @@ static bool soon(const std::string&date,const std::string&time) {
 // who may do what: the lowest role for a path. what is not here is for administrators, so
 // something new is never open by accident. the same table is in README "Accounts ..."
 static int role_for(bool post,const std::string&path) {
-  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/files",TEACHER},{"/inventory",STAFF},{"/software",STAFF},{"/polls",TEACHER},{"/lessons",TEACHER},{"/layout.json",TEACHER}};
+  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/files",TEACHER},{"/inventory",STAFF},{"/software",STAFF},{"/polls",TEACHER},{"/works",TEACHER},{"/lessons",TEACHER},{"/layout.json",TEACHER}};
   static const std::map<std::string,int> POST={
     {"/logout",TEACHER},{"/password",TEACHER},
     {"/watch",TEACHER},{"/unwatch",TEACHER},{"/thumbs",TEACHER},{"/control",TEACHER},{"/programs",TEACHER},
     {"/file",TEACHER},{"/file/data",TEACHER},{"/file/cancel",TEACHER},{"/wake",TEACHER},
     {"/chat/get",TEACHER},{"/chat/say",TEACHER},{"/chat/file",TEACHER},{"/chat/clear",TEACHER},{"/chat/on",TEACHER},{"/chat/hand",TEACHER},
     {"/look",STAFF},{"/software/item",ADMIN},{"/software/new",ADMIN},{"/software/data",ADMIN},{"/software/delete",ADMIN},{"/software/run",STAFF},{"/software/cancel",STAFF},{"/maint",STAFF},{"/bookmark",ADMIN},{"/bookmark/delete",ADMIN},{"/bookmark/run",TEACHER},{"/template",TEACHER},{"/template/delete",TEACHER},{"/inventory/get",STAFF},{"/inventory/find",STAFF},{"/lesson/start",TEACHER},{"/lesson/pause",TEACHER},{"/lesson/end",TEACHER},{"/lesson/get",TEACHER},{"/lesson/delete",TEACHER},
+    {"/work",TEACHER},{"/work/get",TEACHER},{"/work/close",TEACHER},{"/work/remind",TEACHER},{"/work/file",TEACHER},{"/work/delete",TEACHER},
     {"/poll",TEACHER},{"/poll/end",TEACHER},{"/poll/delete",TEACHER},
     {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
     {"/focus",TEACHER},{"/focus/run",TEACHER},{"/focus/delete",TEACHER},
@@ -3895,6 +3983,72 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     if (lesson l;u=="/poll/end"&&lessons_.running(l)&&p.at>=l.start) lessons_.poll(now,p.q,p.opts,p.sums());
     push_desk("");
     return reply(200,"OK",{{"ok",true}});
+  }
+  if (!post&&u=="/works") {
+    json a=json::array();
+    for (auto&w:works_.list()) a.push_back(work_json(w,false));
+    return reply(200,"OK",{{"ok",true},{"works",a}});
+  }
+  if (post&&u=="/work") {
+    // for one computer ("id"), a group ("group") or all of them ("all"). "date" and "time": the deadline
+    works::work w; std::string why; std::vector<std::string> ids;
+    const std::string id=str("id"),gid=str("group");
+    const bool all=j.contains("all")&&j["all"]==true;
+    if (id.empty()&&gid.empty()&&!all) return reply(400,"Bad Request",{{"error","needs \"title\", and \"id\", \"group\" or \"all\""}});
+    w.kind=!id.empty()?"pc":all?"all":"group"; w.target=!id.empty()?id:all?"":gid;
+    if (!pick(w.kind,w.target,ids,w.to)) return reply(404,"Not Found",{{"error","unknown group"}});
+    if (!id.empty()) {std::lock_guard<std::mutex> lock(mu_); if (!mah_.count(id)||removed_.count(id)) return reply(404,"Not Found",{{"error","unknown id"}});}
+    w.title=clean_message(str("title"),why,100); std::replace(w.title.begin(),w.title.end(),'\n',' ');
+    if (!why.empty()) return reply(400,"Bad Request",{{"error",why=="empty message"?"no title":"too long"}});
+    if (!str("text").empty()) {w.text=clean_message(str("text"),why,1000); if (why.rfind("too long",0)==0) return reply(400,"Bad Request",{{"error","too long"}});}
+    if (!str("date").empty()) {
+      std::tm tm{}; std::istringstream in(str("date")+" "+str("time")); in>>std::get_time(&tm,"%Y-%m-%d %H:%M"); tm.tm_isdst=-1;
+      const std::time_t t=in.fail()?(std::time_t)-1:std::mktime(&tm);
+      if (t==(std::time_t)-1||(w.due=(int64_t)t*1000)<=now) return reply(400,"Bad Request",{{"error","bad time"}});
+      w.hard=j.contains("hard")&&j["hard"]==true;
+    }
+    if (lesson l;j.contains("lesson")&&j["lesson"]==true) {if (!lessons_.running(l)) return reply(409,"Conflict",{{"error","no session"}}); w.lesson=l.id;}
+    w.id=rand_hex(8); w.by=who.name; w.at=now;
+    if (!works_.add(w)) return reply(409,"Conflict",{{"error","full"}});
+    auth_->audit(by,"assignment for "+w.to+": \""+w.title+"\"");
+    push_desk("");
+    return reply(200,"OK",{{"ok",true},{"work",work_json(w,true)}});
+  }
+  if (post&&u.rfind("/work/",0)==0) {
+    works::work w;
+    if (!works_.get(str("id"),w)) return reply(404,"Not Found",{{"error","unknown"}});
+    if (u=="/work/get") return reply(200,"OK",{{"ok",true},{"work",work_json(w,true)}});
+    if (u=="/work/close") {
+      if (!j.contains("on")||!j["on"].is_boolean()) return reply(400,"Bad Request",{{"error","needs \"on\""}});
+      const bool on=j["on"].get<bool>();
+      if (!works_.close(w.id,on,now,w)) return reply(404,"Not Found",{{"error","unknown"}});
+      auth_->audit(by,"assignment \""+w.title+"\" "+(on?"closed":"opened again"));
+      push_desk("");
+      return reply(200,"OK",{{"ok",true},{"work",work_json(w,true)}});
+    }
+    if (u=="/work/delete") {
+      if (!works_.drop(w.id,w)) return reply(404,"Not Found",{{"error","unknown"}});
+      auth_->audit(by,"assignment \""+w.title+"\" deleted with "+std::to_string(w.files.size())+(w.files.size()==1?" file":" files"));
+      push_desk("");
+      return reply(200,"OK",{{"ok",true}});
+    }
+    if (u=="/work/remind") {
+      if (!w.open(now)) return reply(409,"Conflict",{{"error","closed"}});
+      const auto ids=work_missing(w); int sent=0;
+      for (auto&r:control(ids,"message","กรุณาส่งงาน: "+w.title+"\nPlease submit your assignment: "+w.title)) sent+=r.st==200;
+      auth_->audit(by,"reminder of assignment \""+w.title+"\" to "+std::to_string(sent)+" of "+std::to_string(ids.size())+" computers without a file");
+      return reply(200,"OK",{{"ok",true},{"sent",sent},{"of",ids.size()}});
+    }
+    if (u=="/work/file") {
+      if (!j.contains("at")||!j["at"].is_number_unsigned()) return reply(400,"Bad Request",{{"error","needs \"at\""}});
+      std::string d; works::file x; const uint64_t at=j["at"].get<uint64_t>();
+      if (!works_.read(w.id,str("f"),at,4*1024*1024,d,x,w)) return reply(404,"Not Found",{{"error","unknown"}});
+      bool say=false;                        // once for all files of an assignment, not once for each
+      {std::lock_guard<std::mutex> lock(mu_); int64_t&last=work_log_[who.name+" "+w.id]; if (!last||now-last>600000) {last=now; say=true;}}
+      if (say) auth_->audit(by,"files of assignment \""+w.title+"\" downloaded");
+      head["Content-Type"]="application/octet-stream"; head["X-Size"]=std::to_string(x.size);
+      return std::make_shared<ix::HttpResponse>(200,"OK",ix::HttpErrorCode::Ok,head,d);
+    }
   }
   if (post&&u=="/chat/on") {
     if (!j.contains("on")||!j["on"].is_boolean()) return reply(400,"Bad Request",{{"error","needs \"on\""}});

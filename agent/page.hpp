@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 namespace ix {class HttpServer; struct HttpRequest; struct HttpResponse;}
 // the student's page (README "Student messages", "Polls"): writing to the teacher, sending files,
@@ -23,8 +24,9 @@ private:
   nlohmann::json ask(nlohmann::json m,const std::string*piece=nullptr);    // sends and waits; "why" when it did not work
   void open();
   void close();
-  void shortcut(bool on);
+  void shortcut(bool on,bool tell);          // tell: that messages may be sent, when it is new
   void icon();                               // in the notification area
+  std::set<std::string> given_;              // the assignments that were shown
   std::string asked_;                        // the last poll that was shown
   std::function<void(const std::string&)> text_,bin_;
   std::mutex life_;                          // opening and closing

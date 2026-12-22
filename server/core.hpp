@@ -25,6 +25,7 @@
 #include "updates.hpp"
 #include "chat.hpp"
 #include "poll.hpp"
+#include "works.hpp"
 #include "lesson.hpp"
 #include "inventory.hpp"
 #include "software.hpp"
@@ -224,7 +225,7 @@ private:
   void send_stream(const std::string&id,bool on,int fps,int q,int w);  // call without mu_
   // tries: sign-in attempts on this connection; one that has not signed in after 10 s is closed
   struct prog {std::string sha,os,arch,why;};   // a program that can be updated. why: what is in the way
-  struct conn {bool show=false,look=false,sw=false; std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false,svc=false; prog self; std::string side; bool desk=false,poll=false,focus=false; int64_t ask_at=0; int asks=0; bool autostart=false;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager. svc: a helper that knows the services
+  struct conn {bool show=false,look=false,sw=false; std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false,svc=false; prog self; std::string side; bool desk=false,poll=false,work=false,focus=false; int64_t ask_at=0; int asks=0; bool autostart=false;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager. svc: a helper that knows the services
   std::map<const void*,conn> conns_;  // agent connections, guarded by mu_
   std::unique_ptr<agent_keys> keys_;  // agents.json; has its own lock
   std::unique_ptr<auth> auth_;        // auth.json, sessions, audit.log; has its own lock
@@ -313,7 +314,13 @@ private:
   lessons lessons_;                          // its own lock
   void lesson_tick(const std::map<std::string,bool>&up);   // without mu_
   void lesson_end(const std::string&by);
-  bool in_poll(const question&p,const std::string&id) const;   // with mu_
+  bool in_poll(const question&p,const std::string&id) const {return in_to(p.kind,p.target,id);}   // with mu_
+  bool in_to(const std::string&kind,const std::string&target,const std::string&id) const;         // the same
+  works works_;                              // assignments; its own lock
+  std::map<std::string,int64_t> work_log_;   // "<user> <assignment>" -> its files were downloaded, last logged. guarded by mu_
+  nlohmann::json work_json(const works::work&w,bool all);    // for the dashboard. without mu_
+  std::vector<std::string> work_missing(const works::work&w) const;    // the computers without a file. without mu_
+  void work_msg(ix::WebSocket&ws,const nlohmann::json&j);
   nlohmann::json poll_json(const question&p);    // for the dashboard. without mu_
   void poll_vote(ix::WebSocket&ws,const nlohmann::json&j);
   bool chat_on_=false;                       // guarded by mu_, saved

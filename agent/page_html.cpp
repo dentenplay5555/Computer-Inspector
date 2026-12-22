@@ -44,6 +44,16 @@ const char*const PAGE_HTML=R"HTML(<!DOCTYPE html>
   #opts p { margin: 0; overflow-wrap: anywhere; }
   #pstat { margin: 12px 0 0; }
   #pstat.bad { color: var(--crit); }
+  #works { padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  #works h2 { margin: 0 0 12px; font-size: 20px; line-height: 1.4; }
+  #works h3 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+  #works input[type="text"] { width: 100%; min-height: 44px; margin-top: 4px; padding: 8px 12px; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; }
+  #works input[aria-invalid="true"] { border-color: var(--crit); }
+  .work { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .work p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .work ul { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+  .work .late, #wstat.bad { color: var(--crit); }
+  #wstat { margin: 12px 0 0; }
   .small { display: block; font-size: 14px; color: var(--muted); }
   label { font-weight: 600; }
   textarea { width: 100%; min-height: 84px; margin-top: 4px; padding: 10px 12px; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; resize: vertical; }
@@ -60,6 +70,15 @@ const char*const PAGE_HTML=R"HTML(<!DOCTYPE html>
     <h2 id="pq"></h2>
     <div id="opts" role="group" aria-labelledby="pq"></div>
     <p id="pstat" role="status"></p>
+  </section>
+  <section id="works" aria-labelledby="wh" hidden>
+    <h2 id="wh"></h2>
+    <label for="student" id="studentl"></label>
+    <input type="text" id="student" maxlength="60" autocomplete="off" aria-describedby="wnote">
+    <span class="small" id="wnote"></span>
+    <div id="wlist"></div>
+    <p id="wstat" role="status"></p>
+    <input type="file" id="wpick" multiple hidden>
   </section>
   <button type="button" class="btn" id="hand" aria-pressed="false"></button>
   <ul id="list" tabindex="0" aria-live="polite"></ul>
@@ -80,12 +99,14 @@ const char*const PAGE_HTML=R"HTML(<!DOCTYPE html>
 R"HTML(<script>
 "use strict";
 const TXT = {
-  th: { title: "สอบถามคุณครู", ask: "คำถามจากคุณครู", pick: "กรุณาเลือกหนึ่งคำตอบ คุณครูสามารถดูคำตอบของเครื่องนี้ได้", got: "คุณครูได้รับคำตอบแล้ว สามารถเปลี่ยนคำตอบได้จนกว่าจะปิดรับคำตอบ", over: "ปิดรับคำตอบแล้ว", res: (n, p) => `${n} คน (${p}%)`, mine: "คำตอบของคุณ", lang: "EN", langL: "Change to English", up: "ยกมือ", down: "กำลังยกมืออยู่ กดเพื่อนำมือลง", write: "ส่งข้อความถึงคุณครู", send: "ส่ง", file: "ส่งไฟล์", teacher: "คุณครู", you: "คุณ", none: "ยังไม่มีข้อความ",
+  th: { title: "สอบถามคุณครู", ask: "คำถามจากคุณครู", pick: "กรุณาเลือกหนึ่งคำตอบ คุณครูสามารถดูคำตอบของเครื่องนี้ได้", got: "คุณครูได้รับคำตอบแล้ว สามารถเปลี่ยนคำตอบได้จนกว่าจะปิดรับคำตอบ", over: "ปิดรับคำตอบแล้ว", res: (n, p) => `${n} คน (${p}%)`, mine: "คำตอบของคุณ", lang: "EN", langL: "Change to English",
+    work: "งานที่ได้รับมอบหมาย", name: "ชื่อและนามสกุลของนักเรียน", note: "คุณครูจะได้รับชื่อ ไฟล์ และเวลาที่ส่ง ผู้ใช้เครื่องคนถัดไปจะเห็นชื่อและชื่อไฟล์ที่ส่งแล้วจนกว่าจะปิดรับงาน", due: d => `กำหนดส่ง ${d}`, hard: "ไม่รับงานหลังกำหนด", past: "เลยกำหนดส่งแล้ว งานที่ส่งขณะนี้จะถูกบันทึกว่าส่งช้า", hand: "เลือกไฟล์และส่งงาน", again: "ส่งไฟล์เพิ่มเติมหรือส่งใหม่", re: "ไฟล์ชื่อเดิมจะแทนที่ไฟล์ที่ส่งไว้ก่อนหน้า", done: "ส่งแล้ว", late: "ส่งช้า", up: "ยกมือ", down: "กำลังยกมืออยู่ กดเพื่อนำมือลง", write: "ส่งข้อความถึงคุณครู", send: "ส่ง", file: "ส่งไฟล์", teacher: "คุณครู", you: "คุณ", none: "ยังไม่มีข้อความ",
     hint: "คุณครูทุกท่านที่ดูแลห้องนี้สามารถอ่านข้อความและทราบว่าส่งจากเครื่องนี้ ผู้ใช้เครื่องคนถัดไปจะเห็นข้อความเช่นกัน กรุณาอย่าระบุรหัสผ่าน", offline: "ไม่ได้เชื่อมต่อกับคุณครู", gone: "คุณครูปิดหน้านี้แล้ว หรือโปรแกรมหยุดทำงาน", sending: (n, p) => `กำลังส่ง ${n} ${p}%`, sent: "ส่งเรียบร้อยแล้ว", sentFile: n => `ส่ง ${n} เรียบร้อยแล้ว`,
-    why: { offline: "ไม่ได้เชื่อมต่อกับคุณครู", "no answer": "คุณครูไม่ได้รับข้อมูล กรุณาลองอีกครั้ง", closed: "ปิดรับคำตอบแล้ว", off: "คุณครูปิดรับข้อความแล้ว", "too many": "ส่งบ่อยเกินไป กรุณารอสักครู่", "empty message": "กรุณาระบุข้อความ", size: "ไฟล์ว่างเปล่าหรือมีขนาดเกิน 200 MB", name: "ชื่อไฟล์ไม่ถูกต้อง", disk: "พื้นที่จัดเก็บบนเครื่องของคุณครูเต็ม", read: "ไม่สามารถอ่านไฟล์ได้", "": "ส่งไม่สำเร็จ" } },
-  en: { title: "Ask the teacher", ask: "A question from your teacher", pick: "Please choose one answer. Your teacher can see the answer of this computer.", got: "Your teacher has received your answer. You may change it until the question is closed.", over: "The question is closed", res: (n, p) => `${n} (${p}%)`, mine: "your answer", lang: "ไทย", langL: "เปลี่ยนเป็นภาษาไทย", up: "Raise hand", down: "Your hand is raised. Press to lower it", write: "Send a message to your teacher", send: "Send", file: "Send a file", teacher: "Teacher", you: "You", none: "No messages yet",
-    hint: "All teachers of this room can read these messages and see that they come from this computer. The next user of this computer will also see them. Please do not enter passwords.", offline: "Not connected to the teacher", gone: "The teacher has closed this page, or the program has stopped", sending: (n, p) => `Sending ${n} ${p}%`, sent: "Sent", sentFile: n => `${n} was sent`,
-    why: { offline: "not connected to the teacher", "no answer": "the teacher did not receive it, please try again", closed: "the question is closed", off: "the teacher is no longer receiving messages", "too many": "sent too frequently, please wait a moment", "empty message": "please enter a message", size: "the file is empty or larger than 200 MB", name: "this file name cannot be used", disk: "the storage on the teacher's computer is full", read: "the file cannot be read", "": "it was not sent" } },
+    why: { "work closed": "ปิดรับงานนี้แล้ว", student: "กรุณาระบุชื่อและนามสกุลก่อนส่งงาน", "too many files": "เครื่องนี้ส่งไฟล์ครบจำนวนสูงสุดแล้ว (20 ไฟล์)", offline: "ไม่ได้เชื่อมต่อกับคุณครู", "no answer": "คุณครูไม่ได้รับข้อมูล กรุณาลองอีกครั้ง", closed: "ปิดรับคำตอบแล้ว", off: "คุณครูปิดรับข้อความแล้ว", "too many": "ส่งบ่อยเกินไป กรุณารอสักครู่", "empty message": "กรุณาระบุข้อความ", size: "ไฟล์ว่างเปล่าหรือมีขนาดเกิน 200 MB", name: "ชื่อไฟล์ไม่ถูกต้อง", disk: "พื้นที่จัดเก็บบนเครื่องของคุณครูเต็ม", read: "ไม่สามารถอ่านไฟล์ได้", "": "ส่งไม่สำเร็จ" } },
+  en: { title: "Ask the teacher", ask: "A question from your teacher", pick: "Please choose one answer. Your teacher can see the answer of this computer.", got: "Your teacher has received your answer. You may change it until the question is closed.", over: "The question is closed", res: (n, p) => `${n} (${p}%)`, mine: "your answer", lang: "ไทย", langL: "เปลี่ยนเป็นภาษาไทย",
+    work: "Assignments", name: "Student's full name", note: "Your teacher receives your name, the files and the time. Until the assignment is closed, the next user of this computer also sees the name and the names of the files.", due: d => `Due ${d}`, hard: "nothing is accepted after the deadline", past: "The deadline has passed. Work submitted now is marked as late.", hand: "Choose files and submit", again: "Submit more files or submit again", re: "A file with the same name replaces the one submitted before.", done: "Submitted", late: "late", up: "Raise hand", down: "Your hand is raised. Press to lower it", write: "Send a message to your teacher", send: "Send", file: "Send a file", teacher: "Teacher", you: "You", none: "No messages yet",
+    hint: "All teachers of this room can read these messages and see that they come from this computer. The next user of this computer will also see them. Please do not enter passwords.", offline: "Not connected to the teacher", gone: "The teacher has closed this page, or the program has stopped", sending: (n, p) => `Sending ${n} ${p}%`, sent: "Sent", sentFile: (n, k) => `${n} ${k === 1 ? "was" : "were"} sent`,
+    why: { "work closed": "this assignment is closed", student: "please enter your name before submitting", "too many files": "this computer has submitted the most files that are possible (20)", offline: "not connected to the teacher", "no answer": "the teacher did not receive it, please try again", closed: "the question is closed", off: "the teacher is no longer receiving messages", "too many": "sent too frequently, please wait a moment", "empty message": "please enter a message", size: "the file is empty or larger than 200 MB", name: "this file name cannot be used", disk: "the storage on the teacher's computer is full", read: "the file cannot be read", "": "it was not sent" } },
 };
 const $ = id => document.getElementById(id);
 let lang = "th", state = null, busy = false, shown = "", asked = "", pbad = "";
@@ -119,12 +140,40 @@ function drawPoll(on) {
   }));
   if (back !== undefined) { const b = $("opts").querySelector(`[data-i="${back}"]`); if (b) b.focus(); }
 }
+const when = ms => new Date(ms).toLocaleString(lang === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+let given = "";
+function drawWorks(on) {
+  const T = t(), l = (state && state.works) || [];
+  $("works").hidden = !l.length;
+  $("wh").textContent = T.work; $("studentl").textContent = T.name; $("wnote").textContent = T.note;
+  const past = w => w.due && Date.now() >= w.due, key = lang + on + busy + l.map(past) + JSON.stringify(l);
+  if (key === given) return;
+  given = key;
+  const el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
+  const back = document.activeElement && document.activeElement.dataset.w;
+  $("wlist").replaceChildren(...l.map(w => {
+    const d = el("div", "", "work"), b = el("button", w.files.length ? T.again : T.hand, w.files.length ? "btn" : "btn primary");
+    d.append(el("h3", w.title));
+    if (w.text) d.append(el("p", w.text));
+    if (w.due) d.append(el("p", past(w) ? T.past : T.due(when(w.due)) + (w.hard ? ` · ${T.hard}` : ""), past(w) ? "late" : ""));
+    if (w.files.length) {
+      const u = document.createElement("ul");
+      u.append(...w.files.map(f => el("li", `✓ ${T.done} ${when(f.at)}${f.late ? ` (${T.late})` : ""}: ${f.student} · ${f.name}`)));
+      d.append(u);
+    }
+    b.type = "button"; b.dataset.w = w.id; b.disabled = !on || busy; b.setAttribute("aria-label", `${b.textContent}: ${w.title}`);
+    d.append(b);
+    if (w.files.length) d.append(el("span", T.re, "small"));
+    return d;
+  }));
+  if (back) { const b = $("wlist").querySelector(`[data-w="${back}"]`); if (b) b.focus(); }
+}
 function draw() {
-  const T = t(), on = !!state && state.online, chat = !state || state.chat, title = !chat || (state && state.poll) ? T.ask : T.title;
+  const T = t(), on = !!state && state.online, chat = !state || state.chat, title = state && state.poll ? T.ask : chat ? T.title : state.works.length ? T.work : T.ask;
   document.documentElement.lang = lang; document.title = title;
-  drawPoll(on);
+  drawPoll(on); drawWorks(on);
   for (const id of ["hand", "list", "form"]) $(id).hidden = !chat || !state;
-  $("h").textContent = title; $("lang").textContent = T.lang; $("lang").setAttribute("aria-label", T.langL);
+  $("h").textContent = title; $("wh").hidden = title === T.work; $("lang").textContent = T.lang; $("lang").setAttribute("aria-label", T.langL);
   $("textl").textContent = T.write; $("send").textContent = T.send; $("file").textContent = T.file;
   $("hint").textContent = !state ? T.gone : !on ? T.offline : chat ? T.hint : "";
   const up = !!state && state.hand;
@@ -154,7 +203,7 @@ async function load() {
   draw();
 }
 async function loop() { await load(); setTimeout(loop, 1500); }
-$("lang").addEventListener("click", () => { lang = lang === "th" ? "en" : "th"; try { localStorage.setItem("ci-lang", lang); } catch (e) {} say(""); draw(); });
+$("lang").addEventListener("click", () => { lang = lang === "th" ? "en" : "th"; try { localStorage.setItem("ci-lang", lang); } catch (e) {} say(""); $("wstat").textContent = ""; draw(); });
 $("opts").addEventListener("click", async e => {
   const b = e.target.closest("button"), p = state && state.poll;
   if (!b || !p || busy) return;
@@ -181,13 +230,15 @@ $("form").addEventListener("submit", async e => {
   await load(); $("text").focus(); $("list").scrollTop = $("list").scrollHeight;
 });
 $("text").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("form").requestSubmit(); } });
-async function files(list) {
+// to the chat, or for an assignment (w) with the student's name
+async function files(list, w, student) {
   if (busy) return;
+  const say = (text, bad) => { const e = $(w ? "wstat" : "say"); e.textContent = text; e.className = bad ? "bad" : ""; };
   busy = true; draw();
   let bad = "", n = "";
   for (const f of list) {
     n = f.name;
-    const r = await post("/file", { name: f.name, size: f.size });
+    const r = await post(w ? "/hand-in" : "/file", { name: f.name, size: f.size, ...(w ? { w, student } : {}) });
     if (r.why) { bad = r.why; break; }
     for (let at = 0, tries = 0; at < f.size && !bad;) {
       let d;
@@ -201,13 +252,23 @@ async function files(list) {
     if (bad) break;
   }
   busy = false;
-  say(bad ? `${n}: ${why(bad)}` : t().sentFile(list.length === 1 ? n : list.length + " " + (lang === "th" ? "ไฟล์" : "files")), !!bad);
-  await load(); $("file").focus();
+  say(bad ? `${n}: ${why(bad)}` : t().sentFile(list.length === 1 ? n : list.length + " " + (lang === "th" ? "ไฟล์" : "files"), list.length), !!bad);
+  await load(); const b = w ? $("wlist").querySelector(`[data-w="${w}"]`) : $("file"); if (b) b.focus();
 }
+let forWork = "";
+try { $("student").value = sessionStorage.getItem("ci-student") || ""; } catch (e) {}
+$("student").addEventListener("input", () => { $("student").removeAttribute("aria-invalid"); $("wstat").textContent = ""; try { sessionStorage.setItem("ci-student", $("student").value); } catch (e) {} });
+$("wlist").addEventListener("click", e => {
+  const b = e.target.closest("button[data-w]");
+  if (!b || busy) return;
+  if (!$("student").value.trim()) { $("wstat").textContent = why("student"); $("wstat").className = "bad"; $("student").setAttribute("aria-invalid", "true"); $("student").focus(); return; }
+  forWork = b.dataset.w; $("wpick").click();
+});
+$("wpick").addEventListener("change", () => { const l = [...$("wpick").files]; $("wpick").value = ""; if (l.length) files(l, forWork, $("student").value); });
 $("file").addEventListener("click", () => $("pick").click());
 $("pick").addEventListener("change", () => { const l = [...$("pick").files]; $("pick").value = ""; if (l.length) files(l); });
 document.addEventListener("dragover", e => e.preventDefault());
-document.addEventListener("drop", e => { e.preventDefault(); if (e.dataTransfer.files.length && state && state.online) files([...e.dataTransfer.files]); });
+document.addEventListener("drop", e => { e.preventDefault(); if (e.dataTransfer.files.length && state && state.online && state.chat) files([...e.dataTransfer.files]); });
 draw(); loop();
 </script>
 </body>

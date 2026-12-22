@@ -9,11 +9,11 @@ json lessons::say(const lesson&l,bool all) {
   if (!all) {
     size_t came=0; int drops=0,hands=0;
     for (auto&[id,p]:l.pcs) {came+=p.first!=0; drops+=p.drops; hands+=p.hands;}
-    j["came"]=came; j["of"]=l.pcs.size(); j["drops"]=drops; j["hands"]=hands; j["files"]=l.files.size(); j["polls"]=l.polls.size(); j["acts"]=l.acts.size()+l.more;
+    j["came"]=came; j["of"]=l.pcs.size(); j["drops"]=drops; j["hands"]=hands; j["files"]=l.files.size(); j["polls"]=l.polls.size(); j["works"]=l.works.size(); j["acts"]=l.acts.size()+l.more;
     return j;
   }
   if (l.undo.is_object()) j["undo"]=l.undo;
-  j["more"]=l.more; j["pcs"]=json::object();
+  j["works"]=l.works; j["more"]=l.more; j["pcs"]=json::object();
   for (auto&[id,p]:l.pcs) j["pcs"][id]={{"first",p.first},{"last",p.last},{"ms",p.ms},{"drops",p.drops},{"hands",p.hands},{"away",p.away}};
   j["files"]=j["polls"]=j["acts"]=json::array();
   for (auto&f:l.files) j["files"].push_back({{"at",f.at},{"pc",f.pc},{"name",f.name},{"size",f.size}});
@@ -30,6 +30,7 @@ static lesson from(const json&j) {
   for (auto&f:j.at("files")) l.files.push_back({f.at("at"),f.at("pc"),f.at("name"),f.at("size")});
   for (auto&p:j.at("polls")) l.polls.push_back({p.at("at"),p.at("q"),p.at("opts").get<std::vector<std::string>>(),p.at("sums").get<std::vector<int>>()});
   for (auto&a:j.at("acts")) l.acts.push_back({a.at("at"),a.at("by"),a.at("what")});
+  if (j.contains("works")&&j["works"].is_array()) l.works=j["works"];
   if (j.contains("undo")&&j["undo"].is_object()) l.undo=j["undo"];
   return l;
 }
@@ -143,6 +144,7 @@ void lessons::poll(int64_t now,const std::string&q,const std::vector<std::string
   if (!on()||v_.front().polls.size()>=100) return;
   v_.front().polls.push_back({now,q,opts,sums}); save();
 }
+void lessons::works(const json&w) {std::lock_guard<std::mutex> l(mu_); if (on()) {v_.front().works=w; save();}}
 void lessons::act(int64_t now,const std::string&by,const std::string&what) {
   std::lock_guard<std::mutex> l(mu_);
   if (!on()) return;
