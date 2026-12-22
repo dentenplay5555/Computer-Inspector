@@ -759,7 +759,7 @@ Requests: `POST /template` (`id` or "", `name`, `kind`: "all" or "group", `targe
 
 ### Showing your screen
 
-**Class activities > Show your screen** puts the teacher's screen in a window on all computers, a group or one of them. The browser
+The screen button at the top of every page (or **Class activities > Show your screen**) puts the teacher's screen in a window on all computers, a group or one of them. The browser
 asks which screen, window or tab to show; there is no sound. The dashboard must stay open, and a bar at the bottom of every page says
 on how many computers it is shown and has the button to stop. It needs a browser on a computer, phones cannot do it.
 
