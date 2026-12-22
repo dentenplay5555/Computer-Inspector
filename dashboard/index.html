@@ -98,7 +98,10 @@
     #top h1 { margin: 0; font-size: 25px; line-height: 1.25; overflow-wrap: anywhere; }
     #top p { margin: 0; color: var(--muted); font-size: 14px; }
     #top > div:not(.tools) { flex: 1; min-width: 0; }
-    .tools { display: flex; gap: 4px; }
+    .tools { display: flex; align-items: center; gap: 4px; }
+    #shtop { margin-right: 6px; } #shtop.on { color: var(--crit); border-color: var(--crit); }
+    #shtop svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    @media (max-width: 1100px) { #shtop span { display: none; } #shtop { padding: 0; width: var(--tap); } }
     main { padding: 16px 28px 96px; }
     #app { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
     #app.two { grid-template-columns: minmax(0, 1fr) 372px; }
@@ -896,6 +899,7 @@
     <button type="button" class="btn sq bare" id="menu" aria-controls="side"></button>
     <div><h1 id="ptitle" tabindex="-1"></h1><p id="psub"></p></div>
     <div class="tools">
+      <button type="button" class="btn ico" id="shtop" hidden></button>
       <button type="button" class="btn sq bare" id="search" hidden></button>
       <button type="button" class="btn ico bare" id="lang"></button>
       <button type="button" class="btn sq bare" id="theme"></button>
@@ -3399,6 +3403,9 @@
     setHTML($("lang"), ICON.globe + `<span class="code" aria-hidden="true">${T.langCode}</span>`); name("lang", T.langLabel);
     // the icon shows the mode you switch to: moon in light mode, sun in dark mode
     $("search").hidden = gated || !lastDt; setHTML($("search"), ICON.search); name("search", T.seBtn);
+    // showing the screen, from every page: only where the browser can, and the server knows it
+    $("shtop").hidden = gated || !shares() || !shCan(); $("shtop").classList.toggle("on", !!shr);
+    setHTML($("shtop"), (shr ? ICON.close : ICON.screen) + `<span>${esc(shr ? T.shStop : T.shNew)}</span>`); name("shtop", shr ? T.shStop : T.shTitle);
     setHTML($("theme"), theme === "dark" ? ICON.sun : ICON.moon); name("theme", theme === "dark" ? T.light : T.dark);
     setHTML($("menu"), ICON.menu); name("menu", T.navMenu); setHTML($("noticex"), ICON.close); name("noticex", T.close);
     // before the dashboard: set-up or login
@@ -6009,6 +6016,7 @@
   }
   // showing the screen. shr: what runs in this tab; the browser's capture, and the websocket to the server
   let shr = null;
+  const shCan = () => !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia && window.OffscreenCanvas);
   const shPv = () => { const ms = pvFor($("shwho").value); $("shpv").innerHTML = ms.length > 1 ? pvHTML("show", ms) : `<p>${esc(ms.length ? nm(ms[0]) : t().swNobody)}</p>`; $("shgo").disabled = !ms.length; };
   function shBar() {
     const T = t(), x = shMine(), n = x ? shIn(x, "closed").length : 0;
@@ -6021,7 +6029,7 @@
     const T = t(); if (shr) return;
     $("shq").textContent = T.shQ; $("shwhol").textContent = T.schWho; $("shsizel").textContent = T.shSize; $("shhint").textContent = T.shHint; $("shcancel").textContent = T.mCancel; $("shgo").textContent = T.shNew;
     whoOptions($("shwho"), "all:"); $("shsize").innerHTML = Object.entries(T.shSizes).map(([k, v]) => opt(k, v)).join("");
-    $("sherr").textContent = navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia && window.OffscreenCanvas ? "" : T.shCannot;
+    $("sherr").textContent = shCan() ? "" : T.shCannot;
     shPv(); if ($("sherr").textContent) $("shgo").disabled = true;
     $("shdlg").showModal(); $("shwho").focus();
   }
@@ -6066,7 +6074,7 @@
   }
   const shAgain = () => { if (shr && shr.ws.readyState === 1) shr.ws.send(JSON.stringify({ type: "again" })); };
   $("shwho").addEventListener("change", shPv); $("shcancel").addEventListener("click", () => $("shdlg").close()); $("shform").addEventListener("submit", e => { e.preventDefault(); shGo(); });
-  $("shstop").addEventListener("click", () => shStop()); $("shagain").addEventListener("click", shAgain); addEventListener("beforeunload", e => { if (shr) e.preventDefault(); });
+  $("shstop").addEventListener("click", () => shStop()); $("shtop").addEventListener("click", () => shr ? shStop() : openShare()); $("shagain").addEventListener("click", shAgain); addEventListener("beforeunload", e => { if (shr) e.preventDefault(); });
   $("srwho").addEventListener("change", srLoad); for (const i of ["sronly", "srwhen"]) $(i).addEventListener("change", srShow); $("srcancel").addEventListener("click", () => $("srdlg").close());
   $("srform").addEventListener("submit", async e => {
     e.preventDefault(); const s = srun, T = t(), ids = srMs().map(m => m.id), later = $("srwhen").value === "at"; if (!s.inv || !ids.length || s.busy) return;
