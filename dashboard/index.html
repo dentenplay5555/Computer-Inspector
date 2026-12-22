@@ -232,7 +232,9 @@
     }
     .bar1 input { flex: 1 1 180px; min-width: 0; max-width: 300px; }
     .bar1 .push { margin-left: auto; }
-    .list { padding: 0; overflow-x: auto; }
+    .list { padding: 0; overflow-x: auto; container-type: inline-size; }
+    /* a narrow list (a tablet, or with the details open beside it) keeps room for the names */
+    @container (max-width: 820px) { .list .wide { display: none; } }
     .list table { width: 100%; table-layout: fixed; border-collapse: collapse; }
     .list th { padding: 0; border-bottom: 1px solid var(--line); text-align: left; font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
     .list th button { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 8px; margin-left: -8px; border: 0; border-radius: 6px; background: none; font-weight: 600; cursor: pointer; }
@@ -778,7 +780,8 @@
     .ask label.ckl { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 6px 0 0; font-weight: 500; cursor: pointer; } .ask .ckl input { width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
     .ask fieldset { border: 0; margin: 14px 0 0; padding: 0; } .ask legend { padding: 0; font-size: 14px; font-weight: 600; } .ask fieldset > div { max-height: 170px; overflow-y: auto; }
     .ask .grow { flex: 1; } #bklist { margin-top: 8px; } #bkout pre { margin: 4px 0 0; padding: 8px 12px; max-height: 160px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
-    #bkdlg { width: min(600px, calc(100vw - 32px)); } .l2 .st { min-width: 0; } .l2 .ltag { white-space: normal; }
+    #bkdlg { width: min(600px, calc(100vw - 32px)); } .l2 .st { min-width: 0; } .l2 .ltag { white-space: normal; min-width: 0; overflow-wrap: anywhere; }
+    .tile .l2 { flex-wrap: wrap; } .tile .l2 .st { flex: 1 1 150px; }
     #bkout > div { padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; } #bkstat:empty { display: none; }
     #sedlg { width: min(680px, calc(100vw - 32px)); margin-top: 10vh; } #sein { flex: 1; min-width: 0; min-height: 44px; } .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     #secats { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; } #secats button { min-height: 34px; padding: 4px 12px; border: 1px solid var(--off-line); border-radius: 8px; background: none; font-size: 14px; cursor: pointer; } #secats button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
@@ -2021,7 +2024,7 @@
     thPc: "เครื่อง", thState: "สถานะ", thMem: "หน่วยความจำ", thDisk: "ดิสก์", thDo: "คำสั่ง", pick: n => `เลือก ${n}`, pickAll: "เลือกทุกเครื่องในรายการ", unpick: "ยกเลิกการเลือก",
     toWho: n => `คำสั่งมีผลกับ: ${n}`, selN: n => `เครื่องที่เลือก ${n} เครื่อง`, openPc: n => `เปิดรายละเอียดของ ${n}`, details: "รายละเอียด",
     pnClass: "ในชั้นเรียน", pnTech: "ดูแลเครื่อง", pnPower: "การเปิดและปิดเครื่อง", pnLoad: "การใช้งานเครื่อง", pnHist: "ชั่วโมงที่ผ่านมา", pnSpec: "ข้อมูลเครื่อง", pnClose: "ปิดรายละเอียด", pnView: "ดูและควบคุมหน้าจอ", pnId: "รหัส", pnIp: "หมายเลข IP", pnOs: "ระบบปฏิบัติการ",
-    swOn: "เปิด", swOff: "ปิด", swWait: v => v ? "กำลังเปิด..." : "กำลังปิด...", wfStart: "กำลังเปิดตัวกรองเว็บไซต์...",
+    swOn: "เปิด", swOff: "ปิด", wfStart: "กำลังเปิดตัวกรองเว็บไซต์...",
     pwOff: "ปิดเครื่อง", pwRe: "รีสตาร์ต", pwTitle: n => `ปิดเครื่องหรือรีสตาร์ต: ${n}`, pwWhat: "การดำเนินการ", pwWhen: "เวลา",
     pwNow: "ทันที", pwNowH: "โปรแกรมทั้งหมดจะถูกปิด งานที่ยังไม่ได้บันทึกอาจสูญหาย", pwSoon: "ภายใน 1 ถึง 2 นาที", pwSoonH: "นักเรียนจะได้รับการแจ้งเตือนให้บันทึกงานก่อน 1 นาที และยกเลิกได้ที่หน้าการเปิดและปิดเครื่อง", pwLater: "กำหนดเวลาเอง", pwLaterH: "ครั้งเดียวหรือทุกสัปดาห์",
     pwGo: { shutdown: "ปิดเครื่องทันที", reboot: "รีสตาร์ตทันที" }, pwSet: "ตั้งเวลา", pwNext: "ดำเนินการต่อ", pwOwn: "เซิร์ฟเวอร์ทำงานอยู่บนเครื่องนี้ แดชบอร์ดจะใช้งานไม่ได้จนกว่าเครื่องจะเปิดอีกครั้ง",
@@ -2057,7 +2060,7 @@
     thPc: "Computer", thState: "Status", thMem: "Memory", thDisk: "Disk", thDo: "Actions", pick: n => `Select ${n}`, pickAll: "Select every computer in the list", unpick: "Clear selection",
     toWho: n => `Actions apply to: ${n}`, selN: n => `${n} selected computer${n === 1 ? "" : "s"}`, openPc: n => `Open the details of ${n}`, details: "Details",
     pnClass: "In class", pnTech: "Maintenance", pnPower: "Power", pnLoad: "Usage", pnHist: "Last hour", pnSpec: "About this computer", pnClose: "Close the details", pnView: "View and control the screen", pnId: "ID", pnIp: "IP address", pnOs: "System",
-    swOn: "On", swOff: "Off", swWait: v => v ? "Turning on..." : "Turning off...", wfStart: "The website filter is starting...",
+    swOn: "On", swOff: "Off", wfStart: "The website filter is starting...",
     pwOff: "Shut down", pwRe: "Restart", pwTitle: n => `Shut down or restart: ${n}`, pwWhat: "Action", pwWhen: "When",
     pwNow: "Immediately", pwNowH: "All programs are closed, and unsaved work may be lost", pwSoon: "In 1 to 2 minutes", pwSoonH: "Students are asked to save their work one minute before. It can be cancelled on the Power page", pwLater: "At a time of your choice", pwLaterH: "Once or every week",
     pwGo: { shutdown: "Shut down now", reboot: "Restart now" }, pwSet: "Set", pwNext: "Continue", pwOwn: "The server runs on this computer. The dashboard is unavailable until the computer is on again.",
@@ -2206,7 +2209,7 @@
   // icon and word. more: what the word alone does not say
   const actBtn = (key, ic, text, off, more, cls = "") => `<button type="button" class="btn it ${cls}" data-key="${esc(key)}"${more ? ` aria-label="${esc(`${text}: ${more}`)}"` : ""}${off ? ' aria-disabled="true"' : ""}>${ICON[ic]}<span>${esc(text)}</span></button>`;
   const editBtn = (key, label) => icoBtn(key, "pencil", label, false, "edit");
-  const swBtn = (key, on, label) => { const T = t(), h = held.get(key), w = h && h.busy; return `<button type="button" role="switch" class="swb" data-key="${esc(key)}" aria-checked="${!!on}" aria-label="${esc(label)}"${w ? ' aria-busy="true"' : ""}><i aria-hidden="true"></i><span aria-hidden="true">${esc(w ? T.swWait(on) : on ? T.swOn : T.swOff)}</span></button>`; };
+  const swBtn = (key, on, label) => { const T = t(), h = held.get(key), w = h && h.busy; return `<button type="button" role="switch" class="swb" data-key="${esc(key)}" aria-checked="${!!on}" aria-label="${esc(label)}"${w ? ' aria-busy="true"' : ""}><i aria-hidden="true"></i><span aria-hidden="true">${esc(on ? T.swOn : T.swOff)}</span></button>`; };
   const secHead = (title, hint, acts = "") => `<div class="sech"><div><h2>${esc(title)}</h2>${hint ? `<p class="small">${esc(hint)}</p>` : ""}</div>${acts}</div>`;
 
   // what was changed here is shown at once. the server makes its snapshot once a second, so the next
