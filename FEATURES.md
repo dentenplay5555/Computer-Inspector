@@ -28,6 +28,8 @@ Roles: **T** teacher, **S** IT staff, **A** administrator. Systems: Windows, Lin
 | Network check | latency, packet loss, quality, gateway, DNS, interfaces | a computer > Network | S A | all |
 | Health | processor temperature, battery and wear, uptime, crashes | a computer's details | T S A | all (temperature: Linux, some Windows) |
 | Inventory | hardware and installed programs of every computer, and which computers have a program | Inventory | S A | all |
+| Required programs | which programs and versions computers must have; missing and outdated ones, and installing them | Software | S A | all; installing needs the helper |
+| Maintenance suggestions | from several days of disk use, temperature, crashes, uptime and battery, with the reasons | Incidents | S A | all; temperature and battery where the computer tells them |
 | Incidents | group alerts and own entries: assigned, acknowledged, investigated, resolved; notes and history as CSV | Incidents | S A | all |
 | Search | everything at once: computers, groups, programs, events (Ctrl/⌘+K) | the search button | T S A | - |
 

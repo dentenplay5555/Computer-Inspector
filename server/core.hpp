@@ -28,6 +28,8 @@
 #include "works.hpp"
 #include "shots.hpp"
 #include "cases.hpp"
+#include "comply.hpp"
+#include "wear.hpp"
 #include "lesson.hpp"
 #include "inventory.hpp"
 #include "software.hpp"
@@ -377,6 +379,9 @@ private:
   void load_crashes();
   inventory inv_;                            // its own lock
   std::map<std::string,int64_t> inv_ask_;    // when a computer was last asked by itself; guarded by mu_
+  comply comply_; wear wear_;                // their own locks
+  nlohmann::json comply_json();              // every rule and which computers do not meet it. without mu_
+  std::set<std::string> inv_now_;            // asked for by a person; guarded by mu_
   software sw_;
   void sw_tick(); void sw_ended(const software::end&e);
   void inv_tick();                           // asks for inventories that are missing or a day old, one a second

@@ -1120,6 +1120,18 @@
         <div class="acts"><button type="button" class="btn danger" id="swdel"></button><span class="grow"></span><button type="button" class="btn" id="swcancel"></button><button type="submit" class="btn primary" id="swsave"></button></div>
       </form>
     </dialog>
+    <dialog class="ask" id="rqdlg" aria-labelledby="rqq">
+      <form id="rqform" novalidate>
+        <h2 id="rqq"></h2>
+        <label for="rqname" id="rqnamel"></label><input type="text" id="rqname" maxlength="100" autocomplete="off">
+        <label for="rqmatch" id="rqmatchl"></label><input type="text" id="rqmatch" maxlength="100" autocomplete="off" spellcheck="false" aria-describedby="rqmatchh"><p class="small" id="rqmatchh"></p>
+        <label for="rqkind" id="rqkindl"></label><select id="rqkind"></select>
+        <div id="rqminb"><label for="rqmin" id="rqminl"></label><input type="text" id="rqmin" maxlength="60" autocomplete="off" spellcheck="false" placeholder="120.0"></div>
+        <div class="two"><div><label for="rqos" id="rqosl"></label><select id="rqos"></select></div><div><label for="rqgroup" id="rqgroupl"></label><select id="rqgroup"></select></div></div>
+        <p class="err" id="rqerr" role="alert"></p>
+        <div class="acts"><button type="button" class="btn danger" id="rqdel"></button><span class="grow"></span><button type="button" class="btn" id="rqcancel"></button><button type="submit" class="btn primary" id="rqsave"></button></div>
+      </form>
+    </dialog>
     <dialog class="ask" id="srdlg" aria-labelledby="srq">
       <form id="srform" novalidate>
         <h2 id="srq"></h2>
@@ -2563,7 +2575,7 @@
   }
   function incHTML() {
     const T = t(), l = tickets("inc"); if (!l) return noRow(T.tkOld);
-    return `<section class="panel">${secHead(T.tkInc, T.tkIncSub, actBtn("tkall:inc", "list", T.tkAll) + newBtn("tknew", T.tkNew))}${l.map(i => tkRow("inc", i)).join("") || noRow(T.tkIncNone)}</section>`;
+    return `<section class="panel">${secHead(T.tkInc, T.tkIncSub, actBtn("tkall:inc", "list", T.tkAll) + newBtn("tknew", T.tkNew))}${l.map(i => tkRow("inc", i)).join("") || noRow(T.tkIncNone)}</section>` + wrHTML();
   }
   const focusLists = () => lastDt && Array.isArray(lastDt.focus) ? lastDt.focus : null;
   const focusMins = n => n ? t().foMins(n) : t().foOpen;
@@ -3601,7 +3613,7 @@
     file: (id, key) => openFiles(key, "pc:" + id), sch: (id, key) => openSched(key, "pc:" + id),
     pwoff: (id, key) => openPower(key, "pc", id, "shutdown"), pwre: (id, key) => openPower(key, "pc", id, "reboot"),
     wake: (id, key) => wake(key, { id }, key, labelOf(id)),
-    tk: v => openTk(...cut(v)), tkall: k => openTkAll(k), tknew: () => openTkNew(), tkset: (v, key) => { const [k, r] = cut(v), [st, id] = cut(r); tkStep(k, id, st, key); },
+    tk: v => openTk(...cut(v)), tkall: k => openTkAll(k), tknew: () => openTkNew(), rqnew: () => openRq(""), rqedit: id => openRq(id), rqask: () => rqAsk(), rqfix: (id, key) => rqFix(id, key), wrnew: id => wrMake(id), tkset: (v, key) => { const [k, r] = cut(v), [st, id] = cut(r); tkStep(k, id, st, key); },
     hlow: lowerHand, hlowall: () => lowerHand(""),
     gmsg: (id, key) => openMsg(key), glock: (id, key) => openMsg(key), gunlock: async (id, key) => { if (await pvAsk(t().unAsk(groupName(id)), "unlock", membersOf(id), () => keyBtn(key))) groupCtl(id, "unlock"); }, gedit: openGroup, gnew: () => openGroup(""),
     gfile: (id, key) => openFiles(key, id === "*" ? "all:" : "group:" + id),
@@ -5096,6 +5108,12 @@
     swWhy: { "other system": "โปรแกรมนี้ไม่มีสำหรับระบบของเครื่อง", offline: "ออฟไลน์นานเกิน 7 วัน", "no answer": "ไม่มีการตอบสนอง", "not installed": "ไม่ได้ติดตั้งโปรแกรมนี้", "the helper has no full rights": "helper ไม่มีสิทธิเต็ม", "it can only be removed at the computer itself": "ต้องถอนที่เครื่องโดยตรง", "winget does not know this package": "ไม่พบรหัสนี้ใน winget", "this package has no installer for all users": "ไม่มีตัวติดตั้งสำหรับผู้ใช้ทุกคน", "winget is not on this computer": "ไม่มี winget บนเครื่องนี้", "another installation is running": "มีการติดตั้งอื่นทำงานอยู่", "it took longer than 30 minutes": "ใช้เวลานานเกิน 30 นาที", "not enough disk space": "พื้นที่ไม่เพียงพอ", "not possible on macOS": "ไม่รองรับบน macOS" },
     // maintenance, bookmarks, class templates, search
     mtBtn: "บำรุงรักษา", mtTag: "อยู่ระหว่างบำรุงรักษา", mtTitle: n => `การบำรุงรักษา: ${n}`, mtText: "รายละเอียด (ไม่บังคับ)", mtPh: "เช่น กำลังติดตั้งโปรแกรมใหม่", mtHint: "คำสั่งสำหรับกลุ่มหรือทุกเครื่องจะข้ามเครื่องนี้ และจะไม่มีการแจ้งเตือนเกี่ยวกับเครื่องนี้ ยังสั่งงานเป็นรายเครื่องได้ตามปกติ", mtLock: "ล็อกเครื่องและแสดงรายละเอียดนี้บนหน้าจอ", mtOn: "เริ่มบำรุงรักษา", mtSave: "บันทึก", mtOff: "สิ้นสุดการบำรุงรักษา",
+    rqTitle: "โปรแกรมที่ต้องมี", rqSub: "ตรวจสอบจากทะเบียนเครื่อง ซึ่งปรับปรุงวันละครั้งและหลังการติดตั้งทุกครั้ง", rqNew: "เพิ่มโปรแกรมที่ต้องมี", rqNone: "ยังไม่ได้กำหนดโปรแกรมที่ต้องมี", rqAsk: "ตรวจสอบใหม่", rqAsked: n => `กำลังขอข้อมูลจาก ${n} เครื่อง`,
+    rqAny: "เวอร์ชันใดก็ได้", rqFrom: v => `ตั้งแต่เวอร์ชัน ${v}`, rqMin: "ตั้งแต่เวอร์ชัน", rqNewest: "เวอร์ชันใหม่ที่สุดที่พบในห้อง", rqAllOs: "ทุกระบบปฏิบัติการ", rqAllPcs: "ทุกเครื่อง", rqNoGroup: "กลุ่มนี้ถูกลบแล้ว", rqFor: "เครื่อง", rqVer: "เวอร์ชัน", rqMatchH: "ส่วนหนึ่งของชื่อที่แสดงในทะเบียนเครื่อง หากเว้นว่างจะใช้ชื่อด้านบน", rqBadVer: "กรุณาระบุเวอร์ชันเป็นตัวเลข เช่น 120.0",
+    rqOk: (a, b) => `ครบถ้วน ${a} จาก ${b} เครื่อง`, rqNobody: "ไม่มีเครื่องที่เกี่ยวข้อง", rqMiss: "ไม่มีโปรแกรม", rqOld: "เวอร์ชันเก่า", rqOdd: "ไม่สามารถอ่านเวอร์ชันได้", rqUn: "ยังไม่มีข้อมูล", rqNMiss: n => `ไม่มี ${n} เครื่อง`, rqNOld: n => `เวอร์ชันเก่า ${n} เครื่อง`, rqNUn: n => `ไม่ทราบ ${n} เครื่อง`,
+    rqFix: n => `ติดตั้ง (${n})`, rqFixQ: (n, k) => `ติดตั้ง ${n} บน ${k} เครื่อง`, rqFixP: "เครื่องที่ปิดอยู่จะติดตั้งเมื่อกลับมาเชื่อมต่อภายใน 7 วัน เครื่องต้องมีตัวช่วย (helper)",
+    wrTitle: "ข้อเสนอแนะในการบำรุงรักษา", wrSub: "พิจารณาจากข้อมูลหลายวัน ไม่ใช่ค่าเพียงครั้งเดียว ข้อมูลนี้ไม่ได้ยืนยันว่าอุปกรณ์ชำรุด", wrOne: "ควรติดตาม", wrTwo: "ควรตรวจสอบ มีหลายสาเหตุ", wrNone: "ไม่พบเครื่องที่ควรบำรุงรักษาจากข้อมูลที่มี", wrFew: n => `ยังมีข้อมูลไม่ถึง 7 วันสำหรับ ${n} เครื่อง`, wrMake: "บันทึกเป็นเหตุการณ์", wrT: n => `บำรุงรักษา ${n}`,
+    wrWhy: { full: w => `ดิสก์ใช้งาน ${w.now}% และเกือบเต็มมาแล้ว ${w.days} วัน กรุณาลบไฟล์ที่ไม่จำเป็น`, fills: w => `การใช้ดิสก์เพิ่มจาก ${w.was}% เป็น ${w.now}% ใน ${w.span} วัน หากเพิ่มในอัตรานี้จะเต็มในประมาณ ${w.left} วัน (ข้อมูล ${w.days} วัน)`, hot: w => `อุณหภูมิสูง ${w.days} จาก ${w.of} วันล่าสุดที่ใช้งาน เฉลี่ย ${w.avg} °C สูงสุด ${w.top} °C กรุณาตรวจสอบฝุ่นและพัดลม`, hotter: w => `อุณหภูมิเฉลี่ยเพิ่มจาก ${w.was} °C เป็น ${w.avg} °C ใน ${w.days} วันล่าสุดที่ใช้งาน กรุณาตรวจสอบฝุ่นและพัดลม`, bat: w => `แบตเตอรี่เก็บประจุได้ ${w.now}% ของค่าเดิม (พบ ${w.days} วัน)`, up: w => `ไม่ได้รีสตาร์ตมาแล้ว ${w.days} วัน กรุณารีสตาร์ต`, crash: w => `ระบบหยุดทำงานผิดปกติ ${w.n} ครั้งใน ${w.days} วัน ภายใน 30 วันล่าสุด`, hang: w => `โปรแกรมหยุดทำงานหรือไม่ตอบสนอง ${w.n} ครั้งใน ${w.days} วัน ภายใน 30 วันล่าสุด` },
     tkHelp: "คิวขอความช่วยเหลือ", tkHelpSub: "นักเรียนที่ยกมือ เรียงตามเวลา นักเรียนจะเห็นลำดับของตนและชื่อผู้ที่จะมาช่วยเหลือ", tkHelpOff: "กรุณาเปิดรับข้อความจากนักเรียน เพื่อให้นักเรียนยกมือได้", tkHelpNone: "ไม่มีผู้รอความช่วยเหลือ", tkHelpAll: "คำขอความช่วยเหลือที่ปิดแล้ว",
     tkInc: "เหตุการณ์", tkIncSub: "การแจ้งเตือนของกลุ่มจะสร้างเหตุการณ์โดยอัตโนมัติ เหตุการณ์ที่ไม่มีผู้รับผิดชอบจะปิดเองเมื่อสาเหตุสิ้นสุดลง 10 นาที", tkIncNone: "ไม่มีเหตุการณ์ที่เปิดอยู่", tkIncAll: "เหตุการณ์ที่ปิดแล้ว", tkOld: "กรุณาเริ่มเซิร์ฟเวอร์ใหม่เพื่อใช้งานส่วนนี้", tkNew: "บันทึกเหตุการณ์ใหม่", tkOpen: "เปิดเหตุการณ์", tkHome: n => `${n} เหตุการณ์ใหม่รอการรับทราบ`,
     tkSt: { help: { wait: "กำลังรอ", assigned: "มีผู้รับผิดชอบแล้ว", helping: "กำลังช่วยเหลือ", done: "ช่วยเหลือแล้ว", gone: "นำมือลงเอง" }, inc: { open: "ใหม่", ack: "รับทราบแล้ว", work: "กำลังตรวจสอบ", done: "แก้ไขแล้ว" } },
@@ -5150,6 +5168,12 @@
     swWhy: { "other system": "there is none for this system", offline: "offline for more than 7 days", "no answer": "no answer", "not installed": "the program is not installed", "the helper has no full rights": "the helper has no full rights" },
     // maintenance, bookmarks, class templates, search
     mtBtn: "Maintenance", mtTag: "Under maintenance", mtTitle: n => `Maintenance: ${n}`, mtText: "Details (optional)", mtPh: "For example: new programs are being installed", mtHint: "Actions for a group or for all computers skip this computer, and there are no notifications about it. It can still be controlled on its own.", mtLock: "Lock the computer and show these details on its screen", mtOn: "Start maintenance", mtSave: "Save", mtOff: "End maintenance",
+    rqTitle: "Required programs", rqSub: "Checked against the inventory, which is renewed once a day and after every installation", rqNew: "Add a required program", rqNone: "No program is required yet", rqAsk: "Check again", rqAsked: n => `Asking ${n} ${n === 1 ? "computer" : "computers"} for their programs`,
+    rqAny: "Any version", rqFrom: v => `From version ${v}`, rqMin: "From version", rqNewest: "The newest version found in the room", rqAllOs: "All systems", rqAllPcs: "All computers", rqNoGroup: "this group was deleted", rqFor: "Computers", rqVer: "Version", rqMatchH: "A part of the name in the inventory. Left empty, the name above is used", rqBadVer: "Please enter a version with numbers, for example 120.0",
+    rqOk: (a, b) => `${a} of ${b} in order`, rqNobody: "No computer is concerned", rqMiss: "Missing", rqOld: "Outdated", rqOdd: "Version cannot be read", rqUn: "Not known yet", rqNMiss: n => `${n} missing`, rqNOld: n => `${n} outdated`, rqNUn: n => `${n} not known`,
+    rqFix: n => `Install (${n})`, rqFixQ: (n, k) => `Install ${n} on ${k} ${k === 1 ? "computer" : "computers"}?`, rqFixP: "Computers that are off do it when they are back within 7 days. Each computer needs the helper.",
+    wrTitle: "Maintenance suggestions", wrSub: "Based on several days, never on one reading. This does not mean that a part is broken", wrOne: "Keep an eye on it", wrTwo: "Should be checked, several reasons", wrNone: "Nothing in the data speaks for maintenance", wrFew: n => `${n} ${n === 1 ? "computer has" : "computers have"} fewer than 7 days of data`, wrMake: "Make an incident", wrT: n => `Maintenance of ${n}`,
+    wrWhy: { full: w => `The disk is ${w.now}% full, and has been almost full for ${w.days} days. Please remove files that are not needed`, fills: w => `Disk use rose from ${w.was}% to ${w.now}% in ${w.span} days. At this rate it is full in about ${w.left} days (${w.days} days of data)`, hot: w => `Hot on ${w.days} of the last ${w.of} days of use: ${w.avg} °C on average, ${w.top} °C at most. Please check for dust and the fan`, hotter: w => `The average temperature rose from ${w.was} °C to ${w.avg} °C in the last ${w.days} days of use. Please check for dust and the fan`, bat: w => `The battery holds ${w.now}% of its original charge (seen on ${w.days} days)`, up: w => `Not restarted for ${w.days} days. Please restart it`, crash: w => `The system crashed ${w.n} times on ${w.days} days within the last 30 days`, hang: w => `Programs crashed or stopped responding ${w.n} times on ${w.days} days within the last 30 days` },
     tkHelp: "Assistance queue", tkHelpSub: "Students who raised their hand, the first one on top. They see their place in the queue and who will help them", tkHelpOff: "Students can raise their hand once messages from students are enabled", tkHelpNone: "Nobody is waiting for help", tkHelpAll: "Closed requests for help",
     tkInc: "Incidents", tkIncSub: "Every group alert becomes an incident. One that nobody took is closed by itself 10 minutes after its cause has ended", tkIncNone: "There are no open incidents", tkIncAll: "Closed incidents", tkOld: "Restart the server to use this page", tkNew: "New incident", tkOpen: "Open the incident", tkHome: n => `${n} new ${n === 1 ? "incident" : "incidents"} to acknowledge`,
     tkSt: { help: { wait: "Waiting", assigned: "Assigned", helping: "Being helped", done: "Resolved", gone: "Hand lowered" }, inc: { open: "New", ack: "Acknowledged", work: "Being investigated", done: "Resolved" } },
@@ -6090,8 +6114,75 @@
           <details data-keep="sw${esc(j.id)}"${odd.length && v.length < 6 ? " open" : ""}><summary>${esc(v.length === 1 ? labelOf(v[0][0]) : T.selN(v.length))}</summary><ul class="small">${v.sort((a, b) => labelOf(a[0]).localeCompare(labelOf(b[0]), undefined, { numeric: true })).map(([id, p]) => `<li>${esc(`${labelOf(id)}: ${swSaid(p)}`)}</li>`).join("")}</ul></details></div>
         <div class="acts">${v.some(([, p]) => !p.st) ? actBtn("swstop:" + j.id, "close", T.swStop, false, j.item.name) : ""}</div></div>`; }).join("");
     const open = new Set([...box.querySelectorAll("details")].filter(d => d.open).map(d => d.dataset.keep)), shut = new Set([...box.querySelectorAll("details")].filter(d => !d.open).map(d => d.dataset.keep));
-    const was = box._html; setHTML(box, `<section class="panel">${secHead(T.swList, T.swListH, admin ? newBtn("swnew", T.swNew) : "")}${items || noRow(T.swNone)}</section><section class="panel">${secHead(T.swJobs)}${jobs || noRow(T.swNoJobs)}</section>`);
+    const was = box._html; setHTML(box, rqHTML() + `<section class="panel">${secHead(T.swList, T.swListH, admin ? newBtn("swnew", T.swNew) : "")}${items || noRow(T.swNone)}</section><section class="panel">${secHead(T.swJobs)}${jobs || noRow(T.swNoJobs)}</section>`);
     if (box._html !== was) for (const d of box.querySelectorAll("details")) if (open.has(d.dataset.keep)) d.open = true; else if (shut.has(d.dataset.keep)) d.open = false;
+  }
+  // ---- required programs. rq: what the server found, read again every 20 s while the page is open
+  let rq = null, rqAt = 0, rqBusy = false, rqId = null;
+  const OSN = { windows: "Windows", linux: "Linux", macos: "macOS" };
+  async function rqLoad() {
+    if (rqBusy || Date.now() - rqAt < 20000) return;
+    rqBusy = true; rqAt = Date.now();
+    try { const r = await fetch("/comply", { cache: "no-store" }); if (r.ok) rq = (await r.json()).rules; else if (r.status === 404) rq = false; } catch (e) { /* the next round */ }
+    rqBusy = false; if (page === "soft") render();
+  }
+  const rqWant = r => { const T = t(); return [r.min === "latest" ? T.rqNewest : r.min ? T.rqFrom(r.min) : T.rqAny, OSN[r.os] || T.rqAllOs, r.group ? (r.known ? groupName(r.group) : T.rqNoGroup) : T.rqAllPcs].join(" · "); };
+  function rqHTML() {
+    rqLoad(); if (rq === false) return "";
+    const T = t(), names = l => l.map(labelOf).sort(byPc).join(", ");
+    const rows = (rq || []).map(r => {
+      const bad = r.miss.length + r.old.length, L = [[T.rqMiss, names(r.miss)], [T.rqOld, [...r.old].sort((a, b) => byPc(labelOf(a.id), labelOf(b.id))).map(x => `${labelOf(x.id)} (${x.ver})`).join(", ")], [T.rqOdd, names(r.odd)], [T.rqUn, names(r.unknown)]].filter(([, v]) => v);
+      return `<div class="grow"><div class="who"><b>${esc(r.name)}</b><span class="state ${bad ? "warn" : r.ok ? "ok" : "offline"}"><span class="dot"></span>${esc(r.n ? T.rqOk(r.ok, r.n) : T.rqNobody)}</span> <span class="small">${esc(rqWant(r))}</span>
+          ${L.length ? `<details data-keep="rq${esc(r.id)}"><summary>${esc([r.miss.length && T.rqNMiss(r.miss.length), r.old.length && T.rqNOld(r.old.length), r.odd.length + r.unknown.length && T.rqNUn(r.odd.length + r.unknown.length)].filter(Boolean).join(", "))}</summary><ul class="small">${L.map(([k, v]) => `<li><b>${esc(k)}:</b> ${esc(v)}</li>`).join("")}</ul></details>` : ""}</div>
+        <div class="acts">${bad && r.item ? actBtn("rqfix:" + r.id, "plus", T.rqFix(bad), busy.has("rq"), r.name) : ""}${editBtn("rqedit:" + r.id, T.swEdit(r.name))}</div></div>`; }).join("");
+    return `<section class="panel">${secHead(T.rqTitle, T.rqSub, (rq && rq.length ? actBtn("rqask", "restart", T.rqAsk) : "") + newBtn("rqnew", T.rqNew))}${rows || noRow(rq ? T.rqNone : T.waiting)}</section>`;
+  }
+  async function rqFix(id, key) {
+    const r = rq.find(x => x.id === id), T = t(); if (!r) return;
+    const ids = [...r.miss, ...r.old.map(x => x.id)];
+    if (!await ask({ title: T.rqFixQ(r.name, ids.length), body: ids.map(labelOf).sort(byPc).join(", ") + "\n" + T.rqFixP, yes: T.swIn, no: T.cancel, back: () => keyBtn(key) })) return;
+    const a = await post("/software/run", { op: "install", item: r.item, ids });
+    if (!a.ok) say({ key: "wkNo", id: "", bad: true }); swLoad();
+  }
+  async function rqAsk() { const r = await post("/comply/ask", {}); say(r.ok ? { key: "rqAsked", id: r.j.n } : { key: "wkNo", id: "", bad: true }); rqAt = Date.now() - 12000; }
+  const rqKind = () => { $("rqminb").hidden = $("rqkind").value !== "from"; };
+  function openRq(id) {
+    const T = t(), r = (rq || []).find(x => x.id === id) || { name: "", match: "", min: "", os: "", group: "" }; rqId = id;
+    $("rqq").textContent = id ? T.swEdit(r.name) : T.rqNew;
+    for (const [e, x] of [["rqnamel", T.bkName], ["rqmatchl", T.swMatch], ["rqmatchh", T.rqMatchH], ["rqkindl", T.rqVer], ["rqminl", T.rqMin], ["rqosl", T.pnOs], ["rqgroupl", T.rqFor], ["rqdel", T.swDel], ["rqcancel", T.cancel], ["rqsave", T.tkSave], ["rqerr", ""]]) $(e).textContent = x;
+    $("rqkind").innerHTML = opt("", T.rqAny) + opt("from", T.rqMin) + opt("latest", T.rqNewest); $("rqkind").value = r.min === "latest" ? "latest" : r.min ? "from" : "";
+    $("rqos").innerHTML = opt("", T.rqAllOs) + Object.entries(OSN).map(([k, v]) => opt(k, v)).join(""); $("rqos").value = r.os;
+    $("rqgroup").innerHTML = opt("", T.rqAllPcs) + groupList().map(g => opt(g.id, g.name)).join(""); $("rqgroup").value = r.known === false ? "" : r.group;
+    $("rqname").value = r.name; $("rqmatch").value = r.match === r.name ? "" : r.match; $("rqmin").value = r.min === "latest" ? "" : r.min; $("rqdel").hidden = !id; rqKind(); $("rqdlg").showModal(); $("rqname").focus();
+  }
+  $("rqkind").addEventListener("change", rqKind); $("rqcancel").addEventListener("click", () => $("rqdlg").close());
+  $("rqdlg").addEventListener("close", () => { const b = keyBtn("rqedit:" + rqId) || keyBtn("rqnew"); if (b) b.focus(NS); });
+  $("rqdel").addEventListener("click", async () => { const r = await post("/comply/delete", { id: rqId }); if (!r.ok) { $("rqerr").textContent = t().wkNo(); return; } rq = r.j.rules; $("rqdlg").close(); render(); });
+  $("rqform").addEventListener("submit", async e => {
+    e.preventDefault(); const T = t(), k = $("rqkind").value, min = k === "from" ? $("rqmin").value.trim() : k;
+    if (!$("rqname").value.trim()) { $("rqerr").textContent = T.swBad["no name"]; $("rqname").focus(); return; }
+    if (k === "from" && !/[0-9]/.test(min)) { $("rqerr").textContent = T.rqBadVer; $("rqmin").focus(); return; }
+    const r = await post("/comply/rule", { id: rqId || "", name: $("rqname").value.trim(), match: $("rqmatch").value.trim(), min, os: $("rqos").value, group: $("rqgroup").value });
+    if (!r.ok) { $("rqerr").textContent = r.error === "bad version" ? T.rqBadVer : T.wkNo(); return; }
+    rq = r.j.rules; rqAt = Date.now(); $("rqdlg").close(); render();
+  });
+  // ---- what speaks for maintenance, on the page of the incidents
+  let wr = null, wrAt = 0;
+  async function wrLoad() {
+    if (Date.now() - wrAt < 60000) return; wrAt = Date.now();
+    try { const r = await fetch("/wear", { cache: "no-store" }); wr = r.ok ? await r.json() : r.status === 404 ? false : wr; } catch (e) { wrAt = Date.now() - 50000; }
+    if (page === "inc") render();
+  }
+  function wrHTML() {
+    wrLoad(); if (wr === false) return "";
+    const T = t(), l = wr ? [...wr.pcs].sort((a, b) => b.why.length - a.why.length || byPc(labelOf(a.id), labelOf(b.id))) : [];
+    return `<section class="panel">${secHead(T.wrTitle, T.wrSub)}${l.map(p => `<div class="grow"><div class="who"><b>${esc(labelOf(p.id))}</b><span class="state ${p.why.length > 1 ? "warn" : "offline"}"><span class="dot"></span>${esc(p.why.length > 1 ? T.wrTwo : T.wrOne)}</span>
+        <ul class="small">${p.why.map(w => `<li>${esc((T.wrWhy[w.k] || (() => w.k))(w))}</li>`).join("")}</ul></div><div class="acts">${actBtn("wrnew:" + p.id, "plus", T.wrMake, false, labelOf(p.id))}</div></div>`).join("") || noRow(wr ? T.wrNone : T.waiting)}
+      ${wr && wr.few.length ? `<p class="small">${esc(T.wrFew(wr.few.length))}</p>` : ""}</section>`;
+  }
+  function wrMake(id) {
+    const T = t(), p = wr && wr.pcs.find(x => x.id === id); if (!p) return;
+    openTkNew([id], "wrnew:" + id); $("tkntitle").value = T.wrT(labelOf(id)); $("tkntext").value = p.why.map(w => T.wrWhy[w.k](w)).join("\n");
   }
   async function swStop(id) { const r = await post("/software/cancel", { id }); if (!r.ok && r.status !== 404) say({ key: "wkNo", id: "", bad: true }); swLoad(); }
   const swKind = () => { const f = $("swkind").value === "file"; $("swpkg").hidden = f; $("swfil").hidden = !f; };
@@ -6709,17 +6800,19 @@ const at = ms => ms ? srvTime(ms) : "";
     csvSave(`${k === "inc" ? T.tkInc : T.tkHelp} ${ssStamp(tkNow())}.csv`, [T.tkCols, ...tkClosed.l.map(i => [tkTitle(k, i), i.pcs.map(labelOf).join(", "), i.text, T.tkSt[k][i.st], i.owner, srvTime(i.at), i.begun ? m(i.begun - i.at) : "", srvTime(i.done), m(i.done - i.at)])]);
   });
   // an incident somebody writes down. the computers are the selected ones
-  function openTkNew() {
+  let tkFor = [], tkBack = "";
+  function openTkNew(ids, back) {
+    tkFor = ids || [...picked]; tkBack = back || "tknew";
     const T = t();
     $("tknq").textContent = T.tkNew; $("tkntitlel").textContent = T.tkNTitle; $("tkntextl").textContent = T.tkNText; $("tknno").textContent = T.cancel; $("tknok").textContent = T.tkNOk; $("tknerr").textContent = ""; $("tkntitle").value = $("tkntext").value = "";
-    $("tknwho").textContent = picked.size ? T.tkNWho([...picked].map(labelOf).join(", ")) : T.tkNNo; $("tkndlg").showModal(); $("tkntitle").focus();
+    $("tknwho").textContent = tkFor.length ? T.tkNWho(tkFor.map(labelOf).join(", ")) : T.tkNNo; $("tkndlg").showModal(); $("tkntitle").focus();
   }
   $("tknno").addEventListener("click", () => $("tkndlg").close());
-  $("tkndlg").addEventListener("close", () => { const b = keyBtn("tknew"); if (b) b.focus(NS); });
+  $("tkndlg").addEventListener("close", () => { const b = keyBtn(tkBack) || keyBtn("tknew"); if (b) b.focus(NS); });
   $("tknform").addEventListener("submit", async e => {
     e.preventDefault(); const T = t(), title = $("tkntitle").value.trim();
     if (!title) { $("tknerr").textContent = T.tkNNeed; $("tkntitle").focus(); return; }
-    $("tknok").disabled = true; const r = await post("/incident", { title, text: $("tkntext").value.trim(), ids: [...picked] }); $("tknok").disabled = false;
+    $("tknok").disabled = true; const r = await post("/incident", { title, text: $("tkntext").value.trim(), ids: tkFor }); $("tknok").disabled = false;
     if (!r.ok) { $("tknerr").textContent = T.wkNo(); return; }
     tkPut("inc", r.j.item); $("tkndlg").close(); render();
   });

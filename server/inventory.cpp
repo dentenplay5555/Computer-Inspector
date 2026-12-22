@@ -31,7 +31,7 @@ bool inventory::set(const std::string&id,const json&d,int64_t now) {
   for (auto&x:d["sw"]) if (x.is_object()&&sw.size()<4000) if (const std::string n=cut(x,"name",200);!n.empty()) sw.push_back({{"name",n},{"ver",cut(x,"ver",60)},{"by",cut(x,"by",100)}});
   std::lock_guard<std::mutex> l(mu_);
   v_[id]={now,std::move(hw),std::move(sw)};
-  save();
+  dirty_=true;
   return true;
 }
 void inventory::save() {
@@ -46,8 +46,21 @@ void inventory::save() {
   std::error_code e;
   fs::permissions(tmp,fs::perms::owner_read|fs::perms::owner_write,e);
   fs::rename(tmp,file_,e);                   // whole or not at all
+  if (!e) dirty_=false;
 }
-void inventory::drop(const std::string&id) {std::lock_guard<std::mutex> l(mu_); if (v_.erase(id)) save();}
+void inventory::drop(const std::string&id) {std::lock_guard<std::mutex> l(mu_); if (v_.erase(id)) dirty_=true;}
+void inventory::flush(int64_t now,bool force) {std::lock_guard<std::mutex> l(mu_); if (dirty_&&!file_.empty()&&(force||now-saved_>=20000)) {save(); saved_=now;}}
+std::map<std::string,std::pair<int,std::string>> inventory::has(const std::string&what,const std::vector<std::string>&ids,int(*less)(const std::string&,const std::string&)) const {
+  const std::string w=low(what); std::map<std::string,std::pair<int,std::string>> r;
+  std::lock_guard<std::mutex> l(mu_);
+  for (auto&id:ids) {
+    auto&o=r[id]; o={0,""};
+    auto i=v_.find(id); if (i==v_.end()) continue;
+    o.first=1;
+    for (auto&x:i->second.sw) if (low(x["name"].get<std::string>()).find(w)!=std::string::npos) {const std::string v=x["ver"].get<std::string>(); if (o.first==1||less(o.second,v)<0) o.second=v; o.first=2;}
+  }
+  return r;
+}
 int64_t inventory::at(const std::string&id) const {std::lock_guard<std::mutex> l(mu_); auto i=v_.find(id); return i==v_.end()?0:i->second.at;}
 json inventory::all(const std::set<std::string>&of) const {
   std::lock_guard<std::mutex> l(mu_); json a=json::array();

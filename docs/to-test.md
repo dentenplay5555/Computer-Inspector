@@ -100,6 +100,13 @@ a teacher refused, the log.
 - [ ] Windows: the lockout after wrong passwords, and deleting an account that is logged in
 - [ ] The dashboard used for a whole day: the logout after 30 minutes without use does not get in the way
 
+## Required programs and maintenance suggestions
+
+Done (2026-12-22): `tests/comply_test.py` with made-up past days; both pages in a browser.
+
+- [ ] Suggestions from real computers after a few weeks: are the limits right
+- [ ] "Install" for a missing program on a real computer with the helper
+
 ## Assistance queue and incidents
 
 Done (2026-12-22): `tests/cases_test.py`; the real agent's page in `tests/chat_test.py`; the dashboard in a browser.
