@@ -70,7 +70,7 @@ void Page::close() {
 }
 void Page::icon() {tray(tray_?"http://127.0.0.1:"+std::to_string(port_)+"/":"",news_);}
 // on the desktop, on linux among the programs
-void Page::shortcut(bool on) {
+void Page::shortcut(bool on,bool tell) {
   std::string why;
   if (!is_student(why)) return;
   fs::path p,was; std::string s;            // was: its name before 2026-12-21
@@ -125,7 +125,7 @@ void Page::shortcut(bool on) {
 #ifdef __APPLE__
   if (f) mac_icon(p.string());
 #endif
-  if (!f||!fresh) return;
+  if (!f||!fresh||!tell) return;
 #if defined(_WIN32)||defined(__APPLE__)
   desk_notify("Computer Inspector","สามารถส่งข้อความถึงคุณครูได้แล้ว กรุณาเปิด \"สอบถามคุณครู\" บนเดสก์ท็อป\nYou may now send messages to your teacher: please open \"Ask the teacher\" on the desktop.");
 #else
@@ -135,7 +135,7 @@ void Page::shortcut(bool on) {
 void Page::set(const json&m) {
   const bool on=m.contains("on")&&m["on"]==true;
   const bool chat=m.contains("chat")?m["chat"]==true:on;   // an older server has no polls
-  std::string news,ask;
+  std::string news,ask,work; bool works=false;
   {
     std::lock_guard<std::mutex> l(mu_);
     state_=m;
@@ -156,6 +156,15 @@ void Page::set(const json&m) {
       if (id!=asked_&&p.contains("open")&&p["open"]==true&&p.contains("mine")&&p["mine"]==-1) ask=field(p,"q");
       asked_=id;
     }
+    // each assignment once, and not when something was handed in already
+    std::set<std::string> now;
+    if (m.contains("works")&&m["works"].is_array()) for (auto&w:m["works"]) {
+      const std::string id=field(w,"id");
+      if (id.empty()) continue;
+      works=true; now.insert(id);
+      if (!given_.count(id)&&w.contains("files")&&w["files"].empty()) work=field(w,"title");
+    }
+    given_=now;
   }
   // not while the student has the page in front
   if (on&&!news.empty()&&now_s()-looked_>4) desk_notify("Computer Inspector","คำตอบจากคุณครู / Reply from your teacher: "+news);
@@ -163,21 +172,22 @@ void Page::set(const json&m) {
   if (on) open();
   else {if (srv_) std::cout<<"The student's page is closed"<<std::endl; close();}
   if (on&&!srv_) return;                     // no free port
-  shortcut(on&&chat);
+  shortcut(on&&(chat||works),chat);
   std::string no;
 #ifdef _WIN32
-  tray_=on&&chat;                            // as administrator a click shows the address
+  tray_=on&&(chat||works);                            // as administrator a click shows the address
 #else
-  tray_=on&&chat&&is_student(no);
+  tray_=on&&(chat||works)&&is_student(no);
 #endif
   if (!news.empty()&&now_s()-looked_>4) news_=true;
   icon();
-  if (ask.empty()||!on||now_s()-looked_<=4) return;
-  // the question comes up by itself. as administrator or root only the notice does
+  if ((ask.empty()&&work.empty())||!on||now_s()-looked_<=4) return;
+  // the question or the assignment comes up by itself. as administrator or root only the notice does
   const std::string url="http://127.0.0.1:"+std::to_string(port_)+"/";
   std::string why;
   const bool up=is_student(why)&&open_url(url);
-  desk_notify("Computer Inspector","คำถามจากคุณครู / Question from your teacher: "+ask+(up?"":"\n"+url));
+  if (!ask.empty()) desk_notify("Computer Inspector","คำถามจากคุณครู / Question from your teacher: "+ask+(up?"":"\n"+url));
+  if (!work.empty()) desk_notify("Computer Inspector","งานที่ได้รับมอบหมาย / Assignment: "+work+(up?"":"\n"+url));
 }
 void Page::ack(const json&m) {
   if (!m.contains("n")||!m["n"].is_number_unsigned()) return;
@@ -227,7 +237,7 @@ std::shared_ptr<ix::HttpResponse> Page::http(const std::shared_ptr<ix::HttpReque
     if (rq->uri=="/state?front") {looked_=now_s(); if (news_.exchange(false)) icon();}
     std::lock_guard<std::mutex> l(mu_);
     return reply(200,{{"online",online_.load()},{"hand",state_.is_object()&&state_.contains("hand")&&state_["hand"]==true},{"msgs",state_.is_object()&&state_.contains("msgs")?state_["msgs"]:json::array()},
-      {"chat",!(state_.is_object()&&state_.contains("chat"))||state_["chat"]==true},{"poll",state_.is_object()&&state_.contains("poll")?state_["poll"]:json()}});
+      {"chat",!(state_.is_object()&&state_.contains("chat"))||state_["chat"]==true},{"poll",state_.is_object()&&state_.contains("poll")?state_["poll"]:json()},{"works",state_.is_object()&&state_.contains("works")?state_["works"]:json::array()}});
   }
   if (rq->method!="POST") return reply(405,{{"why","method"}});
   const std::string type=h("Content-Type");
@@ -244,6 +254,7 @@ std::shared_ptr<ix::HttpResponse> Page::http(const std::shared_ptr<ix::HttpReque
     else if (u=="/vote"&&j.contains("i")&&j["i"].is_number_unsigned()) a=ask({{"type","vote"},{"p",field(j,"p")},{"i",j["i"]}});
     else if (u=="/hand") a=ask({{"type","hand"},{"on",j.contains("on")&&j["on"]==true}});
     else if (u=="/file"&&j.contains("size")&&j["size"].is_number_unsigned()) a=ask({{"type","ask_file"},{"name",field(j,"name")},{"size",j["size"]}});
+    else if (u=="/hand-in"&&j.contains("size")&&j["size"].is_number_unsigned()) a=ask({{"type","hand_in"},{"w",field(j,"w")},{"student",field(j,"student")},{"name",field(j,"name")},{"size",j["size"]}});
     else return reply(404,{{"why","not found"}});
   }
   return reply(field(a,"why").empty()?200:409,a);

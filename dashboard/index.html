@@ -774,6 +774,7 @@
     #cadlg { width: min(560px, calc(100vw - 32px)); }
     #calist { padding-left: 20px; display: grid; gap: 6px; }
     #calist:empty { display: none; }
+    #hidlg { width: min(860px, calc(100vw - 32px)); } #hibody { max-height: 52vh; overflow-y: auto; } #hibody h3 { margin: 18px 0 6px; font-size: 15px; } #hibody td.f { white-space: normal; overflow-wrap: anywhere; min-width: 160px; } #hibody .late { color: var(--crit); }
     #updlg, #wsdlg, #ledlg { width: min(680px, calc(100vw - 32px)); }
     #wslist { max-height: min(46vh, 440px); overflow: auto; }
     #uppcs { max-height: min(40vh, 380px); overflow: auto; }
@@ -1205,6 +1206,32 @@
       <div class="acts">
         <button type="button" class="btn danger" id="ledel"></button><span class="grow"></span>
         <button type="button" class="btn" id="lecsv"></button><button type="button" class="btn primary" id="leclose"></button>
+      </div>
+    </dialog>
+    <dialog class="ask" id="nidlg" aria-labelledby="niq">
+      <form id="niform" novalidate>
+        <h2 id="niq"></h2>
+        <label for="nititle" id="nititlel"></label><input type="text" id="nititle" maxlength="100" autocomplete="off">
+        <label for="nitext" id="nitextl"></label><textarea id="nitext" maxlength="1000" rows="3"></textarea>
+        <label for="niwho" id="niwhol"></label><select id="niwho"></select>
+        <label class="sw" for="nidue"><span id="niduel"></span><input type="checkbox" role="switch" id="nidue"></label>
+        <div id="nibox"><div class="two"><div><label for="nidate" id="nidatel"></label><input type="date" id="nidate"></div><div><label for="nitime" id="nitimel"></label><input type="time" id="nitime"></div></div>
+          <label class="sw" for="nihard"><span id="nihardl"></span><input type="checkbox" role="switch" id="nihard"></label></div>
+        <label class="sw" for="niles" id="nilesbox"><span id="nilesl"></span><input type="checkbox" role="switch" id="niles"></label>
+        <p class="small" id="nihint"></p>
+        <p class="err" id="nierr" role="alert"></p>
+        <div class="acts"><button type="button" class="btn" id="nicancel"></button><button type="submit" class="btn primary" id="nigo"></button></div>
+      </form>
+    </dialog>
+    <dialog class="ask" id="hidlg" aria-labelledby="hiq">
+      <h2 id="hiq"></h2>
+      <div id="hiwhich"><label for="hisel" id="hisell"></label><select id="hisel"></select></div>
+      <div id="hibody" tabindex="0" role="group" aria-labelledby="hiq"></div>
+      <p class="small" id="histat" role="status"></p>
+      <p class="err" id="hierr" role="alert"></p>
+      <div class="acts">
+        <button type="button" class="btn danger" id="hidel"></button><span class="grow"></span>
+        <button type="button" class="btn" id="hiend"></button><button type="button" class="btn" id="hirem"></button><button type="button" class="btn" id="hicsv"></button><button type="button" class="btn primary" id="hizip"></button><button type="button" class="btn" id="hiclose"></button>
       </div>
     </dialog>
     <dialog class="ask" id="pndlg" aria-labelledby="pnq">
@@ -2003,7 +2030,7 @@
   // simple stroke icons drawn for this page (24x24 grid)
   Object.assign(TXT.th, {
     nav: { "": "ทั่วไป", room: "ห้องเรียน", manage: "การจัดการ", sys: "ระบบ", home: "ภาพรวม", pcs: "เครื่องคอมพิวเตอร์", class: "กิจกรรมในชั้นเรียน", inv: "ทะเบียนเครื่อง", soft: "โปรแกรม", limit: "การจำกัดการเข้าถึง", power: "การเปิดและปิดเครื่อง", time: "ไทม์ไลน์", set: "การตั้งค่า" },
-    navSub: { pcs: "เลือกเครื่องเพื่อดูรายละเอียดและคำสั่งทั้งหมด", class: "คาบเรียน หน้าจอของท่าน ข้อความ โหมดโฟกัส และแบบสำรวจ", limit: "โปรแกรมและเว็บไซต์ที่นักเรียนไม่สามารถใช้งานได้", power: "ปิดเครื่อง รีสตาร์ต หรือเปิดเครื่อง ทันทีหรือตามกำหนดเวลา", inv: "ฮาร์ดแวร์และโปรแกรมของทุกเครื่อง", soft: "ติดตั้งและถอนการติดตั้งโปรแกรมบนเครื่องของนักเรียน", time: "เหตุการณ์ทั้งหมด เรียงจากล่าสุด", set: "บัญชี การแสดงผล และการดูแลระบบ" },
+    navSub: { pcs: "เลือกเครื่องเพื่อดูรายละเอียดและคำสั่งทั้งหมด", class: "คาบเรียน งานที่มอบหมาย หน้าจอของท่าน ข้อความ โหมดโฟกัส และแบบสำรวจ", limit: "โปรแกรมและเว็บไซต์ที่นักเรียนไม่สามารถใช้งานได้", power: "ปิดเครื่อง รีสตาร์ต หรือเปิดเครื่อง ทันทีหรือตามกำหนดเวลา", inv: "ฮาร์ดแวร์และโปรแกรมของทุกเครื่อง", soft: "ติดตั้งและถอนการติดตั้งโปรแกรมบนเครื่องของนักเรียน", time: "เหตุการณ์ทั้งหมด เรียงจากล่าสุด", set: "บัญชี การแสดงผล และการดูแลระบบ" },
     navMenu: "เมนู", navLabel: "เมนูหลัก",
     hello: (h, n) => `${h < 12 ? "สวัสดีตอนเช้า" : h < 17 ? "สวัสดีตอนบ่าย" : "สวัสดีตอนเย็น"}${n ? ` ${n}` : ""}`,
     hmOn: (a, b) => [`<b>${a}</b> จาก ${b} เครื่องเชื่อมต่ออยู่`], hmNow: "ขณะนี้ในชั้นเรียน", hmQuiet: "ยังไม่มีกิจกรรมในชั้นเรียนขณะนี้",
@@ -2019,7 +2046,7 @@
     },
     blAsk: n => `ยืนยันการเปิดใช้ ${n}`, unAsk: n => `ยืนยันการปลดล็อก ${n}`, wkAsk: n => `ยืนยันการเปิดเครื่อง ${n}`, pvGo: "ดำเนินการ", blStaff: "เจ้าหน้าที่ไอทีและผู้ดูแลระบบเป็นผู้สร้างและแก้ไขรายการ", schStaff: "เจ้าหน้าที่ไอทีและผู้ดูแลระบบเป็นผู้กำหนดเวลาล่วงหน้า",
     hmHands: n => `นักเรียนยกมือ ${n} คน`, hmHand1: n => `${n} ยกมือ`, hmMsg1: (n, k) => `${n}: ข้อความใหม่ ${k} ข้อความ`,
-    hmMsgs: n => `ข้อความใหม่จากนักเรียน ${n} ข้อความ`, hmLocked: n => `ล็อกอยู่ ${n} เครื่อง`, hmFocus: (n, u) => `โหมดโฟกัส ${n}${u ? ` ถึง ${u}` : ""}`, hmPoll: (n, k) => `แบบสำรวจเปิดอยู่ ตอบแล้ว ${n} จาก ${k}`, hmLimit: n => `ใช้รายการจำกัดการเข้าถึงอยู่ ${n} รายการ`, hmSched: (a, w) => `${a} ${w}`,
+    hmWork: (n, a, b) => `${n} · ส่งแล้ว ${a} จาก ${b} เครื่อง`, hmMsgs: n => `ข้อความใหม่จากนักเรียน ${n} ข้อความ`, hmLocked: n => `ล็อกอยู่ ${n} เครื่อง`, hmFocus: (n, u) => `โหมดโฟกัส ${n}${u ? ` ถึง ${u}` : ""}`, hmPoll: (n, k) => `แบบสำรวจเปิดอยู่ ตอบแล้ว ${n} จาก ${k}`, hmLimit: n => `ใช้รายการจำกัดการเข้าถึงอยู่ ${n} รายการ`, hmSched: (a, w) => `${a} ${w}`,
     hmAct: "คำสั่งสำหรับทุกเครื่อง", hmCare: "สิ่งที่ควรตรวจสอบ", hmFine: "ไม่มีเครื่องที่ต้องตรวจสอบ", hmRec: "เหตุการณ์ล่าสุด", hmAll: "เปิดไทม์ไลน์", hmMore: n => `และอีก ${n} เครื่อง`,
     hmStart: "ใช้โหมดโฟกัสหรือสร้างแบบสำรวจ",
     vList: "รายการ", vScreens: "หน้าจอ", vMap: "ผังห้อง", vLabel: "รูปแบบการแสดง", gLabel: "กลุ่มของเครื่อง",
@@ -2039,7 +2066,7 @@
   });
   Object.assign(TXT.en, {
     nav: { "": "General", room: "Classroom", manage: "Management", sys: "System", home: "Overview", pcs: "Computers", class: "Class activities", inv: "Inventory", soft: "Software", limit: "Access restrictions", power: "Power", time: "Timeline", set: "Settings" },
-    navSub: { pcs: "Select a computer to see its details and everything that can be done with it", class: "Class sessions, your screen, messages, focus mode and polls", limit: "Programs and websites that students cannot use", power: "Shut down, restart or turn on computers, now or at a set time", inv: "The hardware and programs of every computer", soft: "Install and remove programs on the computers", time: "Everything that happened, newest first", set: "Account, appearance and administration" },
+    navSub: { pcs: "Select a computer to see its details and everything that can be done with it", class: "Class sessions, assignments, your screen, messages, focus mode and polls", limit: "Programs and websites that students cannot use", power: "Shut down, restart or turn on computers, now or at a set time", inv: "The hardware and programs of every computer", soft: "Install and remove programs on the computers", time: "Everything that happened, newest first", set: "Account, appearance and administration" },
     navMenu: "Menu", navLabel: "Main menu",
     hello: (h, n) => `${h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"}${n ? `, ${n}` : ""}`,
     hmOn: (a, b) => [`<b>${a}</b> of ${b} computer${b === 1 ? "" : "s"} connected`], hmNow: "In class now", hmQuiet: "No class activity at the moment",
@@ -2055,7 +2082,7 @@
     },
     blAsk: n => `Turn on ${n}?`, unAsk: n => `Unlock ${n}?`, wkAsk: n => `Turn on ${n}?`, pvGo: "Continue", blStaff: "IT staff and administrators create and edit the lists", schStaff: "IT staff and administrators plan shutdowns in advance",
     hmHands: n => `${n} raised hand${n === 1 ? "" : "s"}`, hmHand1: n => `${n} raised a hand`, hmMsg1: (n, k) => `${n}: ${k} new message${k === 1 ? "" : "s"}`,
-    hmMsgs: n => `${n} new message${n === 1 ? "" : "s"} from students`, hmLocked: n => `${n} computer${n === 1 ? "" : "s"} locked`, hmFocus: (n, u) => `Focus mode ${n}${u ? ` until ${u}` : ""}`, hmPoll: (n, k) => `Poll open, ${n} of ${k} answered`, hmLimit: n => `${n} restriction list${n === 1 ? "" : "s"} in use`, hmSched: (a, w) => `${a}, ${w}`,
+    hmWork: (n, a, b) => `${n} · ${a} of ${b} submitted`, hmMsgs: n => `${n} new message${n === 1 ? "" : "s"} from students`, hmLocked: n => `${n} computer${n === 1 ? "" : "s"} locked`, hmFocus: (n, u) => `Focus mode ${n}${u ? ` until ${u}` : ""}`, hmPoll: (n, k) => `Poll open, ${n} of ${k} answered`, hmLimit: n => `${n} restriction list${n === 1 ? "" : "s"} in use`, hmSched: (a, w) => `${a}, ${w}`,
     hmAct: "For all computers", hmCare: "Needs attention", hmFine: "No computer needs attention", hmRec: "Recent activity", hmAll: "Open the timeline", hmMore: n => `and ${n} more`,
     hmStart: "Use focus mode or create a poll",
     vList: "List", vScreens: "Screens", vMap: "Room map", vLabel: "View", gLabel: "Groups of computers",
@@ -2310,6 +2337,7 @@
     const wrote = c ? ms.filter(m => chatOf(m.id).fresh) : [], each = (l, ic, one, all, n) => l.slice(0, can ? l.length > 4 ? 3 : 4 : 0).map(m => nowBtn("chat:" + m.id, ic, one(m), true)).concat(l.length && (!can || l.length > 4) ? nowBtn("class", ic, all(n), true) : []);
     const le = lessonOf(), now = [le ? nowBtn("class", "clock", T.hmLesson(le.name, mins(le.ms), le.paused)) : "", ...each(hands, "hand", m => T.hmHand1(nm(m)), T.hmHands, hands.length), ...each(wrote, "class", m => T.hmMsg1(nm(m), chatOf(m.id).fresh), T.hmMsgs, fresh), lk ? nowBtn("pcs", "lock", T.hmLocked(lk)) : "",
       ...(focusLists() || []).filter(f => f.on).map(f => nowBtn("class", "focus", T.hmFocus(f.name, f.until ? srvTime(f.until, true) : ""))),
+      ...(works() ? works().open : []).slice(0, 3).map(w => nowBtn("class", "file", T.hmWork(w.title, w.got, w.of))),
       open ? nowBtn("class", "poll", T.hmPoll(Object.keys(p.votes).length, Object.keys(p.votes).length + p.wait.length)) : "", lists ? nowBtn("limit", "shield", T.hmLimit(lists)) : "", sch ? nowBtn("power", "clock", T.hmSched(schWhat(sch), srvTime(sch.next))) : ""].filter(Boolean);
     const care = ms.filter(m => !inMaint(m)).filter(m => m.status === "crit" || m.status === "warn" || oddOf(m)).sort((a, b) => STATES.indexOf(b.status === "offline" ? "ok" : b.status) - STATES.indexOf(a.status === "offline" ? "ok" : a.status));
     const why = m => [m.cpu >= 80 ? `CPU ${Math.round(m.cpu)}%` : "", m.ram >= 80 ? `${T.thMem} ${Math.round(m.ram)}%` : "", m.disk >= 85 ? `${T.thDisk} ${Math.round(m.disk)}%` : "", oddOf(m) ? T.abn : ""].filter(Boolean).join(" · ");
@@ -2519,6 +2547,14 @@
     const T = t(), n = Object.keys(p.votes).length;
     return `${p.kind === "group" && !groupList().some(g => g.id === p.target) ? p.to : schWhoText(p)} · ${p.ended ? T.poDone(n) : T.poGot(n, n + p.wait.length)}`;
   };
+  // ---- assignments. null: the running server is from before this
+  const works = () => lastDt && lastDt.works ? lastDt.works : null;
+  const hiSay = w => { const T = t(); return [w.kind === "group" && !groupList().some(g => g.id === w.target) ? w.to : schWhoText(w), T.hiGot(w.got, w.of), w.late ? T.hiLateN(w.late) : "", w.due ? T.hiDueAt(srvTime(w.due)) : "", w.open ? "" : T.hiClosed].filter(Boolean).join(" · "); };
+  function workHTML() {
+    const T = t(), s = works(); if (!s) return "";
+    return `<section class="panel">${secHead(T.hiTitle, T.hiSub, (s.n > s.open.length ? actBtn("hiall", "list", T.hiAll) : "") + newBtn("hinew", T.hiNew))}${s.open.map(w => `<div class="grow"><div class="who"><b>${esc(w.title)}</b><span class="small">${esc(hiSay(w))}</span></div>
+        <div class="acts">${actBtn("hishow:" + w.id, "file", T.hiShow, false, w.title)}</div></div>`).join("") || noRow(T.hiNone)}</section>`;
+  }
   function pollHTML() {
     const T = t(), s = pollNow(), p = s && s.last;
     if (!s) return "";
@@ -3467,7 +3503,7 @@
     else if (page === "set") setHTML($("p-set"), setHTMLs());
     else if (page === "time") tlShow();
     else if (page === "home") { setHTML($("p-home"), lastDt ? homeHTML() : wait); recLoad(); }
-    else if (page === "class") setHTML($("p-class"), lastDt ? lessonHTML() + shareHTML() + chatHTML() + focusHTML() + pollHTML() : wait);
+    else if (page === "class") setHTML($("p-class"), lastDt ? lessonHTML() + workHTML() + shareHTML() + chatHTML() + focusHTML() + pollHTML() : wait);
     else if (page === "inv") invShow();
     else if (page === "soft") swShow();
     else if (page === "limit") setHTML($("p-limit"), lastDt ? blockHTML() : wait);
@@ -3506,7 +3542,7 @@
       if (what === "wake") wake(key, kind === "pc" ? { id } : kind === "all" ? { all: true } : { group: id }, key, kind === "pc" ? labelOf(id) : groupName(kind === "all" ? "*" : id));
       else openPower(key, kind, id, what);
     },
-    shnew: () => openShare(), shstop: () => shStop(), shagain: () => shAgain(), chflip: () => chatFlip(), fonew: () => openFocus(""), foflip: flipFocus, foedit: openFocus, ponew: () => openPoll(), lenew: () => openLesson(), tpgo: id => openLesson(id), tpnew: () => openTpl(""), tpedit: openTpl, swnew: () => openSw(""), swedit: openSw, swin: (id, key) => openRun(key, "install", id), swout: (id, key) => openRun(key, "remove", id), swrm: (n, key) => openRun(key, "remove", "", n), swstop: swStop, maint: (id, key) => openMaint(key, [id]), gmaint: (id, key) => openMaint(key, membersOf(id).map(m => m.id)), gmark: (id, key) => openMarks(key, id), mark: (x, key) => { const [k, pc] = cut(x); openMarks(key, "", pc); runMark(k); }, lereps: () => openReports(), lepause: pauseLesson, leend: endLesson, poshow: () => openPolls(), poend: () => endPoll(pollNow().last.id),
+    shnew: () => openShare(), shstop: () => shStop(), shagain: () => shAgain(), chflip: () => chatFlip(), fonew: () => openFocus(""), foflip: flipFocus, foedit: openFocus, ponew: () => openPoll(), hinew: () => openWork(), hiall: () => openWorks(""), hishow: id => openWorks(id), lenew: () => openLesson(), tpgo: id => openLesson(id), tpnew: () => openTpl(""), tpedit: openTpl, swnew: () => openSw(""), swedit: openSw, swin: (id, key) => openRun(key, "install", id), swout: (id, key) => openRun(key, "remove", id), swrm: (n, key) => openRun(key, "remove", "", n), swstop: swStop, maint: (id, key) => openMaint(key, [id]), gmaint: (id, key) => openMaint(key, membersOf(id).map(m => m.id)), gmark: (id, key) => openMarks(key, id), mark: (x, key) => { const [k, pc] = cut(x); openMarks(key, "", pc); runMark(k); }, lereps: () => openReports(), lepause: pauseLesson, leend: endLesson, poshow: () => openPolls(), poend: () => endPoll(pollNow().last.id),
     bnew: () => openBlock(""), bflip: flipBlock, bedit: openBlock, wflip: flipWeb, asflip: flipStart, wedit: openWeb, caon: () => openCa("caon"), canew: () => openCa("canew"), caoff: () => openCa("caoff"),
     wset: () => { $("wserr").textContent = ""; $("wslist")._html = null; $("wsdlg").showModal(); wsShow(); $("wsclose").focus(); },
     snew: () => openSched("snew", "all:"), sdrop: id => dropSched(id), sedit: (id, key) => openSched(key, "", id),
@@ -5015,6 +5051,11 @@
     shHint: "ขั้นตอนถัดไป เบราว์เซอร์จะให้เลือกหน้าจอ หน้าต่าง หรือแท็บ นักเรียนเห็นทุกสิ่งที่อยู่ในส่วนที่เลือก โดยไม่มีเสียง และต้องเปิดแดชบอร์ดนี้ไว้", shNone: "ไม่มีการแสดงหน้าจอ", shBy: x => `หน้าจอของ ${x}`, shMine: "หน้าจอของท่าน", shStop: "หยุดแสดง", shAgain: "แสดงอีกครั้งแก่ผู้ที่ปิด",
     shOn: n => `แสดงอยู่บน ${n} เครื่อง`, shSt: { wait: "กำลังเปิด", closed: "นักเรียนปิดหน้าต่าง", fail: "แสดงไม่ได้", old: "ต้องอัปเดต agent", busy: "กำลังแสดงหน้าจอของคุณครูท่านอื่น", off: "ออฟไลน์", self: "เครื่องของท่าน" },
     shCannot: "เบราว์เซอร์นี้แสดงหน้าจอไม่ได้ กรุณาใช้เบราว์เซอร์บนคอมพิวเตอร์", shDenied: "เบราว์เซอร์ไม่ได้แสดงหน้าจอ กรุณาเลือกหน้าจอ และตรวจสอบสิทธิ์การบันทึกหน้าจอของระบบ", shEnded: () => "หยุดแสดงหน้าจอแล้ว", shLost: x => `การแสดงหน้าจอสิ้นสุด${x ? ": " + x : ""}`, shEnd: { 4401: "กรุณาเข้าสู่ระบบใหม่", 4404: "ไม่พบเครื่องหรือกลุ่มนี้", 4429: "มีการแสดงหน้าจอมากเกินไป", 0: "การเชื่อมต่อกับเซิร์ฟเวอร์ขาดหาย" },
+    hiTitle: "งานที่มอบหมาย", hiSub: "นักเรียนส่งไฟล์พร้อมชื่อ ท่านเห็นได้ทันทีว่าใครส่งแล้วและใครยังไม่ส่ง", hiNew: "มอบหมายงาน", hiAll: "งานทั้งหมด", hiNone: "ไม่มีงานที่เปิดรับอยู่", hiShow: "งานที่ส่ง", hiGot: (n, m) => `ส่งแล้ว ${n} จาก ${m} เครื่อง`, hiLateN: n => `ส่งช้า ${n} ไฟล์`, hiDueAt: d => `กำหนดส่ง ${d}`, hiClosed: "ปิดรับแล้ว",
+    hiName: "ชื่องาน", hiText: "คำชี้แจง (ไม่บังคับ)", hiDue: "มีกำหนดส่ง", hiHard: "ไม่รับงานหลังกำหนดส่ง", hiLes: n => `ปิดรับเมื่อจบ ${n} และบันทึกในรายงาน`, hiHint: "หน้าส่งงานจะเปิดบนหน้าจอของนักเรียนโดยอัตโนมัติ แม้จะปิดรับข้อความจากนักเรียนอยู่ นักเรียนส่งใหม่ได้จนกว่าจะปิดรับ", hiGo: "มอบหมายงาน",
+    hiErr: { "no title": "กรุณาระบุชื่องาน", "too long": "ข้อความมีความยาวเกินกำหนด", "bad time": "กำหนดส่งต้องเป็นเวลาในอนาคต", "no session": "คาบเรียนจบแล้ว", full: "มีงานครบ 100 งานแล้ว กรุณาลบงานเก่าก่อน" },
+    hiWhich: "งาน", hiCols: ["เครื่อง", "ชื่อนักเรียน", "ไฟล์", "เวลาที่ส่ง"], hiLate: "ส่งช้า", hiFiles: "ส่งแล้ว", hiMiss: "ยังไม่ส่ง", hiNoFile: "ยังไม่มีผู้ส่งงาน", hiAllIn: "ทุกเครื่องส่งงานแล้ว", hiOff: "ออฟไลน์", hiOld: "ต้องอัปเดต agent", hiGet: n => `ดาวน์โหลด ${n}`, hiZip: "ดาวน์โหลดทั้งหมด", hiCsv: "ดาวน์โหลดรายชื่อ (CSV)", hiRem: "แจ้งเตือนผู้ที่ยังไม่ส่ง", hiRemN: (n, m) => `ส่งการแจ้งเตือนแล้ว ${n} จาก ${m} เครื่อง`,
+    hiEnd: "ปิดรับงาน", hiOpen: "เปิดรับอีกครั้ง", hiDel: "ลบ", hiDelQ: n => `ยืนยันการลบ ${n}`, hiDelP: n => `ไฟล์ที่นักเรียนส่ง ${n} ไฟล์จะถูกลบถาวร กรุณาดาวน์โหลดก่อนหากยังต้องการใช้`, hiBusy: p => `กำลังดาวน์โหลด ${p}% กรุณาเปิดหน้าต่างนี้ไว้`, hiDone: "ดาวน์โหลดเรียบร้อยแล้ว", hiFail: "ดาวน์โหลดไม่สำเร็จ กรุณาลองอีกครั้ง", hiList: "รายชื่อ", hiState: "สถานะ",
     poTitle: "แบบสำรวจ", poNew: "สร้างแบบสำรวจ", poGot: (n, m) => `ตอบแล้ว ${n} จาก ${m} เครื่อง`, poDone: n => `ปิดรับคำตอบแล้ว มีผู้ตอบ ${n} เครื่อง`, poShow: "ผลการตอบ", poEnd: "ปิดรับคำตอบ", poDel: "ลบ", poDelQ: "ยืนยันการลบคำถามนี้และคำตอบทั้งหมด", poClose: "ปิดหน้าต่าง",
     poWait: "ยังไม่ได้ตอบ", poOld: "ไม่สามารถส่งคำถามได้ agent เป็นรุ่นเก่าหรือไม่อนุญาตให้ควบคุม", poWhich: "คำถาม", poQ: "คำถาม", poOpts: "ตัวเลือกคำตอบ", poAns: n => `ตัวเลือกที่ ${n}`, poMore: "เพิ่มตัวเลือก", poRes: "แสดงผลให้นักเรียนทราบเมื่อปิดรับคำตอบ", poAsk: "ส่งคำถาม",
     poHint: "คำถามจะเปิดบนหน้าจอของนักเรียนโดยอัตโนมัติ ท่านสามารถดูได้ว่าเครื่องใดตอบอย่างไร และหน้าคำถามจะแจ้งให้นักเรียนทราบเรื่องนี้",
@@ -5054,6 +5095,11 @@
     shHint: "Next, the browser asks for a screen, a window or a tab. Students see everything in it, without sound. Keep this dashboard open", shNone: "No screen is shown", shBy: x => `Screen of ${x}`, shMine: "Your screen", shStop: "Stop showing", shAgain: "Show again to those who closed it",
     shOn: n => `Shown on ${n} ${n === 1 ? "computer" : "computers"}`, shSt: { wait: "Opening", closed: "Closed by the student", fail: "Not possible", old: "The agent needs an update", busy: "Shows another teacher's screen", off: "Offline", self: "Your own computer" },
     shCannot: "This browser cannot show a screen. Please use a browser on a computer", shDenied: "The browser did not share a screen. Choose one, and check the system's permission to record the screen", shEnded: () => "Your screen is no longer shown", shLost: x => `Your screen is no longer shown${x ? ": " + x : ""}`, shEnd: { 4401: "please log in again", 4404: "that computer or group is unknown", 4429: "too many screens are shown", 0: "the connection to the server was lost" },
+    hiTitle: "Assignments", hiSub: "Students submit files with their name. You see at once who has submitted and who has not", hiNew: "New assignment", hiAll: "All assignments", hiNone: "No assignment is open", hiShow: "Submissions", hiGot: (n, m) => `${n} of ${m} computers submitted`, hiLateN: n => `${n} late file${n === 1 ? "" : "s"}`, hiDueAt: d => `due ${d}`, hiClosed: "closed",
+    hiName: "Title", hiText: "Instructions (optional)", hiDue: "Set a deadline", hiHard: "Accept nothing after the deadline", hiLes: n => `Close it when ${n} ends, and add it to the report`, hiHint: "The page for submitting opens on the students' screens automatically, also while messages from students are off. Students may submit again until it is closed.", hiGo: "Assign",
+    hiErr: { "no title": "Enter a title first", "too long": "The text is too long", "bad time": "The deadline must be in the future", "no session": "The class session has ended", full: "There are 100 assignments already. Delete an old one first" },
+    hiWhich: "Assignment", hiCols: ["Computer", "Student", "File", "Submitted"], hiLate: "late", hiFiles: "Submitted", hiMiss: "Not submitted", hiNoFile: "Nobody has submitted yet", hiAllIn: "All computers have submitted", hiOff: "offline", hiOld: "its agent needs an update", hiGet: n => `Download ${n}`, hiZip: "Download all", hiCsv: "Download the list (CSV)", hiRem: "Remind the others", hiRemN: (n, m) => `Reminder sent to ${n} of ${m} computers`,
+    hiEnd: "Stop accepting", hiOpen: "Open again", hiDel: "Delete", hiDelQ: n => `Delete ${n}?`, hiDelP: n => `${n} file${n === 1 ? "" : "s"} from students will be deleted permanently. Download them first if they are still needed.`, hiBusy: p => `Downloading ${p}%. Please keep this window open`, hiDone: "Downloaded", hiFail: "The download failed, please try again", hiList: "list", hiState: "Status",
     poTitle: "Polls", poNew: "New poll", poGot: (n, m) => `${n} of ${m} answered`, poDone: n => `Closed, ${n} answered`, poShow: "Results", poEnd: "End poll", poDel: "Delete", poDelQ: "Delete this question and all its answers?", poClose: "Close",
     poWait: "No answer yet", poOld: "These computers cannot be asked: their agent is an older version or does not permit control", poWhich: "Question", poQ: "Question", poOpts: "Answers to choose from", poAns: n => `Answer ${n}`, poMore: "Add an answer", poRes: "Show the result to students when the poll ends", poAsk: "Ask",
     poHint: "The question opens on the students' screens automatically. You can see which computer gave which answer, and the students are informed of this.",
@@ -5922,11 +5968,15 @@
   });
   $("podlg").addEventListener("close", () => { if ($("podlg").open) return; poId = null; const b = keyBtn("poshow") || keyBtn("ponew"); if (b) b.focus(); });
   // a file for a spreadsheet. a name must not become a formula there
-  function csvSave(name, rows) {
+  const csvText = rows => {
     const f = v => { const x = String(v); return `"${(/^[=+\-@\t\r]/.test(x) ? "'" : "") + x.replace(/"/g, '""')}"`; };
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map(r => r.map(f).join(",")).join("\r\n")], { type: "text/csv" }));
-    a.download = name.replace(/[^\p{L}\p{M}\p{N} _.-]/gu, "_"); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    return "\ufeff" + rows.map(r => r.map(f).join(",")).join("\r\n");
+  };
+  function fileSave(name, blob) {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+    a.download = name.replace(/[^\p{L}\p{M}\p{N} _.()-]/gu, "_"); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }
+  const csvSave = (name, rows) => fileSave(name, new Blob([csvText(rows)], { type: "text/csv" }));
   // ---- software: what can be installed, and the orders
   let soft = null, softBusy = false, swe = null, swFile = null, srun = null;      // swe: the one that is edited, "" a new one. srun: {op, item, name, key, inv}
   async function swLoad() {
@@ -6437,6 +6487,7 @@
     $("lebody").innerHTML = `<p class="small">${esc(`${T.leBy(l.by, srvTime(l.start), srvTime(l.end, true))} · ${T.leMin(mins(l.ms))}`)}</p>
       <h3>${esc(T.leH[0])}</h3><div class="rep"><table><thead><tr>${T.leCols.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${leRows(l).map(p => `<tr><td>${esc(p.n)}</td>${p.first ? `<td class="n">${time(p.first)}</td><td class="n">${esc(T.leMin(mins(p.ms)))}</td><td class="n">${p.drops}${p.away.length ? ` <span class="small">(${p.away.map(a => time(a[0])).join(", ")})</span>` : ""}</td><td class="n">${p.hands}</td>` : `<td colspan="4">${esc(T.leAbsent)}</td>`}</tr>`).join("")}</tbody></table></div>
       <h3>${esc(T.leH[1])}</h3>${ul(l.files, f => `${time(f.at)} ${esc(`${labelOf(f.pc)}: ${f.name} (${fSize(f.size)})`)}`)}
+      ${(l.works || []).map(w => `<h3>${esc(`${T.hiWhich}: ${w.title}`)}</h3>${ul(w.files, f => `${time(f.at)} ${esc(`${labelOf(f.pc)}, ${f.student}: ${f.name}`)}${f.late ? ` (${esc(T.hiLate)})` : ""}`)}${w.missing.length ? `<p class="small">${esc(`${T.hiMiss}: ${w.missing.map(labelOf).join(", ")}`)}</p>` : ""}`).join("")}
       <h3>${esc(T.leH[2])}</h3>${ul(l.polls, p => `${esc(p.q)}<br><span class="small">${esc(p.opts.map((o, i) => `${o}: ${p.sums[i]}`).join(" · "))}</span>`)}
       <h3>${esc(T.leH[3])}</h3>${ul(l.acts, a => `${time(a.at)} ${esc(`${a.by}: ${a.what}`)}`)}${l.more ? `<p class="small">${esc(T.leLess(l.more))}</p>` : ""}`;
     $("lebody").scrollTop = 0;
@@ -6475,7 +6526,157 @@
 const at = ms => ms ? srvTime(ms) : "";
     csvSave(`${l.name}.csv`, [[T.leName, l.name], [T.leBy(l.by, srvTime(l.start), srvTime(l.end)), T.leMin(mins(l.ms))], [], [T.leH[0]], T.leCols,
       ...leRows(l).map(p => p.first ? [p.n, at(p.first), mins(p.ms), p.drops, p.hands] : [p.n, T.leAbsent, 0, 0, p.hands]), [], [T.leH[1]], ...l.files.map(x => [at(x.at), labelOf(x.pc), x.name, fSize(x.size)]),
-      [], [T.leH[2]], ...l.polls.map(p => [p.q, ...p.opts.map((o, i) => `${o}: ${p.sums[i]}`)]), [], [T.leH[3]], ...l.acts.map(a => [at(a.at), a.by, a.what])]);
+      ...(l.works || []).flatMap(w => [[], [T.hiWhich, w.title], ...hiRows(w)]), [], [T.leH[2]], ...l.polls.map(p => [p.q, ...p.opts.map((o, i) => `${o}: ${p.sums[i]}`)]), [], [T.leH[3]], ...l.acts.map(a => [at(a.at), a.by, a.what])]);
+  });
+  // ---- assignments: the submissions
+  let hiId = null, hi = null, hiTimer = 0, hiLoad = false, hiList = [];      // hiId: the one in the window, null: closed. hiLoad: files are being fetched
+  const byPc = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+  const hiRows = w => { const T = t(); return [[...T.hiCols, T.hiState], ...w.files.map(f => [labelOf(f.pc), f.student, f.name, srvTime(f.at), f.late ? T.hiLate : T.hiFiles]).sort((a, b) => byPc(a[0], b[0])), ...w.missing.map(id => [labelOf(id), "", "", "", T.hiMiss]).sort((a, b) => byPc(a[0], b[0]))]; };
+  function hiShow() {
+    const T = t(), w = hi;
+    for (const id of ["hidel", "hiend", "hirem", "hicsv", "hizip"]) $(id).hidden = !w;
+    if (!w) { setHTML($("hibody"), noRow(T.hiNone)); return; }
+    $("hiend").textContent = w.open ? T.hiEnd : T.hiOpen;
+    $("hirem").hidden = !w.open || !w.missing.length; $("hizip").disabled = hiLoad || !w.files.length; $("hidel").disabled = hiLoad;
+    const act = document.activeElement, f = act && act.dataset ? act.dataset.f : "";
+    const rows = [...w.files].sort((a, b) => byPc(labelOf(a.pc), labelOf(b.pc)) || a.at - b.at), miss = [...w.missing].sort((a, b) => byPc(labelOf(a), labelOf(b)));
+    setHTML($("hibody"), `<p class="small">${esc(hiSay(w))}</p>${w.text ? `<p style="white-space: pre-wrap">${esc(w.text)}</p>` : ""}
+      <h3>${esc(T.hiMiss)}</h3><p class="small">${esc(miss.length ? miss.map(id => labelOf(id) + (w.old.includes(id) ? ` (${T.hiOld})` : w.off.includes(id) ? ` (${T.hiOff})` : "")).join(", ") : T.hiAllIn)}</p>
+      <h3>${esc(T.hiFiles)}</h3>${rows.length ? `<div class="rep"><table><thead><tr>${T.hiCols.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map(x => `<tr><td>${esc(labelOf(x.pc))}</td><td class="f">${esc(x.student)}</td><td class="f"><button type="button" class="linkbtn" data-f="${esc(x.f)}" aria-label="${esc(T.hiGet(x.name))}">${esc(x.name)}</button> <span class="small">${esc(fSize(x.size))}</span></td><td class="n">${esc(srvTime(x.at))}${x.late ? ` <span class="late">${esc(T.hiLate)}</span>` : ""}</td></tr>`).join("")}</tbody></table></div>` : `<p class="small">${esc(T.hiNoFile)}</p>`}`);
+    if (f && document.activeElement !== act) { const b = $("hibody").querySelector(`[data-f="${CSS.escape(f)}"]`); if (b) b.focus(NS); }
+  }
+  async function hiGet() {
+    clearTimeout(hiTimer);
+    const id = hiId; if (!id) return;
+    const r = await post("/work/get", { id });
+    if (hiId !== id) return;
+    if (r.ok) { hi = r.j.work; hiShow(); } else if (r.status !== 0) $("hierr").textContent = r.status === 401 ? t().expired : t().wkNo();
+    clearTimeout(hiTimer); hiTimer = setTimeout(hiGet, 2500);
+  }
+  async function openWorks(id) {
+    const T = t();
+    hi = null; hiId = id; $("hiq").textContent = T.hiShow; $("hisell").textContent = T.hiWhich; $("hidel").textContent = T.hiDel; $("hirem").textContent = T.hiRem; $("hicsv").textContent = T.hiCsv; $("hizip").textContent = T.hiZip; $("hiclose").textContent = T.close;
+    $("hierr").textContent = $("histat").textContent = ""; $("hibody")._html = null; $("hibody").innerHTML = ""; $("hiwhich").hidden = true;
+    for (const b of ["hidel", "hiend", "hirem", "hicsv", "hizip"]) $(b).hidden = true;
+    if (!$("hidlg").open) $("hidlg").showModal(); $("hiclose").focus();
+    let l = [];
+    try { const r = await fetch("/works", { cache: "no-store" }); if (r.ok) l = (await r.json()).works; else $("hierr").textContent = T.wkNo(); } catch (e) { $("hierr").textContent = T.wkNo(); }
+    if (!$("hidlg").open || hiId !== id) return;
+    hiList = l; $("hiwhich").hidden = !l.length;
+    $("hisel").innerHTML = l.map(w => opt(w.id, `${w.title} · ${srvTime(w.at)}${w.open ? "" : ` · ${T.hiClosed}`}`)).join("");
+    if (!l.some(w => w.id === id)) hiId = l.length ? l[0].id : "";
+    $("hisel").value = hiId;
+    if (hiId) hiGet(); else hiShow();
+  }
+  $("hisel").addEventListener("change", () => { hiId = $("hisel").value; $("hierr").textContent = $("histat").textContent = ""; hiGet(); });
+  $("hiclose").addEventListener("click", () => $("hidlg").close());
+  $("hidlg").addEventListener("close", () => { if ($("hidlg").open) return; const b = keyBtn("hishow:" + hiId) || keyBtn("hiall") || keyBtn("hinew"); hiId = hi = null; clearTimeout(hiTimer); if (b) b.focus(NS); });
+  $("hiend").addEventListener("click", async () => {
+    const w = hi; if (!w) return;
+    $("hiend").disabled = true; const r = await post("/work/close", { id: w.id, on: w.open }); $("hiend").disabled = false;
+    $("hierr").textContent = r.ok ? "" : t().wkNo();
+    if (r.ok && hiId === w.id) { hi = r.j.work; hiShow(); }
+  });
+  $("hirem").addEventListener("click", async () => {
+    const w = hi; if (!w) return;
+    $("hirem").disabled = true; const r = await post("/work/remind", { id: w.id }); $("hirem").disabled = false;
+    if (hiId !== w.id) return;
+    $("hierr").textContent = r.ok ? "" : t().wkNo(); $("histat").textContent = r.ok ? t().hiRemN(r.j.sent, r.j.of) : "";
+  });
+  $("hidel").addEventListener("click", async () => {
+    const T = t(), w = hi;
+    if (!w || !await ask({ title: T.hiDelQ(w.title), body: T.hiDelP(w.files.length), yes: T.hiDel, no: T.rmNo, back: () => $("hidel") })) return;
+    const r = await post("/work/delete", { id: w.id });
+    if (!r.ok && r.status !== 404) { $("hierr").textContent = T.wkNo(); return; }
+    openWorks("");
+  });
+  $("hicsv").addEventListener("click", () => { if (hi) csvSave(`${hi.title}.csv`, [[t().hiWhich, hi.title], [], ...hiRows(hi)]); });
+  // the parts of one file, and their checksum for the zip. null: it did not work, or the window was closed
+  const CRC = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+  const crcOf = (c, d) => { for (let i = 0; i < d.length; i++) c = CRC[(c ^ d[i]) & 255] ^ (c >>> 8); return c; };
+  async function hiFetch(id, x, step) {
+    const parts = []; let at = 0, tries = 0, crc = -1;
+    while (at < x.size) {
+      if (hiId !== id) return null;
+      try {
+        const r = await fetch("/work/file", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, f: x.f, at }) });
+        if (!r.ok) return null;
+        const d = new Uint8Array(await r.arrayBuffer()); if (!d.length) throw 0;
+        crc = crcOf(crc, d); parts.push(new Blob([d])); at += d.length; tries = 0; step(d.length);
+      } catch (e) { if (++tries > 4) return null; await new Promise(f => setTimeout(f, 1000 * tries)); }
+    }
+    return { blob: new Blob(parts), crc: (crc ^ -1) >>> 0 };
+  }
+  // no longer than a file's name may be (255 bytes), and the ending stays
+  function fit(text, most) {
+    const e = new TextEncoder(), n = x => e.encode(x).length, d = text.lastIndexOf("."), end = d > 0 && n(text.slice(d)) <= 20 ? text.slice(d) : "";
+    let c = [...(end ? text.slice(0, d) : text)];
+    while (c.length && n(c.join("")) + n(end) > most) c.pop();
+    return c.join("").trim() + end;
+  }
+  const hiFile = x => `${fit(labelOf(x.pc), 60)} - ${fit(x.student, 75)} - ${fit(x.name, 105)}`.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_");
+  // a zip without compression: [{name, blob, crc, at}]
+  function zipOf(files) {
+    const out = [], dir = []; let at = 0, dl = 0;
+    const head = (sig, v) => { const b = new DataView(new ArrayBuffer(sig === 0x04034b50 ? 30 : 46)); b.setUint32(0, sig, true); let o = 4; for (const [n, x] of v) { n === 2 ? b.setUint16(o, x, true) : b.setUint32(o, x, true); o += n; } return b.buffer; };
+    for (const f of files) {
+      const name = new TextEncoder().encode(f.name), d = new Date(f.at), tm = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1, dt = d.getFullYear() - 1980 << 9 | d.getMonth() + 1 << 5 | d.getDate();
+      const same = [[2, 20], [2, 0x800], [2, 0], [2, tm], [2, dt], [4, f.crc], [4, f.blob.size], [4, f.blob.size], [2, name.length], [2, 0]];
+      out.push(head(0x04034b50, same), name, f.blob);
+      dir.push(head(0x02014b50, [[2, 20], ...same, [2, 0], [2, 0], [2, 0], [4, 0], [4, at]]), name);
+      at += 30 + name.length + f.blob.size; dl += 46 + name.length;
+    }
+    const e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, dl, true); e.setUint32(16, at, true);
+    return new Blob([...out, ...dir, e.buffer], { type: "application/zip" });
+  }
+  async function hiSave(list, zip) {
+    const T = t(), w = hi; if (!w || hiLoad || !list.length) return;
+    const all = list.reduce((a, x) => a + x.size, 0) || 1, files = [], used = new Set(); let got = 0, ok = true;
+    hiLoad = true; hiShow(); $("hierr").textContent = "";
+    const step = n => { got += n; if (hiId === w.id) $("histat").textContent = T.hiBusy(Math.floor(100 * got / all)); };
+    step(0);
+    for (const x of list) {
+      const r = await hiFetch(w.id, x, step);
+      if (!r) { ok = false; break; }
+      const full = hiFile(x), d = full.lastIndexOf("."); let name = full;
+      for (let i = 2; used.has(name.toLowerCase()); i++) name = d > 0 ? `${full.slice(0, d)} (${i})${full.slice(d)}` : `${full} (${i})`;
+      used.add(name.toLowerCase()); files.push({ name, blob: r.blob, crc: r.crc, at: x.at });
+    }
+    if (ok && zip) {
+      const d = new TextEncoder().encode(csvText(hiRows(w)));
+      files.push({ name: `${T.hiList}.csv`, blob: new Blob([d]), crc: (crcOf(-1, d) ^ -1) >>> 0, at: Date.now() });
+      fileSave(`${w.title}.zip`, zipOf(files));
+    } else if (ok) fileSave(files[0].name, files[0].blob);
+    hiLoad = false;
+    if (hiId === w.id) { $("histat").textContent = ok ? T.hiDone : ""; $("hierr").textContent = ok ? "" : T.hiFail; }
+    if (hiId) hiShow();
+  }
+  $("hizip").addEventListener("click", () => { if (hi) hiSave([...hi.files].sort((a, b) => a.at - b.at), true); });
+  $("hibody").addEventListener("click", e => { const b = e.target.closest("button[data-f]"), x = b && hi && hi.files.find(f => f.f === b.dataset.f); if (x) hiSave([x], false); });
+  // a new assignment
+  function openWork() {
+    const T = t(), l = lessonOf(), at = new Date(Date.parse(lastDt.clock + "Z") + 36e5).toISOString();
+    $("niq").textContent = T.hiNew; $("nititlel").textContent = T.hiName; $("nitextl").textContent = T.hiText; $("niwhol").textContent = T.schWho; $("niduel").textContent = T.hiDue; $("nidatel").textContent = T.schDate; $("nitimel").textContent = T.schTime; $("nihardl").textContent = T.hiHard;
+    $("nilesbox").hidden = !l; $("niles").checked = !!l; $("nilesl").textContent = l ? T.hiLes(l.name) : ""; $("nihint").textContent = T.hiHint; $("nicancel").textContent = T.mCancel; $("nigo").textContent = T.hiGo; $("nigo").disabled = false; $("nierr").textContent = "";
+    $("nititle").value = $("nitext").value = ""; $("nidue").checked = $("nihard").checked = false; $("nibox").hidden = true; $("nidate").value = at.slice(0, 10); $("nitime").value = at.slice(11, 16);
+    whoOptions($("niwho"), l && l.kind === "group" && groupList().some(g => g.id === l.target) ? "group:" + l.target : "all:");
+    $("nidlg").showModal(); $("nititle").focus();
+  }
+  $("nidue").addEventListener("change", () => { $("nibox").hidden = !$("nidue").checked; });
+  $("nicancel").addEventListener("click", () => $("nidlg").close());
+  $("nidlg").addEventListener("close", () => { if ($("nidlg").open) return; const b = keyBtn("hinew"); if (b) b.focus(NS); });
+  $("niform").addEventListener("submit", async e => {
+    e.preventDefault();
+    const T = t(), [kind, id] = cut($("niwho").value), due = $("nidue").checked;
+    const no = (w, el) => { $("nierr").textContent = T.hiErr[w] || T.wkNo(); el.focus(); };
+    if (!$("nititle").value.trim()) return no("no title", $("nititle"));
+    if (due && (!$("nidate").value || !$("nitime").value)) return no("bad time", $("nidate"));
+    $("nigo").disabled = true;
+    const r = await post("/work", { title: $("nititle").value, text: $("nitext").value, ...(kind === "all" ? { all: true } : kind === "group" ? { group: id } : { id }), ...(due ? { date: $("nidate").value, time: $("nitime").value, hard: $("nihard").checked } : {}), ...(!$("nilesbox").hidden && $("niles").checked ? { lesson: true } : {}) });
+    $("nigo").disabled = false;
+    if (!r.ok) return no(r.error, r.error === "bad time" ? $("nidate") : $("nigo"));
+    if (works()) { lastDt.works.n++; lastDt.works.open.unshift(r.j.work); }      // shown at once, the server's own follow within a second
+    render(); $("nidlg").close();
   });
   // a new one
   const pnOpts = () => [...$("ponopts").querySelectorAll("input")];

@@ -297,6 +297,7 @@ int main(int argc, char *argv[]) {
     a["files"]=true;                        // takes files, or says why not
     a["desk"]=!no_control;                  // has the student's page
     a["poll"]=!no_control;                  // which shows polls too
+    a["work"]=!no_control;                  // and takes in assignments
     a["show"]=!no_control;                  // can show the teacher's screen, or says why not
     a["look"]=!no_control;                  // answers "look"
     a["autostart"]=true;                    // can be told to start by itself, or says why not

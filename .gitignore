@@ -10,6 +10,7 @@ __pycache__/
 shared-files/
 updates/
 student-messages/
+assignments/
 polls.json
 lessons.json
 inventory.json

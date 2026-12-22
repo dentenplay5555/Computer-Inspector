@@ -20,6 +20,7 @@ struct lesson {
   nlohmann::json undo;                       // what its template turned on, turned off again at the end: {lists,focus,chat}
   std::map<std::string,pc> pcs;              // every computer of the class, also those that never came
   std::vector<file> files; std::vector<poll> polls; std::vector<act> acts;
+  nlohmann::json works=nlohmann::json::array();      // its assignments at the end: {title,at,due,files,missing}
   size_t more=0;                             // actions beyond MOST_ACTS
 };
 class lessons {
@@ -41,6 +42,7 @@ public:
   void hand(const std::string&pc);
   void file(int64_t now,const std::string&pc,const std::string&name,uint64_t size);
   void poll(int64_t now,const std::string&q,const std::vector<std::string>&opts,const std::vector<int>&sums);
+  void works(const nlohmann::json&w);
   void act(int64_t now,const std::string&by,const std::string&what);
   static nlohmann::json say(const lesson&l,bool all);    // all: the whole report
 private:
