@@ -49,6 +49,7 @@ Status: `[x]` done, `[ ]` planned. [FEATURES.md](FEATURES.md) has every feature 
 - [x] Messages and files from students to the teacher, and raised hands
 - [x] Drawing on a student's screen
 - [x] Polls: a question to the students, with the answers counted live
+- [x] Screenshots: of one computer, the selected ones or all, saved with name and time; the students can be told
 - [x] Assignments: students submit files with their name; who has submitted, a deadline, reminders, all files in one zip
 - [x] Focus mode: for a while, only the chosen programs and websites can be used
 - [x] Agents start by themselves when a student signs in, with one switch for all computers
@@ -729,6 +730,23 @@ too soon, `501` the agent is too old, `502` failed on the computer (`why` says h
 `504` no answer. With `"ids": [...]`, `"group": "<group id>"` or `"all": true` instead of `"id"` the answer is
 `200` with `{"done": [ids], "failed": [{"id", "st", "why"}]}`, where `st` is one of the codes above, or `423` for the server's own computer, which is not shut down along with others.
 `"notext": [ids]` names computers that were locked but cannot show the message.
+
+### Screenshots
+
+**Screenshot** in a computer's details, for a group, for selected computers or for all of them takes a picture of the whole screen
+in full size. The pictures appear in the window as they arrive; one is saved by a click on it, all together as a zip.
+The files are named after the computer and the server's time: `A-01 2026-12-22 17-55-52.jpg`.
+
+- "Tell the students" is on at first: a notice then says that a screenshot was taken. Every screenshot is in the timeline
+  with the teacher's name, also those the students are not told about, which says so.
+- The pictures are not kept on the server: they are gone when the window is closed. They may show private things, so save
+  only what is needed.
+- The server asks 6 computers at a time and waits while the browser has not fetched 16 pictures. A whole school takes longer,
+  but the network stays free for the lesson.
+- A computer that is off, has an older agent, runs with `--no-view` or whose system does not let the screen be read (macOS
+  without the permission "Screen Recording") is listed with the reason. The picture has all screens that the system gives.
+
+The dashboard uses `POST /shot`, `/shot/get`, `/shot/pic` and `/shot/end`. All roles may use them. Test: `tests/shots_test.py`.
 
 ### Class sessions
 

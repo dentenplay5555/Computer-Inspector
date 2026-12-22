@@ -128,6 +128,35 @@ void Streamer::thumb(bool fresh) {
     thumb_ = fresh ? 2 : 1;
 }
 
+void Streamer::shot(uint64_t n, bool tell) {
+    std::lock_guard<std::mutex> l(shot_mu_);
+    if (shots_.size() < 4) shots_.push_back({n, tell});
+}
+void Streamer::send_shots() {
+    std::vector<std::pair<uint64_t, bool>> v;
+    { std::lock_guard<std::mutex> l(shot_mu_); v.swap(shots_); }
+    for (auto& [n, tell] : v) {
+        std::string why, jpg;
+        std::vector<uint8_t> rgb;
+        int W = 0, H = 0;
+        try {
+            if (disabled) why = "no-view";
+            else if (!grab(rgb, W, H)) why = "no picture";
+            else for (int q : {88, 70, 50}) {            // several large monitors are one picture
+                jpg.clear();
+                stbi_write_jpg_to_func(append_cb, &jpg, W, H, 3, rgb.data(), q);
+                if (jpg.size() < 7u * 1024 * 1024) break;
+            }
+            if (why.empty() && (jpg.empty() || jpg.size() > 7u * 1024 * 1024)) why = "too large";
+        } catch (const std::exception&) { why = "no memory"; }
+        if (!why.empty()) { send_text_(nlohmann::json{{"type", "shot_no"}, {"n", n}, {"why", why}}.dump()); continue; }
+        std::string s = "P";
+        for (int i = 7; i >= 0; i--) s += (char)(n >> (8 * i) & 0xff);
+        send_bin_(s + jpg);
+        std::fprintf(stderr, "[stream] *** a teacher took a screenshot ***\n");
+        if (tell) desk_notify("Computer Inspector", "คุณครูบันทึกภาพหน้าจอนี้แล้ว / Your teacher has taken a screenshot of this screen");
+    }
+}
 void Streamer::send_thumb(bool fresh) {
     std::vector<uint8_t> rgb, small;
     int W = 0, H = 0, nw, nh;
@@ -154,6 +183,7 @@ void Streamer::loop() {
     bool was_on = false;
 
     while (running_) {
+        send_shots();
         if (!on_) {
             if (was_on) { ctl = quality_ctl(); prev_th.clear(); was_on = false; }
             if (int th = thumb_.exchange(0)) send_thumb(th == 2);

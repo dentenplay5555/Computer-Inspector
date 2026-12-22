@@ -281,6 +281,7 @@ int main(int argc, char *argv[]) {
     a["cpu_model"]=cp_ne();
     a["core"]=std::thread::hardware_concurrency();
     a["ram_tot_mb"]=tot/1024;
+    a["shot"]=true;                         // takes screenshots, or says why not
     a["thumb"]=true;                       // knows the card previews
     a["remote"]=Remote::supported()&&!remote.disabled;
     a["input"]=a["remote"]==true&&Remote::can_control()&&!remote.no_input;
@@ -387,6 +388,8 @@ int main(int argc, char *argv[]) {
           }
         } else if (type=="thumb") {
           if (authed) streamer.thumb(m.contains("fresh")&&m["fresh"]==true);
+        } else if (type=="shot") {
+          if (authed&&m.contains("n")&&m["n"].is_number_unsigned()) streamer.shot(m["n"].get<uint64_t>(),!(m.contains("tell")&&m["tell"]==false));
         } else if (type=="stream") {
           if (!authed) break;            // only a signed-in connection may start viewing
           streamer.handle(m);            // checks every field itself

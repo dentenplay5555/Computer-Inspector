@@ -109,7 +109,7 @@ class Pc(Agent):
         self.put({"type": "head", "id": self.aid, "os": self.os, "cpu_model": "Virtual CPU", "core": 4, "ram_tot_mb": 8192,
                   "thumb": True, "remote": False, "input": False, "draw": False,
                   "locked": self.locked, **({"lock_text": self.words} if self.locked else {}),
-                  "block": True, "focus": "", "fs": True, "files": True, "desk": True, "poll": True, "work": True, "autostart": True, "look": True,
+                  "block": True, "focus": "", "fs": True, "files": True, "desk": True, "poll": True, "work": True, "shot": True, "autostart": True, "look": True,
                   "build": {"sha": hashlib.sha256(b"virtual agent").hexdigest(), "os": self.os, "arch": "x64", "why": "a virtual agent"},
                   **({"web_setup": self.web} if self.os == "windows" else {})})
 
@@ -172,6 +172,8 @@ class Pc(Agent):
         elif t == "ask_ack" and m["n"] in self.giving:       # the server takes the file: here it is
             data = self.giving.pop(m["n"])
             if m.get("ok"): self.ws.send_bin(b"S" + struct.pack(">Q", 0) + m["f"].encode() + struct.pack(">Q", 0) + data)
+        elif t == "shot":
+            self.later(self.rnd.uniform(.1, .6), lambda: self.ws.send_bin(b"P" + struct.pack(">Q", m["n"]) + screen(self.hue, len(self.open), int(time.time()), self.locked)))
         elif t == "files":
             for f in m["list"]:
                 self.later(self.rnd.uniform(1, 4), lambda f=f: self.put({"type": "file_done", "f": f["f"], "ok": True, "why": "", "name": f["name"]}))
