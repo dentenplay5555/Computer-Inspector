@@ -675,6 +675,7 @@
     .grow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 0; border-bottom: 1px solid var(--line); }
     .grow .who { flex: 1 1 200px; min-width: 0; }
     .grow .who b { display: block; overflow-wrap: anywhere; }
+    .grow .who .tx { display: block; overflow-wrap: anywhere; }
     .grow .acts { display: flex; flex-wrap: wrap; gap: 8px; }
     .grow .btn:disabled, dialog .btn:disabled { opacity: .5; cursor: default; }
     .grow .btn.edit { margin: 0 -8px 0 0; width: 44px; min-height: 44px; }
@@ -776,6 +777,7 @@
     #calist:empty { display: none; }
     #ssdlg { width: min(960px, calc(100vw - 32px)); } #sspics { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-top: 14px; max-height: 52vh; overflow-y: auto; } #sspics:empty { display: none; }
     #sspics button { display: block; width: 100%; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--raise); color: inherit; font: inherit; text-align: left; overflow: hidden; cursor: pointer; } #sspics img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: var(--track); } #sspics span { display: block; padding: 8px 10px; font-size: 14px; overflow-wrap: anywhere; }
+    #tkdlg { width: min(640px, calc(100vw - 32px)); } #tkdlg p { overflow-wrap: anywhere; } #tkdlg p:empty { display: none; } #tktext { white-space: pre-wrap; } #tkevsl { margin: 18px 0 6px; font-size: 15px; } #tkevs { max-height: 26vh; overflow-y: auto; } #tkevs p { white-space: pre-wrap; } #tksteps { margin: 0; padding: 0; border: 0; } #tkldlg { width: min(760px, calc(100vw - 32px)); } #tklbody { max-height: 56vh; overflow-y: auto; }
     #hidlg { width: min(860px, calc(100vw - 32px)); } #hibody { max-height: 52vh; overflow-y: auto; } #hibody h3 { margin: 18px 0 6px; font-size: 15px; } #hibody td.f { white-space: normal; overflow-wrap: anywhere; min-width: 160px; } #hibody .late { color: var(--crit); }
     #updlg, #wsdlg, #ledlg { width: min(680px, calc(100vw - 32px)); }
     #wslist { max-height: min(46vh, 440px); overflow: auto; }
@@ -966,6 +968,7 @@
       </section>
       <section id="p-inv" hidden></section>
       <section id="p-soft" hidden></section>
+      <section id="p-inc" hidden></section>
       <section id="p-time" hidden>
         <form class="tlbar" id="tform">
           <div><label for="tcat" id="tcatl"></label><select id="tcat"></select></div>
@@ -1233,6 +1236,33 @@
         <p class="small" id="nihint"></p>
         <p class="err" id="nierr" role="alert"></p>
         <div class="acts"><button type="button" class="btn" id="nicancel"></button><button type="submit" class="btn primary" id="nigo"></button></div>
+      </form>
+    </dialog>
+    <dialog class="ask" id="tkldlg" aria-labelledby="tklq">
+      <h2 id="tklq"></h2>
+      <div id="tklbody" tabindex="0" role="group" aria-labelledby="tklq"></div>
+      <p class="err" id="tklerr" role="alert"></p>
+      <div class="acts"><span class="grow"></span><button type="button" class="btn" id="tklcsv"></button><button type="button" class="btn primary" id="tklclose"></button></div>
+    </dialog>
+    <dialog class="ask" id="tkdlg" aria-labelledby="tkq">
+      <h2 id="tkq"></h2>
+      <p id="tksay" class="small"></p>
+      <p id="tktext"></p>
+      <p id="tkpcs" class="small"></p>
+      <div id="tkedit"><label for="tkown" id="tkownl"></label><select id="tkown"></select></div>
+      <label for="tknote" id="tknotel"></label><textarea id="tknote" maxlength="1000" rows="2"></textarea>
+      <h3 id="tkevsl"></h3><ul class="rec" id="tkevs" tabindex="0" aria-labelledby="tkevsl"></ul>
+      <p class="err" id="tkerr" role="alert"></p>
+      <div class="acts"><button type="button" class="btn" id="tkclose"></button><span class="grow"></span><button type="button" class="btn" id="tksave"></button><span id="tksteps" class="acts"></span></div>
+    </dialog>
+    <dialog class="ask" id="tkndlg" aria-labelledby="tknq">
+      <form id="tknform" novalidate>
+        <h2 id="tknq"></h2>
+        <label for="tkntitle" id="tkntitlel"></label><input type="text" id="tkntitle" maxlength="120" autocomplete="off">
+        <label for="tkntext" id="tkntextl"></label><textarea id="tkntext" maxlength="1000" rows="3"></textarea>
+        <p class="small" id="tknwho"></p>
+        <p class="err" id="tknerr" role="alert"></p>
+        <div class="acts"><span class="grow"></span><button type="button" class="btn" id="tknno"></button><button type="submit" class="btn primary" id="tknok"></button></div>
       </form>
     </dialog>
     <dialog class="ask" id="hidlg" aria-labelledby="hiq">
@@ -2017,7 +2047,7 @@
       <p class="why"><b>${esc(L.likely)}:</b> ${esc(L[k].likely)}</p>
       <p class="why"><b>${esc(L.check)}:</b> ${esc(L[k].check)}</p>
       ${ids.length ? `<p class="ids">${shown}</p>` : ""}
-      ${layout && view !== "map" ? `<div class="acts"><button type="button" class="btn" data-key="alert-map">${esc(L.showMap)}</button></div>` : ""}
+      ${(() => { const i = staff && (tickets("inc") || []).find(x => x.kind === k && x.title === a.group), mp = layout && view !== "map" ? `<button type="button" class="btn" data-key="alert-map">${esc(L.showMap)}</button>` : ""; return i || mp ? `<div class="acts">${mp}${i ? actBtn("tk:inc:" + i.id, "right", `${t().tkOpen} (${t().tkSt.inc[i.st]})`, false, tkTitle("inc", i)) : ""}</div>` : ""; })()}
     </div>`;
   }
   // computer id -> the group alert that names it (first one wins), from the newest snapshot
@@ -2041,8 +2071,8 @@
   }
   // simple stroke icons drawn for this page (24x24 grid)
   Object.assign(TXT.th, {
-    nav: { "": "ทั่วไป", room: "ห้องเรียน", manage: "การจัดการ", sys: "ระบบ", home: "ภาพรวม", pcs: "เครื่องคอมพิวเตอร์", class: "กิจกรรมในชั้นเรียน", inv: "ทะเบียนเครื่อง", soft: "โปรแกรม", limit: "การจำกัดการเข้าถึง", power: "การเปิดและปิดเครื่อง", time: "ไทม์ไลน์", set: "การตั้งค่า" },
-    navSub: { pcs: "เลือกเครื่องเพื่อดูรายละเอียดและคำสั่งทั้งหมด", class: "คาบเรียน งานที่มอบหมาย หน้าจอของท่าน ข้อความ โหมดโฟกัส และแบบสำรวจ", limit: "โปรแกรมและเว็บไซต์ที่นักเรียนไม่สามารถใช้งานได้", power: "ปิดเครื่อง รีสตาร์ต หรือเปิดเครื่อง ทันทีหรือตามกำหนดเวลา", inv: "ฮาร์ดแวร์และโปรแกรมของทุกเครื่อง", soft: "ติดตั้งและถอนการติดตั้งโปรแกรมบนเครื่องของนักเรียน", time: "เหตุการณ์ทั้งหมด เรียงจากล่าสุด", set: "บัญชี การแสดงผล และการดูแลระบบ" },
+    nav: { "": "ทั่วไป", room: "ห้องเรียน", manage: "การจัดการ", sys: "ระบบ", home: "ภาพรวม", pcs: "เครื่องคอมพิวเตอร์", class: "กิจกรรมในชั้นเรียน", inc: "เหตุการณ์", inv: "ทะเบียนเครื่อง", soft: "โปรแกรม", limit: "การจำกัดการเข้าถึง", power: "การเปิดและปิดเครื่อง", time: "ไทม์ไลน์", set: "การตั้งค่า" },
+    navSub: { pcs: "เลือกเครื่องเพื่อดูรายละเอียดและคำสั่งทั้งหมด", class: "คาบเรียน งานที่มอบหมาย หน้าจอของท่าน ข้อความ โหมดโฟกัส และแบบสำรวจ", limit: "โปรแกรมและเว็บไซต์ที่นักเรียนไม่สามารถใช้งานได้", power: "ปิดเครื่อง รีสตาร์ต หรือเปิดเครื่อง ทันทีหรือตามกำหนดเวลา", inc: "ปัญหาที่ต้องมีผู้รับผิดชอบจนกว่าจะแก้ไขเสร็จ", inv: "ฮาร์ดแวร์และโปรแกรมของทุกเครื่อง", soft: "ติดตั้งและถอนการติดตั้งโปรแกรมบนเครื่องของนักเรียน", time: "เหตุการณ์ทั้งหมด เรียงจากล่าสุด", set: "บัญชี การแสดงผล และการดูแลระบบ" },
     navMenu: "เมนู", navLabel: "เมนูหลัก",
     hello: (h, n) => `${h < 12 ? "สวัสดีตอนเช้า" : h < 17 ? "สวัสดีตอนบ่าย" : "สวัสดีตอนเย็น"}${n ? ` ${n}` : ""}`,
     hmOn: (a, b) => [`<b>${a}</b> จาก ${b} เครื่องเชื่อมต่ออยู่`], hmNow: "ขณะนี้ในชั้นเรียน", hmQuiet: "ยังไม่มีกิจกรรมในชั้นเรียนขณะนี้",
@@ -2077,8 +2107,8 @@
     sortBy: n => `เรียงตาม${n}`,
   });
   Object.assign(TXT.en, {
-    nav: { "": "General", room: "Classroom", manage: "Management", sys: "System", home: "Overview", pcs: "Computers", class: "Class activities", inv: "Inventory", soft: "Software", limit: "Access restrictions", power: "Power", time: "Timeline", set: "Settings" },
-    navSub: { pcs: "Select a computer to see its details and everything that can be done with it", class: "Class sessions, assignments, your screen, messages, focus mode and polls", limit: "Programs and websites that students cannot use", power: "Shut down, restart or turn on computers, now or at a set time", inv: "The hardware and programs of every computer", soft: "Install and remove programs on the computers", time: "Everything that happened, newest first", set: "Account, appearance and administration" },
+    nav: { "": "General", room: "Classroom", manage: "Management", sys: "System", home: "Overview", pcs: "Computers", class: "Class activities", inc: "Incidents", inv: "Inventory", soft: "Software", limit: "Access restrictions", power: "Power", time: "Timeline", set: "Settings" },
+    navSub: { pcs: "Select a computer to see its details and everything that can be done with it", class: "Class sessions, assignments, your screen, messages, focus mode and polls", limit: "Programs and websites that students cannot use", power: "Shut down, restart or turn on computers, now or at a set time", inc: "Problems that somebody takes care of until they are solved", inv: "The hardware and programs of every computer", soft: "Install and remove programs on the computers", time: "Everything that happened, newest first", set: "Account, appearance and administration" },
     navMenu: "Menu", navLabel: "Main menu",
     hello: (h, n) => `${h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"}${n ? `, ${n}` : ""}`,
     hmOn: (a, b) => [`<b>${a}</b> of ${b} computer${b === 1 ? "" : "s"} connected`], hmNow: "In class now", hmQuiet: "No class activity at the moment",
@@ -2287,8 +2317,8 @@
   }
 
   // ---- which page. the address ends in #pcs and so on, so back and reload work
-  const STAFF_ONLY = ["inv", "soft"], PAGES = ["home", "pcs", "class", "limit", "power", "inv", "soft", "time", "set"], NAV = [["", ["home"]], ["room", ["pcs", "class"]], ["manage", ["limit", "power", "inv", "soft", "time"]], ["sys", ["set"]]];
-  const NAV_ICON = { home: "home", pcs: "screen", class: "class", limit: "shield", power: "power", inv: "list", soft: "apps", time: "time", set: "gear" };
+  const STAFF_ONLY = ["inc", "inv", "soft"], PAGES = ["home", "pcs", "class", "limit", "power", "inc", "inv", "soft", "time", "set"], NAV = [["", ["home"]], ["room", ["pcs", "class"]], ["manage", ["limit", "power", "inc", "inv", "soft", "time"]], ["sys", ["set"]]];
+  const NAV_ICON = { home: "home", pcs: "screen", class: "class", limit: "shield", power: "power", inc: "alert", inv: "list", soft: "apps", time: "time", set: "gear" };
   const hashPage = () => PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "";
   let page = hashPage() || "home";
   async function go(p, focus) {
@@ -2344,11 +2374,11 @@
   function homeHTML() {
     const T = t(), ms = lastDt.machines, n = { ok: 0, warn: 0, crit: 0, offline: 0 };
     for (const m of ms) if (m.status in n) n[m.status]++;
-    const c = chats(), hands = c ? ms.filter(m => online(m) && chatOf(m.id).hand) : [], fresh = c ? ms.reduce((a, m) => a + chatOf(m.id).fresh, 0) : 0, lk = ms.filter(m => m.locked).length;
+    const c = chats(), hands = c ? ms.filter(m => online(m) && chatOf(m.id).hand && (!tickets("help") || tickets("help").some(i => i.st === "wait" && i.pcs[0] === m.id))) : [], fresh = c ? ms.reduce((a, m) => a + chatOf(m.id).fresh, 0) : 0, lk = ms.filter(m => m.locked).length;
     const p = pollNow() && pollNow().last, open = p && !p.ended, lists = (blocklists() || []).filter(b => b.on).length, sch = (schedules() || []).filter(s => s.next).sort((a, b) => a.next - b.next)[0];
     // each student on a line that opens the chat; beyond four the rest is under class activities
     const wrote = c ? ms.filter(m => chatOf(m.id).fresh) : [], each = (l, ic, one, all, n) => l.slice(0, can ? l.length > 4 ? 3 : 4 : 0).map(m => nowBtn("chat:" + m.id, ic, one(m), true)).concat(l.length && (!can || l.length > 4) ? nowBtn("class", ic, all(n), true) : []);
-    const le = lessonOf(), now = [le ? nowBtn("class", "clock", T.hmLesson(le.name, mins(le.ms), le.paused)) : "", ...each(hands, "hand", m => T.hmHand1(nm(m)), T.hmHands, hands.length), ...each(wrote, "class", m => T.hmMsg1(nm(m), chatOf(m.id).fresh), T.hmMsgs, fresh), lk ? nowBtn("pcs", "lock", T.hmLocked(lk)) : "",
+    const io = staff ? (tickets("inc") || []).filter(i => i.st === "open") : [], le = lessonOf(), now = [io.length ? nowBtn("inc", "alert", T.tkHome(io.length), true) : "", le ? nowBtn("class", "clock", T.hmLesson(le.name, mins(le.ms), le.paused)) : "", ...each(hands, "hand", m => T.hmHand1(nm(m)), T.hmHands, hands.length), ...each(wrote, "class", m => T.hmMsg1(nm(m), chatOf(m.id).fresh), T.hmMsgs, fresh), lk ? nowBtn("pcs", "lock", T.hmLocked(lk)) : "",
       ...(focusLists() || []).filter(f => f.on).map(f => nowBtn("class", "focus", T.hmFocus(f.name, f.until ? srvTime(f.until, true) : ""))),
       ...(works() ? works().open : []).slice(0, 3).map(w => nowBtn("class", "file", T.hmWork(w.title, w.got, w.of))),
       open ? nowBtn("class", "poll", T.hmPoll(Object.keys(p.votes).length, Object.keys(p.votes).length + p.wait.length)) : "", lists ? nowBtn("limit", "shield", T.hmLimit(lists)) : "", sch ? nowBtn("power", "clock", T.hmSched(schWhat(sch), srvTime(sch.next))) : ""].filter(Boolean);
@@ -2362,7 +2392,7 @@
         <div>${now.length ? `<ul class="now" aria-label="${esc(T.hmNow)}">${now.join("")}</ul>` : `<ul class="now"><li><p>${esc(T.hmQuiet)}</p></li>${c || focusLists() ? nowBtn("class", "class", T.hmStart) : ""}</ul>`}</div></div>
       ${can ? `<div class="panel scope"><div class="to"><b>${esc(T.hmAct)}</b><span class="small">${esc(scopeCount("*"))}</span></div><div class="acts">${scopeActs("*")}</div></div>` : ""}
       <div class="halves"><section class="panel">${secHead(T.hmCare)}${care.length || hands.length ? "" : `<p class="none">${esc(T.hmFine)}</p>`}
-          ${hands.sort((a, b) => chatOf(a.id).hand - chatOf(b.id).hand).slice(0, 6).map(handRow).join("")}
+          ${hands.sort((a, b) => chatOf(a.id).hand - chatOf(b.id).hand).slice(0, 6).map(m => { const i = (tickets("help") || []).find(x => x.pcs[0] === m.id); return i ? helpRow(i) : handRow(m); }).join("")}
           ${care.slice(0, 8).map(m => `<div class="grow"><div class="who"><b>${esc(nm(m))}</b><span class="state ${esc(m.status)}"><span class="dot"></span>${esc(T[m.status])}</span> <span class="small">${esc(why(m))}</span></div><div class="acts">${icoBtn("open:" + m.id, "right", T.openPc(nm(m)))}</div></div>`).join("")}
           ${care.length > 8 ? `<p class="small">${esc(T.hmMore(care.length - 8))}</p>` : ""}</section>
         <section class="panel">${secHead(T.hmRec, "", `<button type="button" class="linkbtn" data-key="go:time">${esc(T.hmAll)}</button>`)}
@@ -2507,9 +2537,33 @@
     if (!c) return "";
     const up = lastDt.machines.filter(m => online(m) && chatOf(m.id).hand).sort((a, b) => chatOf(a.id).hand - chatOf(b.id).hand), wrote = lastDt.machines.filter(m => newMsgs(m) && !up.includes(m));
     return `<section class="panel">${secHead(T.chTitle, c.on ? T.chOn : T.chOff, can ? swBtn("chflip", c.on, T.chStud) : "")}
-      ${up.map(handRow).join("")}
+      ${tickets("help") ? "" : up.map(handRow).join("")}
       ${wrote.map(m => `<div class="grow"><div class="who"><b>${esc(nm(m))}</b><span class="small">${esc(T.hmMsgs(newMsgs(m)))}</span></div><div class="acts">${actBtn("chat:" + m.id, "class", T.chBtn, false, nm(m))}</div></div>`).join("")}
-      ${up.length > 1 ? `<button type="button" class="linkbtn" data-key="hlowall">${esc(T.chLowAll)}</button>` : ""}</section>`;
+      ${up.length > 1 && !tickets("help") ? `<button type="button" class="linkbtn" data-key="hlowall">${esc(T.chLowAll)}</button>` : ""}</section>`;
+  }
+  // ---- what somebody takes care of: "help" (raised hands) and "inc" (incidents). null: an older server
+  const tickets = k => { const l = lastDt && lastDt[k === "inc" ? "incidents" : "help"]; return Array.isArray(l) ? l : null; };
+  const tkTitle = (k, i) => { if (k === "help") return labelOf(i.pcs[0] || ""); const L = alabel[lang][i.kind]; return i.kind === "own" || !L || !L.head ? i.title : `${L.head}: ${alabel[lang].group} ${i.title}`; };
+  const tkSpan = ms => fmtDur(Math.max(0, ms)), tkNow = () => lastDt ? lastDt.ts : Date.now();
+  function tkSay(k, i) {
+    const T = t(), v = [T.tkSt[k][i.st] || i.st, i.owner];
+    if (i.done) v.push(T.tkTook(tkSpan(i.done - i.at))); else v.push(k === "help" && i.begun ? T.tkSince(srvTime(i.begun, true)) : T.tkWaits(tkSpan(tkNow() - i.at)));
+    if (k === "inc") { if (i.pcs.length) v.push(T.tkPcs(i.pcs.length)); if (i.clear && !i.done) v.push(T.tkClear(srvTime(i.clear, true))); if (i.times > 1) v.push(T.tkTimes(i.times)); }
+    return v.filter(Boolean).join(" · ");
+  }
+  const TK_NEXT = { help: { wait: ["assigned", "helping"], assigned: ["helping", "done"], helping: ["done"] }, inc: { open: ["ack", "work"], ack: ["work", "done"], work: ["done"], done: ["open"] } }, TK_ICON = { assigned: "user", ack: "user", helping: "hand", work: "gear", done: "done", open: "restart" };
+  const tkRow = (k, i, more = "") => { const T = t(), n = tkTitle(k, i); return `<div class="grow"><div class="who"><b>${k === "help" ? ICON.hand + " " : ""}${esc(n)}</b>${i.text ? `<span class="tx">${esc(cutText(i.text, 160))}</span>` : ""}<span class="small">${esc(tkSay(k, i))}</span></div>
+        <div class="acts">${can ? (TK_NEXT[k][i.st] || []).map(st => actBtn(`tkset:${k}:${st}:${i.id}`, TK_ICON[st], T.tkDo[st], busy.has("tk:" + i.id), n)).join("") + more : ""}${actBtn(`tk:${k}:${i.id}`, "right", T.tkMore, false, n)}</div></div>`; };
+  const cutText = (x, n) => [...x].length > n ? [...x].slice(0, n).join("") + "…" : x;
+  const helpRow = i => tkRow("help", i, actBtn("chat:" + i.pcs[0], "class", t().chBtn, false, tkTitle("help", i)));
+  function helpHTML() {
+    const T = t(), l = tickets("help"), c = chats(); if (!l || !c) return "";
+    return `<section class="panel">${secHead(T.tkHelp, c.on ? T.tkHelpSub : T.tkHelpOff, actBtn("tkall:help", "list", T.tkAll))}${l.map(helpRow).join("") || noRow(T.tkHelpNone)}
+      ${can && l.length > 1 ? `<button type="button" class="linkbtn" data-key="hlowall">${esc(T.chLowAll)}</button>` : ""}</section>`;
+  }
+  function incHTML() {
+    const T = t(), l = tickets("inc"); if (!l) return noRow(T.tkOld);
+    return `<section class="panel">${secHead(T.tkInc, T.tkIncSub, actBtn("tkall:inc", "list", T.tkAll) + newBtn("tknew", T.tkNew))}${l.map(i => tkRow("inc", i)).join("") || noRow(T.tkIncNone)}</section>`;
   }
   const focusLists = () => lastDt && Array.isArray(lastDt.focus) ? lastDt.focus : null;
   const focusMins = n => n ? t().foMins(n) : t().foOpen;
@@ -3483,9 +3537,10 @@
     for (const id of picked) if (lastDt && !lastDt.machines.some(m => m.id === id)) picked.delete(id);
 
     // sidebar and title
-    const hands = chats() ? lastDt.machines.filter(m => online(m) && chatOf(m.id).hand).length + lastDt.machines.reduce((a, m) => a + chatOf(m.id).fresh, 0) : 0;
+    const incs = staff ? (tickets("inc") || []).filter(i => i.st === "open").length : 0;
+    const hands = chats() ? (tickets("help") ? tickets("help").filter(i => i.st === "wait").length : lastDt.machines.filter(m => online(m) && chatOf(m.id).hand).length) + lastDt.machines.reduce((a, m) => a + chatOf(m.id).fresh, 0) : 0;
     $("nav").setAttribute("aria-label", T.navLabel);
-    setHTML($("nav"), NAV.map(([g, l]) => `<h2>${esc(T.nav[g])}</h2>${l.filter(p => !STAFF_ONLY.includes(p) || staff).map(p => `<button type="button" data-key="go:${p}"${p === page ? ' aria-current="page"' : ""}>${ICON[NAV_ICON[p]]}<span>${esc(T.nav[p])}</span>${p === "class" && hands ? `<span class="num">${hands}</span>` : ""}</button>`).join("")}`).join(""));
+    setHTML($("nav"), NAV.map(([g, l]) => `<h2>${esc(T.nav[g])}</h2>${l.filter(p => !STAFF_ONLY.includes(p) || staff).map(p => `<button type="button" data-key="go:${p}"${p === page ? ' aria-current="page"' : ""}>${ICON[NAV_ICON[p]]}<span>${esc(T.nav[p])}</span>${p === "class" && hands ? `<span class="num">${hands}</span>` : p === "inc" && incs ? `<span class="num">${incs}</span>` : ""}</button>`).join("")}`).join(""));
     setHTML($("acct"), ICON.user + `<span>${esc(me || T.acct)}<small>${esc(T.role[myRole] || "")}</small></span>`);
     $("lost").hidden = conn !== "lost";
     $("lost").textContent = T.lost;
@@ -3510,14 +3565,15 @@
     $("alerts").hidden = !alh;
     setHTML($("alerts"), alh);
     for (const p of PAGES) $("p-" + p).hidden = p !== page;
-    paneShow(); poShow(); wsShow(); shBar();
+    paneShow(); tkLive(); poShow(); wsShow(); shBar();
     const wait = `<div class="empty"><p>${esc(T.waiting)}</p></div>`;
     if (page === "pcs") pcsShow();
     else if (page === "set") setHTML($("p-set"), setHTMLs());
     else if (page === "time") tlShow();
     else if (page === "home") { setHTML($("p-home"), lastDt ? homeHTML() : wait); recLoad(); }
-    else if (page === "class") setHTML($("p-class"), lastDt ? lessonHTML() + workHTML() + shareHTML() + chatHTML() + focusHTML() + pollHTML() : wait);
+    else if (page === "class") setHTML($("p-class"), lastDt ? lessonHTML() + workHTML() + shareHTML() + helpHTML() + chatHTML() + focusHTML() + pollHTML() : wait);
     else if (page === "inv") invShow();
+    else if (page === "inc") setHTML($("p-inc"), lastDt ? incHTML() : wait);
     else if (page === "soft") swShow();
     else if (page === "limit") setHTML($("p-limit"), lastDt ? blockHTML() : wait);
     else if (page === "power") { $("pnow").hidden = !lastDt; if (lastDt) powerShow(); }
@@ -3545,6 +3601,7 @@
     file: (id, key) => openFiles(key, "pc:" + id), sch: (id, key) => openSched(key, "pc:" + id),
     pwoff: (id, key) => openPower(key, "pc", id, "shutdown"), pwre: (id, key) => openPower(key, "pc", id, "reboot"),
     wake: (id, key) => wake(key, { id }, key, labelOf(id)),
+    tk: v => openTk(...cut(v)), tkall: k => openTkAll(k), tknew: () => openTkNew(), tkset: (v, key) => { const [k, r] = cut(v), [st, id] = cut(r); tkStep(k, id, st, key); },
     hlow: lowerHand, hlowall: () => lowerHand(""),
     gmsg: (id, key) => openMsg(key), glock: (id, key) => openMsg(key), gunlock: async (id, key) => { if (await pvAsk(t().unAsk(groupName(id)), "unlock", membersOf(id), () => keyBtn(key))) groupCtl(id, "unlock"); }, gedit: openGroup, gnew: () => openGroup(""),
     gfile: (id, key) => openFiles(key, id === "*" ? "all:" : "group:" + id),
@@ -5039,6 +5096,14 @@
     swWhy: { "other system": "โปรแกรมนี้ไม่มีสำหรับระบบของเครื่อง", offline: "ออฟไลน์นานเกิน 7 วัน", "no answer": "ไม่มีการตอบสนอง", "not installed": "ไม่ได้ติดตั้งโปรแกรมนี้", "the helper has no full rights": "helper ไม่มีสิทธิเต็ม", "it can only be removed at the computer itself": "ต้องถอนที่เครื่องโดยตรง", "winget does not know this package": "ไม่พบรหัสนี้ใน winget", "this package has no installer for all users": "ไม่มีตัวติดตั้งสำหรับผู้ใช้ทุกคน", "winget is not on this computer": "ไม่มี winget บนเครื่องนี้", "another installation is running": "มีการติดตั้งอื่นทำงานอยู่", "it took longer than 30 minutes": "ใช้เวลานานเกิน 30 นาที", "not enough disk space": "พื้นที่ไม่เพียงพอ", "not possible on macOS": "ไม่รองรับบน macOS" },
     // maintenance, bookmarks, class templates, search
     mtBtn: "บำรุงรักษา", mtTag: "อยู่ระหว่างบำรุงรักษา", mtTitle: n => `การบำรุงรักษา: ${n}`, mtText: "รายละเอียด (ไม่บังคับ)", mtPh: "เช่น กำลังติดตั้งโปรแกรมใหม่", mtHint: "คำสั่งสำหรับกลุ่มหรือทุกเครื่องจะข้ามเครื่องนี้ และจะไม่มีการแจ้งเตือนเกี่ยวกับเครื่องนี้ ยังสั่งงานเป็นรายเครื่องได้ตามปกติ", mtLock: "ล็อกเครื่องและแสดงรายละเอียดนี้บนหน้าจอ", mtOn: "เริ่มบำรุงรักษา", mtSave: "บันทึก", mtOff: "สิ้นสุดการบำรุงรักษา",
+    tkHelp: "คิวขอความช่วยเหลือ", tkHelpSub: "นักเรียนที่ยกมือ เรียงตามเวลา นักเรียนจะเห็นลำดับของตนและชื่อผู้ที่จะมาช่วยเหลือ", tkHelpOff: "กรุณาเปิดรับข้อความจากนักเรียน เพื่อให้นักเรียนยกมือได้", tkHelpNone: "ไม่มีผู้รอความช่วยเหลือ", tkHelpAll: "คำขอความช่วยเหลือที่ปิดแล้ว",
+    tkInc: "เหตุการณ์", tkIncSub: "การแจ้งเตือนของกลุ่มจะสร้างเหตุการณ์โดยอัตโนมัติ เหตุการณ์ที่ไม่มีผู้รับผิดชอบจะปิดเองเมื่อสาเหตุสิ้นสุดลง 10 นาที", tkIncNone: "ไม่มีเหตุการณ์ที่เปิดอยู่", tkIncAll: "เหตุการณ์ที่ปิดแล้ว", tkOld: "กรุณาเริ่มเซิร์ฟเวอร์ใหม่เพื่อใช้งานส่วนนี้", tkNew: "บันทึกเหตุการณ์ใหม่", tkOpen: "เปิดเหตุการณ์", tkHome: n => `${n} เหตุการณ์ใหม่รอการรับทราบ`,
+    tkSt: { help: { wait: "กำลังรอ", assigned: "มีผู้รับผิดชอบแล้ว", helping: "กำลังช่วยเหลือ", done: "ช่วยเหลือแล้ว", gone: "นำมือลงเอง" }, inc: { open: "ใหม่", ack: "รับทราบแล้ว", work: "กำลังตรวจสอบ", done: "แก้ไขแล้ว" } },
+    tkDo: { assigned: "รับเรื่อง", helping: "เริ่มช่วยเหลือ", ack: "รับทราบ", work: "เริ่มตรวจสอบ", done: "เสร็จสิ้น", open: "เปิดอีกครั้ง" }, tkMore: "รายละเอียด", tkAll: "ประวัติ", tkAllNone: "ยังไม่มีรายการ",
+    tkWaits: d => `รอมาแล้ว ${d}`, tkSince: w => `ตั้งแต่ ${w}`, tkTook: d => `ใช้เวลา ${d}`, tkPcs: n => `${n} เครื่อง`, tkClear: w => `สาเหตุสิ้นสุดเมื่อ ${w}`, tkTimes: n => `เกิดขึ้น ${n} ครั้ง`,
+    tkOwn: "ผู้รับผิดชอบ", tkNobody: "ยังไม่มี", tkNote: "บันทึกเพิ่มเติม", tkSave: "บันทึก", tkHist: "ลำดับเหตุการณ์", tkStudent: "นักเรียน", tkAuto: "ระบบ", tkEvOwn: (by, n) => `ผู้รับผิดชอบ: ${n} (${by})`, tkEvNone: by => `ไม่มีผู้รับผิดชอบ (${by})`, tkEv: { clear: "สาเหตุสิ้นสุดลง", again: "เกิดขึ้นอีกครั้ง", wait: "ยกมือ", open: "เปิดเหตุการณ์" },
+    tkChanged: "มีผู้อื่นแก้ไขรายการนี้แล้ว กรุณาตรวจสอบสถานะล่าสุด", tkGone: "ไม่พบรายการนี้แล้ว", tkFail: st => st === 409 ? "มีผู้อื่นรับเรื่องหรือแก้ไขรายการนี้แล้ว" : "ไม่สามารถบันทึกข้อมูลได้ กรุณาลองอีกครั้ง",
+    tkCols: ["รายการ", "เครื่อง", "รายละเอียด", "สถานะ", "ผู้รับผิดชอบ", "เริ่ม", "นาทีก่อนมีผู้ดูแล", "สิ้นสุด", "นาทีทั้งหมด"], tkNTitle: "หัวข้อ", tkNText: "รายละเอียด (ไม่บังคับ)", tkNOk: "บันทึก", tkNWho: n => `เครื่องที่เกี่ยวข้อง: ${n}`, tkNNo: "หากต้องการระบุเครื่องที่เกี่ยวข้อง กรุณาเลือกเครื่องในหน้าเครื่องคอมพิวเตอร์ก่อน", tkNNeed: "กรุณาระบุหัวข้อ",
     ssBtn: "ถ่ายภาพหน้าจอ", ssTitle: n => `ภาพหน้าจอ: ${n}`, ssTell: "แจ้งให้นักเรียนทราบ", ssHint: "ภาพขนาดเต็มจะอยู่ในหน้าต่างนี้จนกว่าจะปิด กรุณาบันทึกภาพที่ต้องการ ทุกครั้งที่ถ่ายจะมีบันทึกในไทม์ไลน์", ssGo: "ถ่ายภาพ", ssAgain: "ถ่ายอีกครั้ง", ssSave: n => n === 1 ? "บันทึกภาพ" : `บันทึกทั้งหมด (${n})`, ssOne: n => `บันทึกภาพของ ${n}`, ssStat: (n, m) => `ได้รับ ${n} จาก ${m} เครื่อง`, ssBad: "ไม่ได้รับภาพ", ssBusy: "มีการถ่ายภาพหลายรายการพร้อมกัน กรุณารอสักครู่", ssZip: "ภาพหน้าจอ",
     ssWhy: { offline: "ออฟไลน์", old: "ต้องอัปเดต agent", "no-view": "ไม่อนุญาตให้ดูหน้าจอ", "no picture": "ระบบไม่ให้อ่านหน้าจอ", "no answer": "ไม่ตอบกลับ", "too large": "ภาพมีขนาดใหญ่เกินไป" },
     bkBtn: "บุ๊กมาร์ก", bkTitle: n => `บุ๊กมาร์ก: ${n}`, bkNone: "ยังไม่มีบุ๊กมาร์ก", bkNoneT: "ยังไม่มีบุ๊กมาร์กที่คุณครูใช้ได้ ผู้ดูแลระบบเป็นผู้สร้าง", bkNew: "สร้างบุ๊กมาร์ก", bkEdit: n => `แก้ไข ${n}`, bkKinds: { app: "โปรแกรม", site: "เว็บไซต์", cmd: "คำสั่ง" }, bkDel: "ลบ", bkRun: "เปิดใช้", bkName: "ชื่อที่แสดง", bkKind: "ประเภท", bkWhat: { app: "ชื่อโปรแกรม", site: "ที่อยู่เว็บไซต์", cmd: "คำสั่ง" }, bkPh: { app: "เช่น Google Chrome", site: "https://", cmd: "เช่น start ms-settings:" },
@@ -5085,6 +5150,14 @@
     swWhy: { "other system": "there is none for this system", offline: "offline for more than 7 days", "no answer": "no answer", "not installed": "the program is not installed", "the helper has no full rights": "the helper has no full rights" },
     // maintenance, bookmarks, class templates, search
     mtBtn: "Maintenance", mtTag: "Under maintenance", mtTitle: n => `Maintenance: ${n}`, mtText: "Details (optional)", mtPh: "For example: new programs are being installed", mtHint: "Actions for a group or for all computers skip this computer, and there are no notifications about it. It can still be controlled on its own.", mtLock: "Lock the computer and show these details on its screen", mtOn: "Start maintenance", mtSave: "Save", mtOff: "End maintenance",
+    tkHelp: "Assistance queue", tkHelpSub: "Students who raised their hand, the first one on top. They see their place in the queue and who will help them", tkHelpOff: "Students can raise their hand once messages from students are enabled", tkHelpNone: "Nobody is waiting for help", tkHelpAll: "Closed requests for help",
+    tkInc: "Incidents", tkIncSub: "Every group alert becomes an incident. One that nobody took is closed by itself 10 minutes after its cause has ended", tkIncNone: "There are no open incidents", tkIncAll: "Closed incidents", tkOld: "Restart the server to use this page", tkNew: "New incident", tkOpen: "Open the incident", tkHome: n => `${n} new ${n === 1 ? "incident" : "incidents"} to acknowledge`,
+    tkSt: { help: { wait: "Waiting", assigned: "Assigned", helping: "Being helped", done: "Resolved", gone: "Hand lowered" }, inc: { open: "New", ack: "Acknowledged", work: "Being investigated", done: "Resolved" } },
+    tkDo: { assigned: "Take", helping: "Start helping", ack: "Acknowledge", work: "Investigate", done: "Resolved", open: "Open again" }, tkMore: "Details", tkAll: "History", tkAllNone: "Nothing yet",
+    tkWaits: d => `for ${d}`, tkSince: w => `since ${w}`, tkTook: d => `took ${d}`, tkPcs: n => `${n} ${n === 1 ? "computer" : "computers"}`, tkClear: w => `cause ended ${w}`, tkTimes: n => `happened ${n} times`,
+    tkOwn: "Assigned to", tkNobody: "Nobody", tkNote: "Note", tkSave: "Save", tkHist: "What happened", tkStudent: "student", tkAuto: "automatic", tkEvOwn: (by, n) => `Assigned to ${n} (${by})`, tkEvNone: by => `Assigned to nobody (${by})`, tkEv: { clear: "The cause ended", again: "It happened again", wait: "Hand raised", open: "Opened" },
+    tkChanged: "Somebody else changed this. Please check the current state", tkGone: "This entry no longer exists", tkFail: st => st === 409 ? "Somebody else has already taken or changed this" : "This could not be saved, try again",
+    tkCols: ["Entry", "Computers", "Text", "State", "Assigned to", "Began", "Minutes until somebody began", "Closed", "Minutes in total"], tkNTitle: "Title", tkNText: "Description (optional)", tkNOk: "Create", tkNWho: n => `Computers concerned: ${n}`, tkNNo: "To name the computers concerned, select them on the Computers page first", tkNNeed: "Please enter a title",
     ssBtn: "Screenshot", ssTitle: n => `Screenshots: ${n}`, ssTell: "Tell the students", ssHint: "Full-size pictures stay in this window until it is closed: save the ones you need. Each time is recorded in the timeline.", ssGo: "Take", ssAgain: "Take again", ssSave: n => n === 1 ? "Save" : `Save all (${n})`, ssOne: n => `Save the picture of ${n}`, ssStat: (n, m) => `${n} of ${m} received`, ssBad: "No picture", ssBusy: "Several screenshots are being taken already, please wait a moment", ssZip: "Screenshots",
     ssWhy: { offline: "offline", old: "its agent needs an update", "no-view": "does not permit viewing", "no picture": "the system does not let the screen be read", "no answer": "no answer", "too large": "the picture is too large" },
     bkBtn: "Bookmarks", bkTitle: n => `Bookmarks: ${n}`, bkNone: "There are no bookmarks yet", bkNoneT: "There are no bookmarks for teachers yet. Administrators create them", bkNew: "New bookmark", bkEdit: n => `Edit ${n}`, bkKinds: { app: "Program", site: "Website", cmd: "Command" }, bkDel: "Delete", bkRun: "Run", bkName: "Name", bkKind: "Type", bkWhat: { app: "Name of the program", site: "Address of the website", cmd: "Command" }, bkPh: { app: "For example Google Chrome", site: "https://", cmd: "For example start ms-settings:" },
@@ -6544,6 +6617,111 @@ const at = ms => ms ? srvTime(ms) : "";
     csvSave(`${l.name}.csv`, [[T.leName, l.name], [T.leBy(l.by, srvTime(l.start), srvTime(l.end)), T.leMin(mins(l.ms))], [], [T.leH[0]], T.leCols,
       ...leRows(l).map(p => p.first ? [p.n, at(p.first), mins(p.ms), p.drops, p.hands] : [p.n, T.leAbsent, 0, 0, p.hands]), [], [T.leH[1]], ...l.files.map(x => [at(x.at), labelOf(x.pc), x.name, fSize(x.size)]),
       ...(l.works || []).flatMap(w => [[], [T.hiWhich, w.title], ...hiRows(w)]), [], [T.leH[2]], ...l.polls.map(p => [p.q, ...p.opts.map((o, i) => `${o}: ${p.sums[i]}`)]), [], [T.leH[3]], ...l.acts.map(a => [at(a.at), a.by, a.what])]);
+  });
+  // ---- one ticket. tk: {k, id, i: with its history, loading}
+  let tk = null, tkPeople = [], tkClosed = null;
+  const tkList = k => k === "inc" ? "incidents" : "help", tkPath = k => k === "inc" ? "/incident" : "/help";
+  function tkPut(k, i) {               // what the server answered, until the next snapshot has it
+    settleIn(tkList(k), i.id, i.done ? null : i);
+    if (k === "help" && i.done) settle("hand:" + i.pcs[0], dt => { if (dt.chat && dt.chat.pcs && dt.chat.pcs[i.pcs[0]]) dt.chat.pcs[i.pcs[0]].hand = 0; });
+  }
+  async function tkSend(k, i, x) {
+    busy.add("tk:" + i.id); render();
+    const r = await post(tkPath(k) + "/set", { id: i.id, upd: i.upd, ...x });
+    busy.delete("tk:" + i.id);
+    if (r.ok) tkPut(k, r.j.item); render();
+    return r;
+  }
+  const tkWhy = r => r.status === 409 ? t().tkChanged : r.status === 404 ? t().tkGone : t().wkNo();
+  const tkOwner = (i, st) => ["assigned", "helping", "ack", "work"].includes(st) && !i.owner ? { owner: me } : {};      // who presses it takes it
+  async function tkStep(k, id, st, key) {
+    const i = (tickets(k) || []).find(x => x.id === id); if (!i || busy.has("tk:" + id)) return;
+    const r = await tkSend(k, i, { st, ...tkOwner(i, st) });
+    if (!r.ok) say({ key: "tkFail", id: r.status, bad: true });
+    const b = keyBtn(key) || keyBtn(`tk:${k}:${id}`) || keyBtn("tkall:" + k); if (b) b.focus(NS);
+  }
+  const tkEv = (k, e) => { const T = t(), by = e.by || (e.what === "wait" || e.what === "gone" ? T.tkStudent : T.tkAuto); return e.what === "note" ? `${by}: ${e.text}` : e.what === "owner" ? (e.text ? T.tkEvOwn(by, e.text) : T.tkEvNone(by)) : `${T.tkEv[e.what] || T.tkSt[k][e.what] || e.what} (${by})${e.text && e.what !== "open" && e.what !== "wait" ? `: ${e.text}` : ""}`; };
+  function tkShow() {
+    const T = t(), x = tk, i = x && x.i; if (!i) return;
+    const k = x.k, over = k === "help" && !!i.done;
+    $("tkq").textContent = tkTitle(k, i); $("tksay").textContent = tkSay(k, i); $("tktext").textContent = i.text;
+    $("tkpcs").textContent = k === "inc" && i.pcs.length ? i.pcs.map(labelOf).join(", ") : "";
+    const v = [...new Set([i.owner, me, ...tkPeople.filter(p => k === "help" || p.role !== "teacher").map(p => p.name)])].filter(Boolean);
+    const h = opt("", T.tkNobody) + v.map(n => opt(n, n)).join(""), keep = x.own === undefined ? i.owner : x.own;
+    if ($("tkown")._h !== h) { $("tkown").innerHTML = h; $("tkown")._h = h; } $("tkown").value = keep;
+    $("tkedit").hidden = !can || !!i.done; for (const e of ["tknote", "tknotel", "tksave"]) $(e).hidden = !can || over;
+    setHTML($("tkevs"), [...i.evs].reverse().map(e => `<li><time>${esc(srvTime(e.at))}</time><span class="dot"></span><p>${esc(tkEv(k, e))}</p></li>`).join(""));
+    setHTML($("tksteps"), can && !over ? (TK_NEXT[k][i.st] || []).map(st => `<button type="button" class="btn${st === "done" ? " primary" : ""}" data-st="${st}">${esc(T.tkDo[st])}</button>`).join("") : "");
+  }
+  async function tkLoad() {
+    const x = tk; if (!x || x.loading) return;
+    x.loading = true; const r = await post(tkPath(x.k) + "/get", { id: x.id }); x.loading = false;
+    if (tk !== x) return;
+    if (r.ok) { x.i = r.j.item; x.at = Date.now(); tkShow(); } else if (!x.i || r.status === 404) $("tkerr").textContent = r.status === 404 ? t().tkGone : t().wkNo();
+  }
+  function tkLive() {                    // somebody else changed it while it is open here
+    if (!tk || !tk.i || tk.sending || Date.now() - tk.at < 1500) return;
+    const l = tickets(tk.k), i = l && l.find(x => x.id === tk.id);
+    if (i ? i.upd !== tk.i.upd : l && !tk.i.done) tkLoad();
+  }
+  async function openTk(k, id) {
+    const T = t(); tk = { k, id, i: null, at: 0 };
+    for (const e of ["tkq", "tksay", "tktext", "tkpcs", "tkerr"]) $(e).textContent = "";
+    $("tknote").value = ""; $("tkevs")._html = $("tksteps")._html = null; $("tkevs").innerHTML = $("tksteps").innerHTML = ""; $("tkedit").hidden = $("tksave").hidden = true;
+    $("tkownl").textContent = T.tkOwn; $("tknotel").textContent = T.tkNote; $("tkevsl").textContent = T.tkHist; $("tkclose").textContent = T.close; $("tksave").textContent = T.tkSave;
+    $("tkdlg").showModal(); $("tkclose").focus();
+    fetch("/people", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(j => { if (j) { tkPeople = j.people; tkShow(); } }).catch(() => {});
+    tkLoad();
+  }
+  async function tkDo(st) {
+    const x = tk, i = x && x.i; if (!i || x.sending) return;
+    const own = $("tkown").value, note = $("tknote").value.trim(), b = {};
+    if (!i.done && own !== i.owner) b.owner = own;
+    if (st) Object.assign(b, { st }, !("owner" in b) ? tkOwner(i, st) : {}); else if (b.owner && i.st === "wait") b.st = "assigned";
+    if (note) b.note = note;
+    if (!Object.keys(b).length) return;
+    x.sending = true; $("tkerr").textContent = "";
+    const r = await tkSend(x.k, i, b); x.sending = false;
+    if (tk !== x) return;
+    if (r.ok) { x.i = r.j.item; x.at = Date.now(); x.own = undefined; $("tknote").value = ""; $("tksave").focus(); if (r.j.item.done) return $("tkdlg").close(); }
+    else { $("tkerr").textContent = tkWhy(r); if (r.j && r.j.item) { x.i = r.j.item; x.own = undefined; } }
+    tkShow();
+  }
+  $("tkown").addEventListener("change", () => { if (tk) tk.own = $("tkown").value; });
+  $("tksave").addEventListener("click", () => tkDo(""));
+  $("tksteps").addEventListener("click", e => { const b = e.target.closest("button"); if (b) tkDo(b.dataset.st); });
+  $("tkclose").addEventListener("click", () => $("tkdlg").close());
+  $("tkdlg").addEventListener("close", () => { if ($("tkdlg").open || !tk) return; const x = tk; tk = null; if ($("tkldlg").open) { openTkAll(x.k); return; } const b = keyBtn(`tk:${x.k}:${x.id}`) || keyBtn("tkall:" + x.k); if (b) b.focus(NS); });
+  // the closed ones
+  async function openTkAll(k) {
+    const T = t(), again = $("tkldlg").open;
+    $("tklq").textContent = k === "inc" ? T.tkIncAll : T.tkHelpAll; $("tklcsv").textContent = T.hiCsv; $("tklclose").textContent = T.close; $("tklerr").textContent = "";
+    if (!again) { $("tklbody")._html = null; $("tklbody").innerHTML = ""; tkClosed = { k, l: [] }; $("tkldlg").showModal(); $("tklclose").focus(); }
+    try { const r = await fetch(k === "inc" ? "/incidents" : "/help", { cache: "no-store" }); if (!r.ok) throw 0; tkClosed = { k, l: (await r.json()).closed }; } catch (e) { $("tklerr").textContent = T.wkNo(); return; }
+    $("tklcsv").disabled = !tkClosed.l.length;
+    setHTML($("tklbody"), tkClosed.l.map(i => `<div class="grow"><div class="who"><b>${esc(tkTitle(k, i))}</b>${i.text ? `<span class="tx">${esc(cutText(i.text, 160))}</span>` : ""}<span class="small">${esc(`${srvTime(i.at)} · ${tkSay(k, i)}`)}</span></div><div class="acts"><button type="button" class="btn" data-tk="${esc(i.id)}" aria-label="${esc(`${T.tkMore}: ${tkTitle(k, i)}`)}">${esc(T.tkMore)}</button></div></div>`).join("") || noRow(T.tkAllNone));
+  }
+  $("tklbody").addEventListener("click", e => { const b = e.target.closest("button"); if (b && tkClosed) openTk(tkClosed.k, b.dataset.tk); });
+  $("tklclose").addEventListener("click", () => $("tkldlg").close());
+  $("tkldlg").addEventListener("close", () => { if ($("tkldlg").open || !tkClosed) return; const b = keyBtn("tkall:" + tkClosed.k); if (b) b.focus(NS); });
+  $("tklcsv").addEventListener("click", () => {
+    const T = t(), k = tkClosed.k, m = ms => (ms / 6e4).toFixed(1);
+    csvSave(`${k === "inc" ? T.tkInc : T.tkHelp} ${ssStamp(tkNow())}.csv`, [T.tkCols, ...tkClosed.l.map(i => [tkTitle(k, i), i.pcs.map(labelOf).join(", "), i.text, T.tkSt[k][i.st], i.owner, srvTime(i.at), i.begun ? m(i.begun - i.at) : "", srvTime(i.done), m(i.done - i.at)])]);
+  });
+  // an incident somebody writes down. the computers are the selected ones
+  function openTkNew() {
+    const T = t();
+    $("tknq").textContent = T.tkNew; $("tkntitlel").textContent = T.tkNTitle; $("tkntextl").textContent = T.tkNText; $("tknno").textContent = T.cancel; $("tknok").textContent = T.tkNOk; $("tknerr").textContent = ""; $("tkntitle").value = $("tkntext").value = "";
+    $("tknwho").textContent = picked.size ? T.tkNWho([...picked].map(labelOf).join(", ")) : T.tkNNo; $("tkndlg").showModal(); $("tkntitle").focus();
+  }
+  $("tknno").addEventListener("click", () => $("tkndlg").close());
+  $("tkndlg").addEventListener("close", () => { const b = keyBtn("tknew"); if (b) b.focus(NS); });
+  $("tknform").addEventListener("submit", async e => {
+    e.preventDefault(); const T = t(), title = $("tkntitle").value.trim();
+    if (!title) { $("tknerr").textContent = T.tkNNeed; $("tkntitle").focus(); return; }
+    $("tknok").disabled = true; const r = await post("/incident", { title, text: $("tkntext").value.trim(), ids: [...picked] }); $("tknok").disabled = false;
+    if (!r.ok) { $("tknerr").textContent = T.wkNo(); return; }
+    tkPut("inc", r.j.item); $("tkndlg").close(); render();
   });
   // ---- screenshots. ss: {gid, pc, key, id, pics: [{pc, at, blob, crc, url}], bad: {pc: why}, n, run}
   let ss = null;

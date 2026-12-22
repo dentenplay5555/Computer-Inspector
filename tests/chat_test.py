@@ -125,6 +125,8 @@ try:
     check("bad files", [upload("a", b""), page("/file", {"name": "x", "size": 201 * 1048576})[1]["why"], page("/piece", raw=b"x", X_File="0" * 16, X_At=0)[1]["why"]] == ["size", "size", "unknown"])
     check("another computer's file", call(adm, "/chat/file", {"id": "PC-2", "f": m["f"], "at": 0})[0] == 404)
     check("hand up", page("/hand", {"on": True})[0] == 200 and until(lambda: info().get("hand", 0) > 0) and until(lambda: page("/state")[1]["hand"] is True) and any(x["kind"] == "hand" for x in call(adm, "/snapshot")[1]["notices"]))
+    page("/hand", {"on": False}); until(lambda: page("/state")[1]["hand"] is False); page("/hand", {"on": True, "text": "ข้อ 3"})
+    check("the question and the place in the queue", until(lambda: (page("/state")[1]["help"] or {}).get("before") == 0) and page("/state")[1]["help"]["text"] == "ข้อ 3" and until(lambda: any(q["text"] == "ข้อ 3" for q in call(adm, "/snapshot")[1]["help"])))
     check("lowered by the teacher", call(adm, "/chat/hand", {"id": "PC-1"})[0] == 200 and until(lambda: page("/state")[1]["hand"] is False))
     page("/hand", {"on": True}); check("all lowered", call(adm, "/chat/hand", {"all": True})[0] == 200 and until(lambda: page("/state")[1]["hand"] is False and not info().get("hand")))
     r = [page("/say", {"text": f"spam {i}"})[1].get("why") for i in range(20)]; check("not too many", r[0] is None and r[-1] == "too many", r)

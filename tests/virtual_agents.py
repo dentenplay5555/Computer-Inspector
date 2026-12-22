@@ -197,7 +197,7 @@ class Pc(Agent):
             if not w["files"] and self.rnd.random() < .75: self.later(self.rnd.uniform(2, 20), lambda w=w: self.hand_in(w))
         if m.get("chat") and not self.chatted:
             self.chatted = True
-            if self.role == "hand" and not m.get("hand"): self.later(3, lambda: self.ask({"type": "hand", "on": True}))
+            if self.role == "hand" and not m.get("hand"): self.later(3, lambda: self.ask({"type": "hand", "on": True, "text": "เครื่องพิมพ์ไม่ทำงาน / The printer does not work"}))
             if self.role == "write" and not m.get("msgs"): self.later(5, lambda: self.ask({"type": "ask", "text": "ขออนุญาตสอบถามเรื่องการบ้านค่ะ / May I ask about the homework?"}))
 
     def hand_in(self, w):

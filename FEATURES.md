@@ -28,6 +28,7 @@ Roles: **T** teacher, **S** IT staff, **A** administrator. Systems: Windows, Lin
 | Network check | latency, packet loss, quality, gateway, DNS, interfaces | a computer > Network | S A | all |
 | Health | processor temperature, battery and wear, uptime, crashes | a computer's details | T S A | all (temperature: Linux, some Windows) |
 | Inventory | hardware and installed programs of every computer, and which computers have a program | Inventory | S A | all |
+| Incidents | group alerts and own entries: assigned, acknowledged, investigated, resolved; notes and history as CSV | Incidents | S A | all |
 | Search | everything at once: computers, groups, programs, events (Ctrl/⌘+K) | the search button | T S A | - |
 
 ## In class
@@ -39,6 +40,7 @@ Roles: **T** teacher, **S** IT staff, **A** administrator. Systems: Windows, Lin
 | Showing your screen | the teacher's screen in a window on the students' computers; closing it asks first, and the teacher sees who closed it | the button at the top of every page, Class activities | T S A | Windows, Linux (X11 or XWayland), macOS |
 | Messages to students | a message in a window on one computer, a group or all | Computers | T S A | all |
 | Messages from students | students write to the teacher, send files and raise a hand, from an icon in the notification area | Class activities, Overview | T S A | all |
+| Assistance queue | raised hands with a question; waiting, assigned, being helped, resolved; the student sees the place and who comes; history as CSV | Class activities | T S A | all |
 | Screenshots | full-size pictures of one computer, the selected ones or all; saved as files with name and time; the students can be told | Computers: details, or the bar for a group | T S A | all |
 | Assignments | students submit files with their name; who has submitted and who has not, deadline, late marks, reminders, all files in one zip named by computer and student | Class activities | T S A | all |
 | Polls | a question with answers counted live | Class activities | T S A | all |

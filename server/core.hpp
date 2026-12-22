@@ -27,6 +27,7 @@
 #include "poll.hpp"
 #include "works.hpp"
 #include "shots.hpp"
+#include "cases.hpp"
 #include "lesson.hpp"
 #include "inventory.hpp"
 #include "software.hpp"
@@ -317,6 +318,9 @@ private:
   void lesson_end(const std::string&by);
   bool in_poll(const question&p,const std::string&id) const {return in_to(p.kind,p.target,id);}   // with mu_
   bool in_to(const std::string&kind,const std::string&target,const std::string&id) const;         // the same
+  cases help_{"wait",{"wait","assigned","helping","done","gone"}};      // raised hands; its own lock
+  cases inc_{"open",{"open","ack","work","done"}};                      // incidents; its own lock
+  void help_end(const std::string&pc,const std::string&by,const char*st);    // "": all of them. the hands go down. without mu_
   shots shots_;                              // its own lock
   void shot_ask();                           // asks the next computers. without mu_
   // the computers of a request: "id" or "pc", "ids", "group" or "all". 0, or the status to answer with. without mu_

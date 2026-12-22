@@ -302,6 +302,7 @@ add_executable(server
   server/lesson.cpp
   server/works.cpp
   server/shots.cpp
+  server/cases.cpp
   server/inventory.cpp
   server/software.cpp
   server/share.cpp
@@ -396,6 +397,7 @@ if (SERVER_GUI)
     server/lesson.cpp
     server/works.cpp
     server/shots.cpp
+    server/cases.cpp
   server/inventory.cpp
   server/software.cpp
   server/share.cpp
