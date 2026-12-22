@@ -1,4 +1,5 @@
 #include "install.hpp"
+#include "common/safe.hpp"
 #include "common/exedir.hpp"
 #include "common/file_proto.hpp"
 #include <mbedtls/sha256.h>
@@ -81,7 +82,7 @@ void Installer::go() {
   runs_=true;
   const sw_order o=o_; const fs::path p=path_;
   th_=std::thread([this,o,p]{
-    std::string note; const std::string why=sw_do(o,p,stop_,note);
+    std::string note,why="failed"; safe("Installing",[&]{why=sw_do(o,p,stop_,note);});
     std::lock_guard<std::mutex> l(mu_);
     if (!stop_) end(why,note);               // stopped: the server asks the next helper again
   });

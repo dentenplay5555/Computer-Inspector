@@ -1,6 +1,7 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "../third_party/stb_image_write.h"
 #include "stream.hpp"
+#include "common/safe.hpp"
 #include "screen.hpp"
 #include "desk.hpp"
 #include "common/stream_proto.hpp"
@@ -80,7 +81,7 @@ static double diff_pct(const std::vector<uint8_t>& a, const std::vector<uint8_t>
 
 void Streamer::start() {
     if (running_.exchange(true)) return;
-    th_ = std::thread([this] { loop(); });
+    th_ = std::thread([this] { while (running_) if (!safe("Showing the screen", [this] { loop(); })) sleep_ms(1000); });
 }
 void Streamer::stop() {
     running_ = false;

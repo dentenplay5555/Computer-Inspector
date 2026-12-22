@@ -109,7 +109,7 @@ class Pc(Agent):
         self.put({"type": "head", "id": self.aid, "os": self.os, "cpu_model": "Virtual CPU", "core": 4, "ram_tot_mb": 8192,
                   "thumb": True, "remote": False, "input": False, "draw": False,
                   "locked": self.locked, **({"lock_text": self.words} if self.locked else {}),
-                  "block": True, "focus": "", "fs": True, "files": True, "desk": True, "poll": True, "work": True, "shot": True, "topo": True, "periph": True, "autostart": True, "look": True,
+                  "block": True, "focus": "", "fs": True, "files": True, "desk": True, "poll": True, "work": True, "shot": True, "topo": True, "periph": True, "show": False, "autostart": True, "look": True,
                   "build": {"sha": hashlib.sha256(b"virtual agent").hexdigest(), "os": self.os, "arch": "x64", "why": "a virtual agent"},
                   **({"web_setup": self.web} if self.os == "windows" else {})})
 

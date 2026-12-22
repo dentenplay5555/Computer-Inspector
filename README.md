@@ -852,6 +852,26 @@ One reason is "keep an eye on it", several are "should be checked". It never say
 at. What a computer does not tell is left out: many desktops and virtual machines have no temperature, and the disk's own
 error counters (SMART) are not read. The dashboard uses `GET /wear`. File: `wear.json`.
 
+### Many computers, slow networks and failures
+
+**Many computers.** Tested with 500 made-up computers on one Mac: all online after 3 seconds, the server used 6% of a
+processor core and 85 MB of memory (`tests/scale_test.py`). They send no screens, so a real room needs more network.
+
+**What an agent sends.** One report every 3 seconds, with the average of that time: about 70 bytes a second. Battery,
+temperature and uptime are only sent when they change, at least once a minute. A screen is only sent while somebody looks.
+
+**Screens and reports share one connection.** While more than 100 KB wait to be sent, pictures are left out and then become
+smaller and fewer, and reports wait too, but at most 10 seconds. A computer counts as offline after 30 seconds, so a busy
+network alone does not make it look offline.
+
+**When something fails.**
+
+- The helper is a program of its own: if it ends, the agent goes on, and what needs the helper says so.
+- An error in one message, in the screen, in an update or an installation is written to the log and answered with "failed";
+  the rest goes on. `tests/robust_test.py` sends both programs hundreds of bad messages.
+- A crash inside a driver or the system still ends the agent. It starts again when the student signs in the next time.
+  The Windows service of the helper starts again by itself.
+
 ### How large the files get
 
 - `history/`: at least the last day for each computer, at most 5 MB each.

@@ -34,7 +34,7 @@ static bool system_on_usb() {
 static std::string off(const char*mod) {
   std::error_code e; const std::string p=std::string("/sys/module/")+mod;
   if (fs::exists(p,e)&&!fs::exists(p+"/initstate",e)) return "built into the system";
-  if (fs::exists(p,e)) (void)!std::system((std::string("modprobe -r ")+mod+" >/dev/null 2>&1").c_str());
+  if (fs::exists(p,e)) (void)!std::system((std::string("timeout 10 modprobe -r ")+mod+" >/dev/null 2>&1").c_str());
   return fs::exists(p,e)?"in use, from the next start on":"";
 }
 json periph_apply(bool cam,bool mic,bool usb) {
@@ -50,7 +50,7 @@ json periph_apply(bool cam,bool mic,bool usb) {
     if (want.empty()) ok=fs::remove(CONF,e);
     else {std::ofstream f(CONF,std::ios::trunc); f<<want; ok=(bool)f.flush();}
     if (!ok) {for (const char*k:{"cam","usb"}) if (r[k]["why"]=="") r[k]["why"]="no permission"; return r;}
-    if (cam&&have.find("uvcvideo")!=std::string::npos) (void)!std::system("modprobe uvcvideo >/dev/null 2>&1");
+    if (cam&&have.find("uvcvideo")!=std::string::npos) (void)!std::system("timeout 10 modprobe uvcvideo >/dev/null 2>&1");
   }
   if (!cam) r["cam"]["why"]=off("uvcvideo");
   if (!usb) {const std::string a=off("uas"),b=off("usb_storage"); r["usb"]["why"]=a.empty()?b:a;}
