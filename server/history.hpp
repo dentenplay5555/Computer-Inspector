@@ -26,7 +26,7 @@ struct hist_cfg {
   int sustain=5;                  // samples in a row (about 1 per second)
   double floor_cpu=20, floor_net=100;   // % and KB/s: below this, never abnormal
   double sd_min_cpu=2, sd_min_net=5;    // stop z exploding when a value is almost constant
-  size_t max_machines=200;
+  size_t max_machines=1000;
 };
 
 class history {

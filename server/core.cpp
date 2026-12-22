@@ -354,7 +354,7 @@ bool core::start(std::string&err) {
   // backlog 128 (ixwebsocket's default is 5): a classroom of pcs reconnecting at once after
   // a restart must not be turned away
   // (and at most 128 connections): every pc may have two, the agent and the helper
-  wsr_=std::make_unique<ix::WebSocketServer>(ws_port,"0.0.0.0",128,512);
+  wsr_=std::make_unique<ix::WebSocketServer>(ws_port,"0.0.0.0",512,2048);   // a computer has two: its agent and its helper
   wsr_->setTLSOptions(tlso);
   wsr_->setOnClientMessageCallback([this](std::shared_ptr<ix::ConnectionState> state,ix::WebSocket&ws,const ix::WebSocketMessagePtr&msg){
     try {

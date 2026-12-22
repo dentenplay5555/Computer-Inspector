@@ -234,7 +234,7 @@ def seat_ids(n):
     out = []
     for i in range(n):
         row, col = divmod(i, 6)
-        out.append(f"{chr(ord('A') + row % 26)}-{col + 1:02d}")
+        out.append(f"{chr(ord('A') + row // 26 - 1) if row > 25 else ''}{chr(ord('A') + row % 26)}-{col + 1:02d}")
     return out
 
 def main():
@@ -257,8 +257,8 @@ def main():
     pin = pin_from_args(a.pin, a.pin_file)
     store = KeyStore(a.key_file, pin)
     join_key = join_key_from_args(a.join_key, a.join_key_file)
-    if not 1 <= a.count <= 200:
-        sys.exit("--count must be between 1 and 200")
+    if not 1 <= a.count <= 600:
+        sys.exit("--count must be between 1 and 600")
     rnd = random.Random(a.seed)
 
     ids = seat_ids(a.count)
