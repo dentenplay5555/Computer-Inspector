@@ -42,6 +42,8 @@ Roles: **T** teacher, **S** IT staff, **A** administrator. Systems: Windows, Lin
 | Showing your screen | the teacher's screen in a window on the students' computers; closing it asks first, and the teacher sees who closed it | the button at the top of every page, Class activities | T S A | Windows, Linux (X11 or XWayland), macOS |
 | Messages to students | a message in a window on one computer, a group or all | Computers | T S A | all |
 | Messages from students | students write to the teacher, send files and raise a hand, from an icon in the notification area | Class activities, Overview | T S A | all |
+| Sound | volume, mute, and which output is used | Computers: Sound and devices | T S A | all |
+| Microphone, camera, USB storage | turned off until turned on again; USB storage S A only | Computers: Sound and devices | T S A | microphone: all (Linux, macOS: muted again when unmuted); camera and USB storage: Windows and Linux with the helper, not macOS |
 | Assistance queue | raised hands with a question; waiting, assigned, being helped, resolved; the student sees the place and who comes; history as CSV | Class activities | T S A | all |
 | Screenshots | full-size pictures of one computer, the selected ones or all; saved as files with name and time; the students can be told | Computers: details, or the bar for a group | T S A | all |
 | Assignments | students submit files with their name; who has submitted and who has not, deadline, late marks, reminders, all files in one zip named by computer and student | Class activities | T S A | all |

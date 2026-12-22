@@ -66,6 +66,7 @@ struct mah {
   bool svc=false;          // its helper can manage services
   bool fs=false,hfs=false; // the file manager works there, through the agent and through the helper
   double cpu=0,ram=0,disk=0,rx=0,tx=0;
+  nlohmann::json dev;                        // microphone, camera and usb storage that are off, and whether that worked; null: all are on
   bool maint=false; std::string maint_text;    // under maintenance, and why
   bool look=false;         // its agent answers questions about programs, network and inventory
   nlohmann::json health;   // {up,temp,bat:{per,health,cycles,plug}}, what it knows of that
@@ -229,7 +230,7 @@ private:
   void send_stream(const std::string&id,bool on,int fps,int q,int w);  // call without mu_
   // tries: sign-in attempts on this connection; one that has not signed in after 10 s is closed
   struct prog {std::string sha,os,arch,why;};   // a program that can be updated. why: what is in the way
-  struct conn {bool show=false,look=false,sw=false; std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false,svc=false; prog self; std::string side; bool desk=false,poll=false,work=false,shot=false,focus=false; int64_t ask_at=0; int asks=0; bool autostart=false;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager. svc: a helper that knows the services
+  struct conn {bool show=false,look=false,sw=false; std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false,svc=false; prog self; std::string side; bool desk=false,poll=false,work=false,shot=false,periph=false,focus=false; int64_t ask_at=0; int asks=0; bool autostart=false;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager. svc: a helper that knows the services
   std::map<const void*,conn> conns_;  // agent connections, guarded by mu_
   std::unique_ptr<agent_keys> keys_;  // agents.json; has its own lock
   std::unique_ptr<auth> auth_;        // auth.json, sessions, audit.log; has its own lock
@@ -413,6 +414,12 @@ private:
   // the computers of a target (kind as in schedule) and its name for the log; false: no such group
   // the computers of a group or all of them. without those under maintenance, unless whole
   bool pick(const std::string&kind,const std::string&target,std::vector<std::string>&ids,std::string&who,bool whole=false) const;
+  // what the teacher turned off on a computer. *_did: the agent or the helper has done it and has to be told when it is over
+  struct dev_t {bool mic=true,cam=true,usb=true,a_did=false,h_did=false; nlohmann::json a,h;};      // a, h: what they said last, not saved
+  std::map<std::string,dev_t> dev_;          // guarded by mu_, in machines.json
+  void dev_push(const std::string&pc);       // tells the agent and the helper. without mu_
+  void dev_said(const std::string&pc,bool helper,const nlohmann::json&j);
+  nlohmann::json dev_json(const std::string&pc) const;      // with mu_
   struct maint_t {std::string text,by; int64_t at=0;};
   std::map<std::string,maint_t> maint_;      // guarded by mu_, like the next two; all in machines.json
   // set once, run with one click (README "Bookmarks")

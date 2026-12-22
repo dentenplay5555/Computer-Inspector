@@ -49,6 +49,7 @@ Status: `[x]` done, `[ ]` planned. [FEATURES.md](FEATURES.md) has every feature 
 - [x] Messages and files from students to the teacher, and raised hands
 - [x] Drawing on a student's screen
 - [x] Polls: a question to the students, with the answers counted live
+- [x] Sound and devices: volume, mute and sound output; microphone, camera and USB storage on or off
 - [x] Required programs: from which version on, and which computers miss them or have an old one
 - [x] Maintenance suggestions from several days of disk use, temperature, crashes, uptime and battery
 - [x] Assistance queue: raised hands with a question, a place in the queue, who helps, and a history
@@ -761,6 +762,34 @@ For IT staff and administrators. Every group alert (offline, high load or high t
 - All changes are in the timeline. The last 500 closed ones are kept, also as CSV.
 
 The dashboard uses `GET /incidents`, `POST /incident`, `/incident/get` and `/incident/set`. File: `incidents.json`.
+
+### Sound and devices
+
+**Sound and devices** in a computer's details, for a group, for selected computers or for all of them.
+
+- **Sound**: the volume, mute and unmute; on one computer also which output is used. Students can change it again.
+- **Microphone, camera, USB storage**: turned off until somebody turns it on again here, also after a restart. A computer
+  that is off follows when it is back. Teachers can turn off the microphone and the camera, USB storage is for IT staff.
+
+What works where:
+
+| | Windows | Linux | macOS |
+|---|---|---|---|
+| Volume, mute, output | yes | yes, with PulseAudio or PipeWire | yes |
+| Microphone | off for all programs, with the helper; without it muted | muted | muted |
+| Camera | with the helper | USB cameras, with the helper as root | no |
+| USB storage | with the helper | with the helper as root | no |
+
+- "Muted" means that a student can unmute it; the agent mutes it again within 3 seconds.
+- macOS lets only a device management (MDM) turn off cameras and USB storage. The dashboard says so instead of "off".
+- A USB stick that is plugged in already works until it is taken out, and a camera in use until the next restart. If the
+  system itself runs from USB, its storage driver stays.
+- Phones and cameras that show their files over USB are blocked on Windows, not on Linux. Keyboards and mice always work.
+- What was set before is kept and comes back when it is turned on. **Turn everything on before you remove the helper**:
+  nothing does it afterwards. By hand: on Linux delete `/etc/modprobe.d/computer-inspector-devices.conf`; on Windows the
+  old values are in `HKLM\SOFTWARE\Computer Inspector\Devices`.
+
+The dashboard uses `POST /sound` and `POST /devices`. Test: `tests/devices_test.py`.
 
 ### Required programs
 

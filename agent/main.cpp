@@ -11,6 +11,7 @@
 #include "pin.hpp"
 #include "keystore.hpp"
 #include "autostart.hpp"
+#include "sound.hpp"
 #include "stream.hpp"
 #include "desk.hpp"
 #include "lock.hpp"
@@ -267,6 +268,7 @@ int main(int argc, char *argv[]) {
   WebSet webset(host,pin,no_control?"no-control":no_web_setup?"no-web-setup":"",[&ws](const json&a){ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));});
 #endif
   // answers questions about this computer: programs, network, inventory (README "Looking closer")
+  MicKeeper mics([&ws](const json&a){ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));});
   Looker looker([&ws](const json&a){ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));},host);
   json health; std::mutex hm;               // temperature, battery and uptime, once a minute on its own thread
   std::atomic<bool> hend{false};
@@ -281,6 +283,7 @@ int main(int argc, char *argv[]) {
     a["cpu_model"]=cp_ne();
     a["core"]=std::thread::hardware_concurrency();
     a["ram_tot_mb"]=tot/1024;
+    a["periph"]=true;                       // sound and microphones
     a["shot"]=true;                         // takes screenshots, or says why not
     a["thumb"]=true;                       // knows the card previews
     a["remote"]=Remote::supported()&&!remote.disabled;
@@ -388,6 +391,10 @@ int main(int argc, char *argv[]) {
           }
         } else if (type=="thumb") {
           if (authed) streamer.thumb(m.contains("fresh")&&m["fresh"]==true);
+        } else if (type=="periph") {
+          if (!authed) break;
+          if (no_control) ws.send(json{{"type","periph_state"},{"mic",m.contains("mic")&&m["mic"]==true},{"why","no-control"}}.dump());
+          else mics.set(m);
         } else if (type=="shot") {
           if (authed&&m.contains("n")&&m["n"].is_number_unsigned()) streamer.shot(m["n"].get<uint64_t>(),!(m.contains("tell")&&m["tell"]==false));
         } else if (type=="stream") {
@@ -473,6 +480,12 @@ int main(int argc, char *argv[]) {
               why=quit_app(what,action=="quit_force");
               std::cout<<(action=="quit"?"Close ":"End ")<<what<<(why.empty()?"":": "+why)<<std::endl;
             }
+          }
+          else if (action=="sound"||action=="sound_set") {
+            const json b=json::parse(m.contains("text")&&m["text"].is_string()?m["text"].get<std::string>():std::string("{}"),nullptr,false);
+            if (action=="sound_set") why=b.is_object()?sound_set(b):"bad request";
+            std::string no; json st=sound_state(no); if (why.empty()) why=no;
+            list=json::array({st});
           }
           else if (action=="bookmark") {
             const json b=json::parse(m.contains("text")&&m["text"].is_string()?m["text"].get<std::string>():std::string(),nullptr,false);

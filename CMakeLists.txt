@@ -94,7 +94,7 @@ set(AGENT_VIDEO  agent/video_stub.cpp)   # full-resolution view
 set(AGENT_INPUT  agent/input_stub.cpp)   # remote mouse and keyboard
 if(WIN32)
   set(AGENT_SCREEN agent/screen_win.cpp)
-  set(AGENT_DESK   agent/desk_win.cpp agent/tray_win.cpp agent/app.rc agent/lock_win.cpp agent/draw_win.cpp agent/show_win.cpp agent/block.cpp agent/block_win.cpp agent/focus.cpp agent/focus_win.cpp agent/launch_win.cpp agent/trash_win.cpp agent/events_win.cpp agent/look_win.cpp)
+  set(AGENT_DESK   agent/desk_win.cpp agent/sound.cpp agent/sound_win.cpp agent/tray_win.cpp agent/app.rc agent/lock_win.cpp agent/draw_win.cpp agent/show_win.cpp agent/block.cpp agent/block_win.cpp agent/focus.cpp agent/focus_win.cpp agent/launch_win.cpp agent/trash_win.cpp agent/events_win.cpp agent/look_win.cpp)
   set(AGENT_INPUT  agent/input_win.cpp agent/screens_win.cpp)
   # the full-resolution view needs the media foundation headers (visual studio has them, an
   # old mingw may not)
@@ -119,7 +119,7 @@ if(WIN32)
   endif()
 elseif(APPLE)
   set(AGENT_SCREEN agent/screen_mac.mm)
-  set(AGENT_DESK   agent/desk_posix.cpp agent/banner_mac.mm agent/tray_mac.mm agent/quit_mac.mm agent/focus.cpp agent/focus_mac.mm agent/lock_posix.cpp agent/lock_mac.mm agent/draw_posix.cpp agent/draw_mac.mm agent/show_posix.cpp agent/show_mac.mm agent/block.cpp agent/block_posix.cpp agent/launch_posix.cpp agent/events_posix.cpp agent/look_posix.cpp)
+  set(AGENT_DESK   agent/desk_posix.cpp agent/sound.cpp agent/sound_mac.cpp agent/banner_mac.mm agent/tray_mac.mm agent/quit_mac.mm agent/focus.cpp agent/focus_mac.mm agent/lock_posix.cpp agent/lock_mac.mm agent/draw_posix.cpp agent/draw_mac.mm agent/show_posix.cpp agent/show_mac.mm agent/block.cpp agent/block_posix.cpp agent/launch_posix.cpp agent/events_posix.cpp agent/look_posix.cpp)
   set(AGENT_VIDEO  agent/video_mac.mm)
   set(AGENT_INPUT  agent/input_mac.cpp agent/screens_mac.cpp)
   # objective-c++ for these files only: enable_language(OBJCXX) would also turn glfw's .m
@@ -127,7 +127,7 @@ elseif(APPLE)
   set_source_files_properties(agent/screen_mac.mm agent/video_mac.mm agent/banner_mac.mm agent/tray_mac.mm agent/lock_mac.mm agent/draw_mac.mm agent/show_mac.mm agent/quit_mac.mm agent/focus.cpp agent/focus_mac.mm PROPERTIES LANGUAGE CXX
     COMPILE_OPTIONS "-xobjective-c++;-fobjc-arc")
 else()
-  set(AGENT_DESK   agent/desk_posix.cpp agent/tray_linux.cpp agent/screen_wayland.cpp agent/lock_posix.cpp agent/lock_linux.cpp agent/focus.cpp agent/focus_linux.cpp agent/draw_posix.cpp agent/draw_linux.cpp agent/show_posix.cpp agent/show_linux.cpp agent/block.cpp agent/block_posix.cpp agent/launch_posix.cpp agent/events_posix.cpp agent/look_posix.cpp)
+  set(AGENT_DESK   agent/desk_posix.cpp agent/sound.cpp agent/sound_linux.cpp agent/tray_linux.cpp agent/screen_wayland.cpp agent/lock_posix.cpp agent/lock_linux.cpp agent/focus.cpp agent/focus_linux.cpp agent/draw_posix.cpp agent/draw_linux.cpp agent/show_posix.cpp agent/show_linux.cpp agent/block.cpp agent/block_posix.cpp agent/launch_posix.cpp agent/events_posix.cpp agent/look_posix.cpp)
 endif()
 if(NOT WIN32 AND NOT APPLE)
   find_package(X11)
@@ -247,7 +247,7 @@ endif()
 if(APPLE)
   target_link_libraries(agent PRIVATE "-framework Foundation" "-framework CoreGraphics" "-framework ScreenCaptureKit"
     "-framework CoreMedia" "-framework CoreVideo" "-framework VideoToolbox" "-framework AppKit"
-    "-framework ApplicationServices" "-framework IOKit" "-framework QuartzCore")
+    "-framework ApplicationServices" "-framework IOKit" "-framework QuartzCore" "-framework CoreAudio")
 endif()
 if(WIN32)
   target_include_directories(agent PRIVATE ${CMAKE_BINARY_DIR}/gen)
@@ -269,9 +269,9 @@ endif()
 
 # helper: a service with full rights on a student pc, for the remote terminal
 if(WIN32)
-  set(HELPER_PLATFORM helper/term_win.cpp helper/service_win.cpp helper/install_win.cpp)
+  set(HELPER_PLATFORM helper/term_win.cpp helper/service_win.cpp helper/install_win.cpp helper/periph_win.cpp)
 else()
-  set(HELPER_PLATFORM helper/term_posix.cpp helper/service_posix.cpp helper/install_posix.cpp)
+  set(HELPER_PLATFORM helper/term_posix.cpp helper/service_posix.cpp helper/install_posix.cpp helper/periph_posix.cpp)
 endif()
 add_executable(helper helper/main.cpp helper/install.cpp ${HELPER_PLATFORM} agent/receive.cpp common/filer.cpp common/updater.cpp agent/pin.cpp agent/keystore.cpp common/tlspin.cpp common/keys.cpp common/exedir.cpp)
 target_link_libraries(helper PRIVATE ixwebsocket ${MBEDTLS_LIBS})

@@ -203,7 +203,7 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
       {"id",m.id},{"ip",m.ip},{"os",m.os},
       {"status",status_of(m,n)},
       {"cpu",m.cpu},{"ram",m.ram},{"disk",m.disk},
-      {"rx",m.rx},{"tx",m.tx},{"maint",m.maint?json(m.maint_text):json()},{"look",m.look},{"sw",m.sw},{"health",m.health},{"crashes",m.crashes},{"hangs",m.hangs},{"crash_at",m.crash_at},
+      {"rx",m.rx},{"tx",m.tx},{"maint",m.maint?json(m.maint_text):json()},{"dev",m.dev},{"look",m.look},{"sw",m.sw},{"health",m.health},{"crashes",m.crashes},{"hangs",m.hangs},{"crash_at",m.crash_at},
       {"age",n-m.l_s},
       {"abn",h.abnormal(m.id,n)},
       {"learn",h.learning(m.id,n)},
@@ -1327,6 +1327,51 @@ json core::comply_json() {
   }
   return out;
 }
+void core::dev_push(const std::string&pc) {
+  json a,h; std::vector<std::pair<std::shared_ptr<ix::WebSocket>,bool>> to; const auto all=wsr_?wsr_->getClients():std::set<std::shared_ptr<ix::WebSocket>>();
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto d=dev_.find(pc); if (d==dev_.end()) return;
+    const dev_t&x=d->second;
+    a={{"type","periph"},{"mic",x.mic},{"undo",x.mic&&x.a_did}}; h={{"type","periph"},{"mic",x.mic},{"cam",x.cam},{"usb",x.usb}};
+    for (const auto&c:all) if (auto i=conns_.find(c.get());i!=conns_.end()&&i->second.authed&&i->second.periph) {
+      if (i->second.id==pc) {if (!x.mic||x.a_did) to.push_back({c,false});}
+      else if (i->second.id==hp::key_id(pc)) {if (!(x.mic&&x.cam&&x.usb)||x.h_did) to.push_back({c,true});}
+    }
+  }
+  for (auto&[c,helper]:to) c->send((helper?h:a).dump());
+}
+void core::dev_said(const std::string&pc,bool helper,const json&j) {
+  bool save=false; json k=json::object();
+  auto take=[&](const char*n,const json&x){if (x.is_object()&&x.contains("on")&&x["on"].is_boolean()&&x.contains("why")&&x["why"].is_string()) k[n]={{"on",x["on"]},{"why",x["why"].get<std::string>().substr(0,120)}};};
+  if (helper) {for (const char*n:{"mic","cam","usb"}) if (j.contains(n)) take(n,j[n]);}
+  else if (j.contains("mic")&&j.contains("why")) take("mic",{{"on",j["mic"]},{"why",j["why"]}});
+  if (k.empty()) return;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto d=dev_.find(pc); if (d==dev_.end()) return;
+    dev_t&x=d->second; (helper?x.h:x.a)=k; bool&did=helper?x.h_did:x.a_did;
+    bool off=false,bad=false; for (auto&[n,y]:k.items()) {off=off||y["on"]==false; bad=bad||y["why"]!="";}
+    const bool now=off||(did&&bad);                        // it could not be undone: told again next time
+    if (did!=now) {did=now; save=true;}
+    if (x.mic&&x.cam&&x.usb&&!x.a_did&&!x.h_did) {dev_.erase(d); save=true;}
+  }
+  if (save) save_meta();
+}
+json core::dev_json(const std::string&pc) const {
+  auto d=dev_.find(pc); if (d==dev_.end()) return json();
+  const dev_t&x=d->second; if (x.mic&&x.cam&&x.usb) return json();
+  bool agent=false,helper=false,newer=false; for (auto&[k,c]:conns_) if (c.authed) {if (c.id==pc) {agent=true; newer=c.periph;} else if (c.id==hp::key_id(pc)) helper=c.periph;}
+  json r=json::object();
+  // "": it is off. "wait": not there yet, or no answer yet
+  auto said=[](const json&s,const char*n)->std::string{return s.is_object()&&s.contains(n)&&s[n]["on"]==false?s[n]["why"].get<std::string>():"wait";};
+  if (!x.mic) {
+    const std::string a=agent?newer?said(x.a,"mic"):"old":"wait",h=helper?said(x.h,"mic"):"wait";
+    r["mic"]={{"why",a==""||h==""?"":a},{"sure",h==""}};  // sure: the student cannot turn it on again
+  }
+  for (const char*n:{"cam","usb"}) if (!(n[0]=='c'?x.cam:x.usb)) r[n]={{"why",helper?said(x.h,n):agent?"helper":"wait"},{"sure",true}};
+  return r;
+}
 void core::shot_ask() {
   const auto w=shots_.next(now_ms());
   if (w.empty()||!wsr_) return;
@@ -1938,6 +1983,8 @@ json core::tpl_json(const class_tpl&t) {
   return {{"id",t.id},{"name",t.name},{"kind",t.kind},{"target",t.target},{"lists",t.lists},{"focus",t.focus},{"marks",t.marks},{"text",t.text},{"chat",t.chat}};
 }
 void core::load_tools(const json&j) {
+  if (j.contains("dev")&&j["dev"].is_object()&&dev_.empty())
+    for (auto&[id,x]:j["dev"].items()) if (x.is_array()&&x.size()==5&&std::all_of(x.begin(),x.end(),[](const json&b){return b.is_boolean();})) dev_[id]={x[0],x[1],x[2],x[3],x[4],json(),json()};
   if (j.contains("maint")&&j["maint"].is_object()&&maint_.empty())
     for (auto&[id,x]:j["maint"].items()) try {maint_[id]={x.at("text"),x.at("by"),x.at("at")};} catch (const json::exception&) {}
   if (j.contains("marks")&&j["marks"].is_array()&&marks_.empty())
@@ -2317,6 +2364,7 @@ void core::save_meta() {
     j["web"]={{"on",web_on_},{"dns",web_dns_}};
     j["chat"]=chat_on_; j["autostart"]=autostart_.load(); j["addr"]=addr_; j["macs"]=macs_;
     j["notify"]=notify_; j["crash"]=crash_;
+    j["dev"]=json::object(); for (auto&[id,x]:dev_) j["dev"][id]={x.mic,x.cam,x.usb,x.a_did,x.h_did};
     j["maint"]=json::object(); j["marks"]=json::array(); j["templates"]=json::array();
     for (auto&[id,x]:maint_) j["maint"][id]={{"text",x.text},{"by",x.by},{"at",x.at}};
     for (auto&b:marks_) j["marks"].push_back({{"id",b.id},{"name",b.name},{"kind",b.kind},{"what",b.what},{"teach",b.teach}});
@@ -2404,7 +2452,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
         }
       }
       upd_head(ws,j);
-      {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()) {it->second.desk=j.contains("desk")&&j["desk"]==true; it->second.look=j.contains("look")&&j["look"]==true; it->second.show=j.contains("show")&&j["show"]==true; it->second.poll=j.contains("poll")&&j["poll"]==true; it->second.work=j.contains("work")&&j["work"]==true; it->second.shot=j.contains("shot")&&j["shot"]==true;
+      {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()) {it->second.desk=j.contains("desk")&&j["desk"]==true; it->second.look=j.contains("look")&&j["look"]==true; it->second.show=j.contains("show")&&j["show"]==true; it->second.poll=j.contains("poll")&&j["poll"]==true; it->second.work=j.contains("work")&&j["work"]==true; it->second.shot=j.contains("shot")&&j["shot"]==true; it->second.periph=j.contains("periph")&&j["periph"]==true;
         const bool can=j.contains("autostart")&&j["autostart"]==true;
         if (it!=conns_.end()) it->second.autostart=can;
         if (can) {if (starts_[c.id].old) starts_.erase(c.id);} else {starts_[c.id]={}; starts_[c.id].old=true;}}}
@@ -2414,7 +2462,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       push_autostart(c.id);
       web_head(c.id,j.contains("web_setup")?j["web_setup"]:json());
       push_webset({c.id},false);
-      push_files({c.id});
+      push_files({c.id}); dev_push(c.id);
       if (locks) {
         std::string note,text=clean_message(str("lock_text"),note,MAX_LOCK_TEXT);
         sync_lock(ws,c.id,j["locked"].get<bool>(),true,note.empty()?text:"");
@@ -2539,6 +2587,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
     else if (type=="ask"||type=="ask_file"||type=="hand") chat_msg(ws,ip,type,j);
     else if (type=="vote") poll_vote(ws,j);
     else if (type=="hand_in") work_msg(ws,j);
+    else if (type=="periph_state") dev_said(c.id,false,j);
     else if (type=="shot_no"&&j.contains("n")&&j["n"].is_number_unsigned()) {
       std::string note,why=clean_message(str("why"),note,200);
       if (shots_.came(j["n"].get<uint64_t>(),c.id,"",why,now_ms())) shot_ask();
@@ -2794,7 +2843,7 @@ void core::sync_lock(ix::WebSocket&ws,const std::string&id,bool is,bool tell,con
 std::vector<core::ctl_res> core::control(const std::vector<std::string>&ids,const std::string&action,const std::string&text) {
   const bool warn=action=="warn",msg=action=="message"||warn,on=action=="lock";
   const bool power=action=="shutdown"||action=="reboot"||action=="programs"||action=="installed"
-    ||action=="launch"||action=="quit"||action=="quit_force"||action=="app_check"||action=="bookmark";   // no lock; text: which program
+    ||action=="launch"||action=="quit"||action=="quit_force"||action=="app_check"||action=="bookmark"||action=="sound"||action=="sound_set";   // no lock; text: which program
   std::vector<std::shared_ptr<ix::WebSocket>> all;
   if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
   std::vector<ctl_res> out;
@@ -3142,11 +3191,12 @@ void core::helper_msg(ix::WebSocket&ws,const std::string&,const std::string&id,c
   auto str=[&](const char*k){return j.contains(k)&&j[k].is_string()?j[k].get<std::string>():std::string();};
   const std::string pc=id.substr(0,id.size()-hp::key_id("").size());
   if (type=="can") {
-    {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()&&j.contains("files")&&j["files"]==true) {it->second.files=1; it->second.fs=true; it->second.svc=j.contains("services")&&j["services"]==true; it->second.sw=j.contains("install")&&j["install"]==true;}}
-    upd_head(ws,j);
+    {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()&&j.contains("files")&&j["files"]==true) {it->second.files=1; it->second.fs=true; it->second.svc=j.contains("services")&&j["services"]==true; it->second.sw=j.contains("install")&&j["install"]==true; it->second.periph=j.contains("periph")&&j["periph"]==true;}}
+    upd_head(ws,j); dev_push(pc);
     return push_files({pc});
   }
   if (type=="update_get"||type=="update_done") return upd_msg(ws,type,j);
+  if (type=="periph_state") return dev_said(pc,true,j);
   if (type=="fs_ack") {
     if (j.contains("n")&&j["n"].is_number_unsigned()) fs_came(ws,j["n"].get<uint64_t>(),{j.contains("ok")&&j["ok"]==true?200:502,str("why").substr(0,200),txt});
     return;
@@ -3245,7 +3295,7 @@ static int role_for(bool post,const std::string&path) {
     {"/file",TEACHER},{"/file/data",TEACHER},{"/file/cancel",TEACHER},{"/wake",TEACHER},
     {"/chat/get",TEACHER},{"/chat/say",TEACHER},{"/chat/file",TEACHER},{"/chat/clear",TEACHER},{"/chat/on",TEACHER},{"/chat/hand",TEACHER},
     {"/look",STAFF},{"/software/item",ADMIN},{"/software/new",ADMIN},{"/software/data",ADMIN},{"/software/delete",ADMIN},{"/software/run",STAFF},{"/software/cancel",STAFF},{"/maint",STAFF},{"/bookmark",ADMIN},{"/bookmark/delete",ADMIN},{"/bookmark/run",TEACHER},{"/template",TEACHER},{"/template/delete",TEACHER},{"/inventory/get",STAFF},{"/inventory/find",STAFF},{"/lesson/start",TEACHER},{"/lesson/pause",TEACHER},{"/lesson/end",TEACHER},{"/lesson/get",TEACHER},{"/lesson/delete",TEACHER},
-    {"/comply/rule",STAFF},{"/comply/delete",STAFF},{"/comply/ask",STAFF},{"/help/get",TEACHER},{"/help/set",TEACHER},{"/incident",STAFF},{"/incident/get",STAFF},{"/incident/set",STAFF},{"/shot",TEACHER},{"/shot/get",TEACHER},{"/shot/pic",TEACHER},{"/shot/end",TEACHER},{"/work",TEACHER},{"/work/get",TEACHER},{"/work/close",TEACHER},{"/work/remind",TEACHER},{"/work/file",TEACHER},{"/work/delete",TEACHER},
+    {"/sound",TEACHER},{"/devices",TEACHER},{"/comply/rule",STAFF},{"/comply/delete",STAFF},{"/comply/ask",STAFF},{"/help/get",TEACHER},{"/help/set",TEACHER},{"/incident",STAFF},{"/incident/get",STAFF},{"/incident/set",STAFF},{"/shot",TEACHER},{"/shot/get",TEACHER},{"/shot/pic",TEACHER},{"/shot/end",TEACHER},{"/work",TEACHER},{"/work/get",TEACHER},{"/work/close",TEACHER},{"/work/remind",TEACHER},{"/work/file",TEACHER},{"/work/delete",TEACHER},
     {"/poll",TEACHER},{"/poll/end",TEACHER},{"/poll/delete",TEACHER},
     {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
     {"/focus",TEACHER},{"/focus/run",TEACHER},{"/focus/delete",TEACHER},
@@ -4138,6 +4188,39 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     json r=wear_.find(ids,bad,now); r["ok"]=true;
     return reply(200,"OK",r);
   }
+  if (post&&u=="/sound") {
+    // of one computer: what there is. with "vol", "mute" or "out": sets it, also for "ids", "group" or "all"
+    std::vector<std::string> ids; std::string to; json x=json::object();
+    if (int st=pick_some(j,ids,to)) return reply(st,"Error",{{"error","unknown"}});
+    if (j.contains("vol")) {if (!j["vol"].is_number_integer()||j["vol"]<0||j["vol"]>100) return reply(400,"Bad Request",{{"error","\"vol\" is 0 to 100"}}); x["vol"]=j["vol"];}
+    if (j.contains("mute")) {if (!j["mute"].is_boolean()) return reply(400,"Bad Request",{{"error","bad \"mute\""}}); x["mute"]=j["mute"];}
+    if (!str("out").empty()) {if (ids.size()!=1||str("out").size()>500) return reply(400,"Bad Request",{{"error","\"out\" is for one computer"}}); x["out"]=str("out");}
+    if (x.empty()&&ids.size()!=1) return reply(400,"Bad Request",{{"error","needs \"vol\" or \"mute\""}});
+    const auto v=control(ids,x.empty()?"sound":"sound_set",x.empty()?"":x.dump());
+    json res=json::array(); int ok=0; for (auto&r:v) {ok+=r.st==200; res.push_back({{"id",r.id},{"st",r.st},{"why",r.why}});}
+    if (!x.empty()) auth_->audit(by,"sound of "+to+": "+(x.contains("vol")?"volume "+std::to_string(x["vol"].get<int>())+"% ":"")+(x.contains("mute")?x["mute"]==true?"muted ":"not muted ":"")+(x.contains("out")?"another output ":"")+"("+std::to_string(ok)+" of "+std::to_string(v.size())+")");
+    json got=v.size()==1?json::parse(v[0].data,nullptr,false):json();
+    return reply(200,"OK",{{"ok",true},{"results",res},{"sound",got.is_array()&&got.size()==1?got[0]:json()}});
+  }
+  if (post&&u=="/devices") {
+    // "mic", "cam", "usb": true allowed, false turned off, until somebody turns it on again
+    std::vector<std::string> ids; std::string to,what;
+    if (j.contains("usb")&&who.role<STAFF) return reply(403,"Forbidden",{{"error","role"}});
+    for (const char*k:{"mic","cam","usb"}) if (j.contains(k)) {if (!j[k].is_boolean()) return reply(400,"Bad Request",{{"error","bad value"}}); what+=(what.empty()?"":", ")+std::string(k[0]=='m'?"microphone ":k[0]=='c'?"camera ":"USB storage ")+(j[k]==true?"on":"off");}
+    if (what.empty()) return reply(400,"Bad Request",{{"error","needs \"mic\", \"cam\" or \"usb\""}});
+    if (int st=pick_some(j,ids,to)) return reply(st,"Error",{{"error","unknown"}});
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      for (auto&i:ids) {
+        dev_t&x=dev_[i]; if (j.contains("mic")) x.mic=j["mic"]; if (j.contains("cam")) x.cam=j["cam"]; if (j.contains("usb")) x.usb=j["usb"];
+        x.a=json(); x.h=json();
+      }
+    }
+    for (auto&i:ids) dev_push(i);
+    {std::lock_guard<std::mutex> lock(mu_); for (auto&i:ids) if (auto d=dev_.find(i);d!=dev_.end()&&d->second.mic&&d->second.cam&&d->second.usb&&!d->second.a_did&&!d->second.h_did) dev_.erase(d);}
+    save_meta(); auth_->audit(by,what+" on "+to);
+    return reply(200,"OK",{{"ok",true},{"n",ids.size()}});
+  }
   if (!post&&u=="/people") {
     // who can take care of something. only the names
     json a=json::array();
@@ -4563,6 +4646,7 @@ std::vector<mah> core::machines() const {
     if (it!=meta_.end()) {v.back().name=it->second.name; v.back().desc=it->second.desc;}
     auto l=lock_.find(id);
     v.back().locked=l!=lock_.end()&&l->second;
+    v.back().dev=dev_json(id);
     if (auto x=maint_.find(id);x!=maint_.end()) {v.back().maint=true; v.back().maint_text=x->second.text;}
     auto sp=specs_.find(id);
     if (sp!=specs_.end()) {
