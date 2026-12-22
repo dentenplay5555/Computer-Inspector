@@ -110,7 +110,7 @@ int main(int argc,char*argv[]) {
     }
     std::cout<<"----\n";
   };
-  std::signal(SIGINT,hde);
+  std::signal(SIGINT,hde); std::signal(SIGTERM,hde);      // also when a service manager stops it: what is not saved yet is saved
   std::string err;
   if (!srv.start(err)) {ix::uninitNetSystem(); return 1;}
   while (r) std::this_thread::sleep_for(std::chrono::milliseconds(200));

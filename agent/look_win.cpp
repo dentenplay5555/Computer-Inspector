@@ -11,6 +11,9 @@
 #include <iphlpapi.h>
 #include <icmpapi.h>
 #include <tcpmib.h>
+#include <netioapi.h>
+#include <wlanapi.h>
+#include <objbase.h>
 #include <tcpestats.h>
 #include <psapi.h>
 #include <tlhelp32.h>
@@ -141,9 +144,9 @@ std::vector<double> ping(const std::string&host,int n) {
   IcmpCloseHandle(i);
   return ms;
 }
-std::vector<char> adapters() {
+std::vector<char> adapters(bool dns=false) {
   std::vector<char> b(64*1024); ULONG n=(ULONG)b.size();
-  const ULONG f=GAA_FLAG_INCLUDE_GATEWAYS|GAA_FLAG_SKIP_ANYCAST|GAA_FLAG_SKIP_MULTICAST|GAA_FLAG_SKIP_DNS_SERVER;
+  const ULONG f=GAA_FLAG_INCLUDE_GATEWAYS|GAA_FLAG_SKIP_ANYCAST|GAA_FLAG_SKIP_MULTICAST|(dns?0:GAA_FLAG_SKIP_DNS_SERVER);
   ULONG e=GetAdaptersAddresses(AF_INET,f,nullptr,(IP_ADAPTER_ADDRESSES*)b.data(),&n);
   if (e==ERROR_BUFFER_OVERFLOW) {b.resize(n); e=GetAdaptersAddresses(AF_INET,f,nullptr,(IP_ADAPTER_ADDRESSES*)b.data(),&n);}
   if (e!=NO_ERROR) b.clear();
@@ -202,6 +205,42 @@ json look_net(const std::string&server) {
   t1.join(); t2.join(); t3.join();
   j["pings"]={ping_say("gateway",gate,gate.empty()?0:10,g),ping_say("server",server,10,s),ping_say("internet","1.1.1.1",10,w)};
   j["dns"]={{"ok",ok},{"name","example.com"},{"ms",std::round((y.QuadPart-x.QuadPart)*10000.0/f.QuadPart)/10}};
+  return j;
+}
+static std::string mac_say(const unsigned char*b) {char s[20]; snprintf(s,sizeof s,"%02x:%02x:%02x:%02x:%02x:%02x",b[0],b[1],b[2],b[3],b[4],b[5]); return s;}
+// the wi-fi point. loaded here: windows server does not always have it, and newer ones may ask for the location to be on
+static void wifi_point(const std::string&guid,json&j) {
+  HMODULE d=LoadLibraryExW(L"wlanapi.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32); if (!d) return;
+  const auto open=(decltype(&WlanOpenHandle))GetProcAddress(d,"WlanOpenHandle"); const auto end=(decltype(&WlanCloseHandle))GetProcAddress(d,"WlanCloseHandle");
+  const auto ask=(decltype(&WlanQueryInterface))GetProcAddress(d,"WlanQueryInterface"); const auto done=(decltype(&WlanFreeMemory))GetProcAddress(d,"WlanFreeMemory");
+  HANDLE h=nullptr; DWORD v=0,n=0; void*p=nullptr; GUID g; const std::wstring w(guid.begin(),guid.end());
+  if (open&&end&&ask&&done&&SUCCEEDED(CLSIDFromString(w.c_str(),&g))&&open(2,nullptr,&v,&h)==0) {
+    if (ask(h,&g,wlan_intf_opcode_current_connection,nullptr,&n,&p,nullptr)==0&&p) {
+      const auto&a=((WLAN_CONNECTION_ATTRIBUTES*)p)->wlanAssociationAttributes; j["ap"]=mac_say(a.dot11Bssid); j["ssid"]=std::string((const char*)a.dot11Ssid.ucSSID,std::min<ULONG>(a.dot11Ssid.uSSIDLength,32)); done(p);
+    }
+    end(h,nullptr);
+  }
+  FreeLibrary(d);
+}
+json look_topo() {
+  json j={{"topo",true},{"seen",json::array()},{"dns",json::array()}}; const auto b=adapters(true); const IP_ADAPTER_ADDRESSES*to=nullptr; ULONG best=~0ul; std::string g;
+  if (!b.empty()) for (auto*a=(const IP_ADAPTER_ADDRESSES*)b.data();a;a=a->Next)
+    if (a->OperStatus==IfOperStatusUp&&a->FirstGatewayAddress&&a->FirstUnicastAddress&&a->Ipv4Metric<best) if (const std::string x=ip4(a->FirstGatewayAddress->Address);!x.empty()) {to=a; g=x; best=a->Ipv4Metric;}
+  j["gw"]=g; if (!to) return j;
+  j["ip"]=ip4(to->FirstUnicastAddress->Address); j["len"]=to->FirstUnicastAddress->OnLinkPrefixLength; j["kind"]=to->IfType==IF_TYPE_IEEE80211?"wifi":to->IfType==IF_TYPE_ETHERNET_CSMACD?"cable":"other";
+  if (to->PhysicalAddressLength==6) j["mac"]=mac_say(to->PhysicalAddress);
+  if (j["kind"]=="cable"&&to->TransmitLinkSpeed!=~0ull) j["mbps"]=to->TransmitLinkSpeed/1000000;
+  if (j["kind"]=="wifi") wifi_point(to->AdapterName,j);
+  for (auto*d=to->FirstDnsServerAddress;d&&j["dns"].size()<4;d=d->Next) if (const std::string x=ip4(d->Address);!x.empty()) j["dns"].push_back(x);
+  j["gwok"]=!ping(g,3).empty();                              // also makes the system look its address up
+  MIB_IPNET_TABLE2*t=nullptr;
+  if (GetIpNetTable2(AF_INET,&t)==NO_ERROR&&t) {
+    for (ULONG i=0;i<t->NumEntries&&j["seen"].size()<300;i++) {
+      const auto&r=t->Table[i]; if (r.InterfaceIndex!=to->IfIndex||r.PhysicalAddressLength!=6||r.State==NlnsUnreachable||r.State==NlnsIncomplete||r.PhysicalAddress[0]&1) continue;
+      char s[64]=""; inet_ntop(AF_INET,&r.Address.Ipv4.sin_addr,s,sizeof s); const std::string m=mac_say(r.PhysicalAddress); if (g==s) j["gwmac"]=m; j["seen"].push_back({s,m});
+    }
+    FreeMibTable(t);
+  }
   return j;
 }
 json look_inv() {

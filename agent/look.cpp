@@ -55,6 +55,7 @@ void Looker::run() {
       if (what=="procs") a["data"]=look_top(look_procs());
       else if (what=="net") a["data"]=look_net(server_);
       else if (what=="inv") a["data"]=look_inv();
+      else if (what=="topo") a["data"]=look_topo();
       else {a["ok"]=false; a["why"]="unknown";}
     } catch (const std::exception&) {a["ok"]=false; a["why"]="failed";}
     say_(a);

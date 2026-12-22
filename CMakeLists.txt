@@ -305,6 +305,7 @@ add_executable(server
   server/cases.cpp
   server/comply.cpp
   server/wear.cpp
+  server/topo.cpp
   server/inventory.cpp
   server/software.cpp
   server/share.cpp
@@ -402,6 +403,7 @@ if (SERVER_GUI)
     server/cases.cpp
     server/comply.cpp
     server/wear.cpp
+  server/topo.cpp
   server/inventory.cpp
   server/software.cpp
   server/share.cpp
