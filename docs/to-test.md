@@ -100,6 +100,16 @@ a teacher refused, the log.
 - [ ] Windows: the lockout after wrong passwords, and deleting an account that is logged in
 - [ ] The dashboard used for a whole day: the logout after 30 minutes without use does not get in the way
 
+## Sound and devices
+
+Done (2026-12-22): `tests/devices_test.py`; the Windows settings on the VM, set and put back; volume and microphone on the VM;
+the Linux part in a sandbox; reading the sound devices of a Mac.
+
+- [ ] Camera off on a real Windows computer: does the Camera app and a browser say so
+- [ ] USB stick on Windows and Linux: plugged in after it was turned off
+- [ ] The helper as root on a real Linux computer
+- [ ] Changing the sound output on Windows and macOS with two devices
+
 ## Required programs and maintenance suggestions
 
 Done (2026-12-22): `tests/comply_test.py` with made-up past days; both pages in a browser.
