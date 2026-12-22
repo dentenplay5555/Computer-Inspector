@@ -775,6 +775,12 @@
     #cadlg { width: min(560px, calc(100vw - 32px)); }
     #calist { padding-left: 20px; display: grid; gap: 6px; }
     #calist:empty { display: none; }
+    .nttree, .nttree ul { list-style: none; margin: 0; padding: 0; } .nttree ul { margin-left: 11px; border-left: 2px solid var(--line); }
+    .nttree ul > li { position: relative; padding: 12px 0 0 22px; } .nttree ul > li::before { content: ""; position: absolute; left: 0; top: 25px; width: 16px; border-top: 2px solid var(--line); }
+    .nttree ul > li:last-child::after { content: ""; position: absolute; left: -2px; top: 27px; bottom: 0; width: 2px; background: var(--panel); }
+    .ntn { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 28px; } .ntn > svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } .ntn .small { margin: 0; }
+    .ntpcs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .ntpcs .btn .state { margin-right: 6px; } .ntpcs .btn { min-height: 32px; padding: 2px 10px; font-size: 14px; }
+    .ntrisk { margin: 0 0 14px; padding: 0; list-style: none; } .ntrisk li { padding: 8px 0; border-bottom: 1px solid var(--line); } .ntrisk .state { white-space: normal; align-items: baseline; } .ntrisk .small { display: block; margin: 2px 0 0 18px; }
     #dvdlg { width: min(620px, calc(100vw - 32px)); } #dvdlg h3 { margin: 18px 0 6px; font-size: 16px; } #dvvol { width: 100%; accent-color: var(--accent); min-height: 32px; } #dvsnd { border: 0; padding: 0; margin: 6px 0 0; justify-content: flex-start; } #dvrows .grow { align-items: flex-start; }
     #ssdlg { width: min(960px, calc(100vw - 32px)); } #sspics { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-top: 14px; max-height: 52vh; overflow-y: auto; } #sspics:empty { display: none; }
     #sspics button { display: block; width: 100%; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--raise); color: inherit; font: inherit; text-align: left; overflow: hidden; cursor: pointer; } #sspics img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: var(--track); } #sspics span { display: block; padding: 8px 10px; font-size: 14px; overflow-wrap: anywhere; }
@@ -970,6 +976,7 @@
       <section id="p-inv" hidden></section>
       <section id="p-soft" hidden></section>
       <section id="p-inc" hidden></section>
+      <section id="p-net" hidden></section>
       <section id="p-time" hidden>
         <form class="tlbar" id="tform">
           <div><label for="tcat" id="tcatl"></label><select id="tcat"></select></div>
@@ -1165,6 +1172,12 @@
         <p class="err" id="mterr" role="alert"></p>
         <div class="acts"><button type="button" class="btn" id="mtoff"></button><span class="grow"></span><button type="button" class="btn" id="mtcancel"></button><button type="submit" class="btn primary" id="mtgo"></button></div>
       </form>
+    </dialog>
+    <dialog class="ask" id="ntdlg" aria-labelledby="ntq">
+      <form id="ntform"><h2 id="ntq"></h2><p class="small" id="ntof"></p>
+      <label for="ntname" id="ntnamel"></label><input id="ntname" maxlength="60" autocomplete="off">
+      <p class="err" id="nterr" role="alert"></p>
+      <div class="acts"><span class="grow"></span><button type="button" class="btn" id="ntcancel"></button><button class="btn primary" id="ntsave"></button></div></form>
     </dialog>
     <dialog class="ask" id="dvdlg" aria-labelledby="dvq">
       <h2 id="dvq"></h2>
@@ -2096,8 +2109,8 @@
   }
   // simple stroke icons drawn for this page (24x24 grid)
   Object.assign(TXT.th, {
-    nav: { "": "ทั่วไป", room: "ห้องเรียน", manage: "การจัดการ", sys: "ระบบ", home: "ภาพรวม", pcs: "เครื่องคอมพิวเตอร์", class: "กิจกรรมในชั้นเรียน", inc: "เหตุการณ์", inv: "ทะเบียนเครื่อง", soft: "โปรแกรม", limit: "การจำกัดการเข้าถึง", power: "การเปิดและปิดเครื่อง", time: "ไทม์ไลน์", set: "การตั้งค่า" },
-    navSub: { pcs: "เลือกเครื่องเพื่อดูรายละเอียดและคำสั่งทั้งหมด", class: "คาบเรียน งานที่มอบหมาย หน้าจอของท่าน ข้อความ โหมดโฟกัส และแบบสำรวจ", limit: "โปรแกรมและเว็บไซต์ที่นักเรียนไม่สามารถใช้งานได้", power: "ปิดเครื่อง รีสตาร์ต หรือเปิดเครื่อง ทันทีหรือตามกำหนดเวลา", inc: "ปัญหาที่ต้องมีผู้รับผิดชอบจนกว่าจะแก้ไขเสร็จ", inv: "ฮาร์ดแวร์และโปรแกรมของทุกเครื่อง", soft: "ติดตั้งและถอนการติดตั้งโปรแกรมบนเครื่องของนักเรียน", time: "เหตุการณ์ทั้งหมด เรียงจากล่าสุด", set: "บัญชี การแสดงผล และการดูแลระบบ" },
+    nav: { "": "ทั่วไป", room: "ห้องเรียน", manage: "การจัดการ", sys: "ระบบ", home: "ภาพรวม", pcs: "เครื่องคอมพิวเตอร์", class: "กิจกรรมในชั้นเรียน", inc: "เหตุการณ์", net: "แผนผังเครือข่าย", inv: "ทะเบียนเครื่อง", soft: "โปรแกรม", limit: "การจำกัดการเข้าถึง", power: "การเปิดและปิดเครื่อง", time: "ไทม์ไลน์", set: "การตั้งค่า" },
+    navSub: { pcs: "เลือกเครื่องเพื่อดูรายละเอียดและคำสั่งทั้งหมด", class: "คาบเรียน งานที่มอบหมาย หน้าจอของท่าน ข้อความ โหมดโฟกัส และแบบสำรวจ", limit: "โปรแกรมและเว็บไซต์ที่นักเรียนไม่สามารถใช้งานได้", power: "ปิดเครื่อง รีสตาร์ต หรือเปิดเครื่อง ทันทีหรือตามกำหนดเวลา", inc: "ปัญหาที่ต้องมีผู้รับผิดชอบจนกว่าจะแก้ไขเสร็จ", net: "เครือข่ายที่แต่ละเครื่องใช้ และจุดที่อาจทำให้หลายเครื่องขัดข้องพร้อมกัน", inv: "ฮาร์ดแวร์และโปรแกรมของทุกเครื่อง", soft: "ติดตั้งและถอนการติดตั้งโปรแกรมบนเครื่องของนักเรียน", time: "เหตุการณ์ทั้งหมด เรียงจากล่าสุด", set: "บัญชี การแสดงผล และการดูแลระบบ" },
     navMenu: "เมนู", navLabel: "เมนูหลัก",
     hello: (h, n) => `${h < 12 ? "สวัสดีตอนเช้า" : h < 17 ? "สวัสดีตอนบ่าย" : "สวัสดีตอนเย็น"}${n ? ` ${n}` : ""}`,
     hmOn: (a, b) => [`<b>${a}</b> จาก ${b} เครื่องเชื่อมต่ออยู่`], hmNow: "ขณะนี้ในชั้นเรียน", hmQuiet: "ยังไม่มีกิจกรรมในชั้นเรียนขณะนี้",
@@ -2132,8 +2145,8 @@
     sortBy: n => `เรียงตาม${n}`,
   });
   Object.assign(TXT.en, {
-    nav: { "": "General", room: "Classroom", manage: "Management", sys: "System", home: "Overview", pcs: "Computers", class: "Class activities", inc: "Incidents", inv: "Inventory", soft: "Software", limit: "Access restrictions", power: "Power", time: "Timeline", set: "Settings" },
-    navSub: { pcs: "Select a computer to see its details and everything that can be done with it", class: "Class sessions, assignments, your screen, messages, focus mode and polls", limit: "Programs and websites that students cannot use", power: "Shut down, restart or turn on computers, now or at a set time", inc: "Problems that somebody takes care of until they are solved", inv: "The hardware and programs of every computer", soft: "Install and remove programs on the computers", time: "Everything that happened, newest first", set: "Account, appearance and administration" },
+    nav: { "": "General", room: "Classroom", manage: "Management", sys: "System", home: "Overview", pcs: "Computers", class: "Class activities", inc: "Incidents", net: "Network map", inv: "Inventory", soft: "Software", limit: "Access restrictions", power: "Power", time: "Timeline", set: "Settings" },
+    navSub: { pcs: "Select a computer to see its details and everything that can be done with it", class: "Class sessions, assignments, your screen, messages, focus mode and polls", limit: "Programs and websites that students cannot use", power: "Shut down, restart or turn on computers, now or at a set time", inc: "Problems that somebody takes care of until they are solved", net: "Which network every computer is in, and what several computers depend on", inv: "The hardware and programs of every computer", soft: "Install and remove programs on the computers", time: "Everything that happened, newest first", set: "Account, appearance and administration" },
     navMenu: "Menu", navLabel: "Main menu",
     hello: (h, n) => `${h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"}${n ? `, ${n}` : ""}`,
     hmOn: (a, b) => [`<b>${a}</b> of ${b} computer${b === 1 ? "" : "s"} connected`], hmNow: "In class now", hmQuiet: "No class activity at the moment",
@@ -2205,6 +2218,7 @@
     serv: svg(`<rect x="4" y="4" width="16" height="7" rx="1.500"/><rect x="4" y="13" width="16" height="7" rx="1.500"/><path d="M8 7.500v.01M8 16.500v.01"/>`),
     focus: svg(`<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="4"/><path d="M12 12v.01"/>`),
     poll: svg(`<path d="M4 20h16M6.500 20v-6M12 20V6M17.500 20v-9.500"/>`),
+    net: svg(`<rect x="9" y="3.500" width="6" height="5" rx="1"/><rect x="3" y="15.500" width="6" height="5" rx="1"/><rect x="15" y="15.500" width="6" height="5" rx="1"/><path d="M12 8.500V12M6 15.500V12h12v3.500"/>`),
     list: svg(`<path d="M4 6h.01M4 12h.01M4 18h.01M8.500 6H20M8.500 12H20M8.500 18H20"/>`),
     map: svg(`<path d="M4 4h16"/><rect x="4" y="8.500" width="6" height="4.500" rx="1"/><rect x="14" y="8.500" width="6" height="4.500" rx="1"/><rect x="4" y="16" width="6" height="4.500" rx="1"/><rect x="14" y="16" width="6" height="4.500" rx="1"/>`),
     close: svg(`<path d="M6 6l12 12M18 6L6 18"/>`),
@@ -2343,8 +2357,8 @@
   }
 
   // ---- which page. the address ends in #pcs and so on, so back and reload work
-  const STAFF_ONLY = ["inc", "inv", "soft"], PAGES = ["home", "pcs", "class", "limit", "power", "inc", "inv", "soft", "time", "set"], NAV = [["", ["home"]], ["room", ["pcs", "class"]], ["manage", ["limit", "power", "inc", "inv", "soft", "time"]], ["sys", ["set"]]];
-  const NAV_ICON = { home: "home", pcs: "screen", class: "class", limit: "shield", power: "power", inc: "alert", inv: "list", soft: "apps", time: "time", set: "gear" };
+  const STAFF_ONLY = ["inc", "net", "inv", "soft"], PAGES = ["home", "pcs", "class", "limit", "power", "inc", "net", "inv", "soft", "time", "set"], NAV = [["", ["home"]], ["room", ["pcs", "class"]], ["manage", ["limit", "power", "inc", "net", "inv", "soft", "time"]], ["sys", ["set"]]];
+  const NAV_ICON = { home: "home", pcs: "screen", class: "class", limit: "shield", power: "power", inc: "alert", net: "net", inv: "list", soft: "apps", time: "time", set: "gear" };
   const hashPage = () => PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "";
   let page = hashPage() || "home";
   async function go(p, focus) {
@@ -3600,6 +3614,7 @@
     else if (page === "home") { setHTML($("p-home"), lastDt ? homeHTML() : wait); recLoad(); }
     else if (page === "class") setHTML($("p-class"), lastDt ? lessonHTML() + workHTML() + shareHTML() + helpHTML() + chatHTML() + focusHTML() + pollHTML() : wait);
     else if (page === "inv") invShow();
+    else if (page === "net") setHTML($("p-net"), lastDt ? netHTML() : wait);
     else if (page === "inc") setHTML($("p-inc"), lastDt ? incHTML() : wait);
     else if (page === "soft") swShow();
     else if (page === "limit") setHTML($("p-limit"), lastDt ? blockHTML() : wait);
@@ -3625,7 +3640,7 @@
     open: (id, key) => openPane(id, key), name: (id, key) => openPane(id, key), pclose: closePane,
     edit: openEdit, msg: (id, key) => openMsg(key), lock: id => lockOne(id), chat: openChat, serv: openServ, proc: openProc, netw: openNet, inve: openInv, ivcsv: invCsv, fman: openMan, apps: openApps, term: openTerm,
     watch: id => { const m = lastDt && lastDt.machines.find(x => x.id === id); return m && m.remote ? openHd(id) : openView(id); },
-    file: (id, key) => openFiles(key, "pc:" + id), sch: (id, key) => openSched(key, "pc:" + id),
+    ntask: () => ntAsk(), ntname: (id, key) => openNt(id, key), ntdev: id => { ntOpen.has(id) ? ntOpen.delete(id) : ntOpen.add(id); render(); }, file: (id, key) => openFiles(key, "pc:" + id), sch: (id, key) => openSched(key, "pc:" + id),
     pwoff: (id, key) => openPower(key, "pc", id, "shutdown"), pwre: (id, key) => openPower(key, "pc", id, "reboot"),
     wake: (id, key) => wake(key, { id }, key, labelOf(id)),
     tk: v => openTk(...cut(v)), tkall: k => openTkAll(k), tknew: () => openTkNew(), rqnew: () => openRq(""), rqedit: id => openRq(id), rqask: () => rqAsk(), rqfix: (id, key) => rqFix(id, key), wrnew: id => wrMake(id), tkset: (v, key) => { const [k, r] = cut(v), [st, id] = cut(r); tkStep(k, id, st, key); },
@@ -5088,10 +5103,10 @@
   });
   // "3 of 9 computers lost the connection within 4 s, all in group "2/1": A-01, A-02, A-03"
   const manySay = (l, w) => {
-    const x = /^(\d+) of (\d+) computers lost the connection within (\d+) s(?:, (?:all in group "(.*?)"|all in the network (\S+)|(no other computer is connected)))?: (.*)$/.exec(w); if (!x) return w;
-    const [, n, of, sec, g, net, all, who] = x, list = who.split(", ").map(i => labelOf(i)).join(", ");
-    return l === "th" ? `${n} จาก ${of} เครื่องขาดการเชื่อมต่อในเวลาใกล้เคียงกัน (ภายใน ${sec} วินาที)${g ? ` ทุกเครื่องอยู่ในกลุ่ม ${g}` : net ? ` ทุกเครื่องอยู่ในเครือข่าย ${net}` : all ? " และไม่มีเครื่องอื่นเชื่อมต่ออยู่ กรุณาตรวจสอบเครือข่ายของเซิร์ฟเวอร์" : ""}: ${list}`
-      : `${n} of ${of} computers lost their connection at about the same time (within ${sec} s)${g ? `, all in group ${g}` : net ? `, all in the network ${net}` : all ? ". No other computer is connected, so please check the server's own network" : ""}: ${list}`;
+    const x = /^(\d+) of (\d+) computers lost the connection within (\d+) s(?:, (?:all in group "(.*?)"|all in the network ([^\s:]+)(?: behind the gateway ([^\s:]+))?|all on the Wi-Fi point ("[^"]*"|[0-9a-f:]{17})|(no other computer is connected)))?: (.*)$/.exec(w); if (!x) return w;
+    const [, n, of, sec, g, net, gate, ap, all, who] = x, list = who.split(", ").map(i => labelOf(i)).join(", ");
+    return l === "th" ? `${n} จาก ${of} เครื่องขาดการเชื่อมต่อในเวลาใกล้เคียงกัน (ภายใน ${sec} วินาที)${g ? ` ทุกเครื่องอยู่ในกลุ่ม ${g}` : net ? ` ทุกเครื่องอยู่ในเครือข่าย ${net}${gate ? ` ที่ใช้เกตเวย์ ${gate}` : ""}` : ap ? ` ทุกเครื่องใช้จุดเชื่อมต่อ Wi-Fi ${ap}` : all ? " และไม่มีเครื่องอื่นเชื่อมต่ออยู่ กรุณาตรวจสอบเครือข่ายของเซิร์ฟเวอร์" : ""}: ${list}`
+      : `${n} of ${of} computers lost their connection at about the same time (within ${sec} s)${g ? `, all in group ${g}` : net ? `, all in the network ${net}${gate ? ` behind the gateway ${gate}` : ""}` : ap ? `, all on the Wi-Fi point ${ap}` : all ? ". No other computer is connected, so please check the server's own network" : ""}: ${list}`;
   };
   for (const [l, ask_, hand, cat, tell] of [["th", "นักเรียนส่งข้อความถึงคุณครู", "นักเรียนยกมือ", "ข้อความจากนักเรียน", { ask: (p, w) => `${p}: ${w}`, hand: p => `${p} ยกมือ` }], ["en", "A student writes to you", "A student raises a hand", "Messages from students", { ask: (p, w) => `${p}: ${w}`, hand: p => `${p} raises a hand` }]]) {
     const T = TXT[l], old = T.evText;
@@ -5137,6 +5152,11 @@
     tkOwn: "ผู้รับผิดชอบ", tkNobody: "ยังไม่มี", tkNote: "บันทึกเพิ่มเติม", tkSave: "บันทึก", tkHist: "ลำดับเหตุการณ์", tkStudent: "นักเรียน", tkAuto: "ระบบ", tkEvOwn: (by, n) => `ผู้รับผิดชอบ: ${n} (${by})`, tkEvNone: by => `ไม่มีผู้รับผิดชอบ (${by})`, tkEv: { clear: "สาเหตุสิ้นสุดลง", again: "เกิดขึ้นอีกครั้ง", wait: "ยกมือ", open: "เปิดเหตุการณ์" },
     tkChanged: "มีผู้อื่นแก้ไขรายการนี้แล้ว กรุณาตรวจสอบสถานะล่าสุด", tkGone: "ไม่พบรายการนี้แล้ว", tkFail: st => st === 409 ? "มีผู้อื่นรับเรื่องหรือแก้ไขรายการนี้แล้ว" : "ไม่สามารถบันทึกข้อมูลได้ กรุณาลองอีกครั้ง",
     tkCols: ["รายการ", "เครื่อง", "รายละเอียด", "สถานะ", "ผู้รับผิดชอบ", "เริ่ม", "นาทีก่อนมีผู้ดูแล", "สิ้นสุด", "นาทีทั้งหมด"], tkNTitle: "หัวข้อ", tkNText: "รายละเอียด (ไม่บังคับ)", tkNOk: "บันทึก", tkNWho: n => `เครื่องที่เกี่ยวข้อง: ${n}`, tkNNo: "หากต้องการระบุเครื่องที่เกี่ยวข้อง กรุณาเลือกเครื่องในหน้าเครื่องคอมพิวเตอร์ก่อน", tkNNeed: "กรุณาระบุหัวข้อ",
+    ntAsk: "ตรวจสอบอีกครั้ง", ntAsked: n => `กำลังสอบถาม ${n} เครื่อง`, ntNet: n => `เครือข่าย ${n}`, ntCount: (n, on) => `${n} เครื่อง ออนไลน์ ${on} เครื่อง`, ntGw: "เกตเวย์", ntNoGw: "ไม่พบเกตเวย์", ntAp: "จุดเชื่อมต่อ Wi-Fi", ntCable: "ต่อด้วยสาย", ntWifi: "Wi-Fi (ไม่ทราบจุดเชื่อมต่อ)", ntOther: "การเชื่อมต่ออื่น", ntDevs: "อุปกรณ์อื่นในเครือข่าย", ntShow: "แสดง", ntHide: "ซ่อน", ntUnknown: "อุปกรณ์ที่ยังไม่มีชื่อ", ntBy: n => `พบโดย ${n} เครื่อง`, ntMore: n => `และอีก ${n} อุปกรณ์`, ntRename: "ตั้งชื่ออุปกรณ์", ntName: "ชื่อ (เว้นว่างเพื่อลบชื่อ)", ntOn: "ออนไลน์",
+    ntNone: "ยังไม่มีข้อมูลเครือข่าย เครื่องจะรายงานหลังเชื่อมต่อประมาณหนึ่งนาที", ntMiss: "เครื่องที่ยังไม่มีข้อมูล", ntMissSub: "ยังไม่เคยเชื่อมต่อ ต้องอัปเดต agent หรือใช้เฉพาะการเชื่อมต่อแบบ VPN", ntHow: "ข้อมูลมาจากสิ่งที่แต่ละเครื่องทราบอยู่แล้ว ระบบไม่ได้สแกนเครือข่าย จึงอาจไม่แสดงอุปกรณ์ทั้งหมด และไม่สามารถแสดงสวิตช์ได้",
+    ntRisk: { lost: w => [`ขาดการเชื่อมต่อพร้อมกัน ${w.times} ครั้งใน 30 วัน`, `ครั้งล่าสุด ${w.when}: ${w.n} จาก ${w.of} เครื่อง ` + (w.alone ? "โปรดตรวจสอบเกตเวย์ สวิตช์ และไฟฟ้าของเครือข่ายนี้" : "ทุกเครื่องหายไปพร้อมกัน สาเหตุจึงอาจเป็นเครือข่ายของเซิร์ฟเวอร์เอง")], aplost: w => [`เครื่องบนจุดเชื่อมต่อ Wi-Fi ${w.apn} ขาดการเชื่อมต่อพร้อมกัน ${w.times} ครั้งใน 30 วัน`, `ครั้งล่าสุด ${w.when}: ${w.n} จาก ${w.of} เครื่อง`],
+      gwdown: w => [`เกตเวย์ไม่ตอบสนองต่อ ${w.n} จาก ${w.of} เครื่อง`, "โปรดตรวจสอบเกตเวย์และสายที่เชื่อมต่อ"], clash: w => [`มีมากกว่าหนึ่งอุปกรณ์ที่ใช้ที่อยู่ ${w.ip}`, `${w.who} หากยังพบอีกหลังการตรวจสอบครั้งถัดไป โปรดเปลี่ยนที่อยู่ของอุปกรณ์หนึ่ง`], slow: w => [`การเชื่อมต่อด้วยสายช้ากว่าเครื่องอื่น: ${w.list}`, `ไม่เกิน 100 Mbps ในขณะที่ ${w.fast} เครื่องได้ 1000 Mbps ขึ้นไป มักเกิดจากสาย พอร์ต หรือการ์ดเครือข่าย`],
+      gw: w => [`${w.n} เครื่องใช้เกตเวย์เดียวกัน: ${w.gw}`, "หากเกตเวย์หยุดทำงาน ทุกเครื่องนี้จะออกนอกเครือข่ายไม่ได้"], ap: w => [`${w.n} เครื่องใช้จุดเชื่อมต่อ Wi-Fi เดียวกัน: ${w.apn}`, "หากจุดนี้หยุดทำงาน เครื่องเหล่านี้จะขาดการเชื่อมต่อพร้อมกัน"], dns: w => [`${w.n} เครื่องใช้เซิร์ฟเวอร์ DNS เพียงตัวเดียว: ${w.ip}`, "หากหยุดทำงาน เว็บไซต์จะเปิดไม่ได้แม้เครือข่ายยังทำงาน"] },
     dvBtn: "เสียงและอุปกรณ์", dvTitle: n => `เสียงและอุปกรณ์: ${n}`, dvSnd: "เสียง", dvOut: "อุปกรณ์ส่งออกเสียง", dvVol: "ระดับเสียง", dvSet: "ตั้งระดับเสียง", dvMute: "ปิดเสียง", dvUn: "เปิดเสียง", dvDev: "อุปกรณ์", dvDevH: "การปิดจะมีผลจนกว่าจะเปิดอีกครั้ง รวมถึงหลังการรีสตาร์ต เครื่องที่ออฟไลน์จะปรับเมื่อกลับมาเชื่อมต่อ",
     dvName: { mic: "ไมโครโฟน", cam: "กล้อง", usb: "ที่เก็บข้อมูล USB" }, dvOff: n => `ปิดใช้งาน: ${n}`, dvAllOn: "เปิดใช้งาน", dvIsOff: "ปิดใช้งาน", dvNotYet: "ยังไม่ได้ปิด", dvLeft: n => `ยังไม่ได้ปิด ${n} เครื่อง`, dvSome: (a, b) => `ปิดใช้งาน ${a} จาก ${b} เครื่อง`, dvTurnOff: "ปิดใช้งาน", dvTurnOn: "เปิดใช้งาน", dvVolIs: v => `ระดับเสียงขณะนี้ ${v}%`, dvNoVol: "อุปกรณ์นี้ไม่มีการปรับระดับเสียง", dvMuted: "ปิดเสียงอยู่", dvDid: (a, b) => `ดำเนินการแล้ว ${a} จาก ${b} เครื่อง`, dvNot: "ไม่สำเร็จ",
     dvWhy: { wait: "กำลังรอเครื่องตอบกลับ", off: "เครื่องออฟไลน์", old: "ต้องอัปเดต agent", helper: "ต้องติดตั้งตัวช่วย (helper) เวอร์ชันล่าสุดบนเครื่องนี้", again: "ปิดเสียงไมโครโฟนแล้ว หากนักเรียนเปิดเอง ระบบจะปิดอีกครั้งภายใน 3 วินาที", "not on macos": "macOS ไม่อนุญาตให้โปรแกรมปิดอุปกรณ์นี้", "no-control": "เครื่องนี้ไม่อนุญาตให้ควบคุม", "no permission": "ตัวช่วย (helper) ไม่มีสิทธิ์ผู้ดูแลระบบ", "in use, from the next start on": "กำลังใช้งานอยู่ จะมีผลหลังการรีสตาร์ต", "built into the system": "ระบบนี้ไม่สามารถปิดอุปกรณ์นี้ได้", "the system runs from usb": "ระบบปฏิบัติการของเครื่องนี้ทำงานจาก USB จึงปิดไม่ได้", "no sound system": "ไม่พบระบบเสียงบนเครื่องนี้", "a microphone cannot be muted": "ไมโครโฟนบางตัวไม่สามารถปิดได้", "this device has no volume": "อุปกรณ์นี้ไม่มีการปรับระดับเสียง", "this device cannot be muted": "อุปกรณ์นี้ไม่สามารถปิดเสียงได้", "unknown device": "ไม่พบอุปกรณ์นี้แล้ว", failed: "ไม่สำเร็จ" },
@@ -5200,6 +5220,11 @@
     tkOwn: "Assigned to", tkNobody: "Nobody", tkNote: "Note", tkSave: "Save", tkHist: "What happened", tkStudent: "student", tkAuto: "automatic", tkEvOwn: (by, n) => `Assigned to ${n} (${by})`, tkEvNone: by => `Assigned to nobody (${by})`, tkEv: { clear: "The cause ended", again: "It happened again", wait: "Hand raised", open: "Opened" },
     tkChanged: "Somebody else changed this. Please check the current state", tkGone: "This entry no longer exists", tkFail: st => st === 409 ? "Somebody else has already taken or changed this" : "This could not be saved, try again",
     tkCols: ["Entry", "Computers", "Text", "State", "Assigned to", "Began", "Minutes until somebody began", "Closed", "Minutes in total"], tkNTitle: "Title", tkNText: "Description (optional)", tkNOk: "Create", tkNWho: n => `Computers concerned: ${n}`, tkNNo: "To name the computers concerned, select them on the Computers page first", tkNNeed: "Please enter a title",
+    ntAsk: "Check again", ntAsked: n => `Asking ${n} computers`, ntNet: n => `Network ${n}`, ntCount: (n, on) => `${n} computer${n === 1 ? "" : "s"}, ${on} online`, ntGw: "Gateway", ntNoGw: "no gateway found", ntAp: "Wi-Fi point", ntCable: "By cable", ntWifi: "Wi-Fi (point not known)", ntOther: "Other connections", ntDevs: "Other devices in this network", ntShow: "Show", ntHide: "Hide", ntUnknown: "Device without a name", ntBy: n => `seen by ${n}`, ntMore: n => `and ${n} more`, ntRename: "Name this device", ntName: "Name (leave it empty to remove it)", ntOn: "online",
+    ntNone: "Nothing is known about the network yet. Computers report about a minute after they connect", ntMiss: "Computers without information", ntMissSub: "They have not connected yet, their agent needs an update, or they only have a VPN connection", ntHow: "This comes from what the computers know already. The network is not scanned, so devices can be missing, and switches cannot be seen",
+    ntRisk: { lost: w => [`Lost the connection together ${w.times} time${w.times === 1 ? "" : "s"} in 30 days`, `Last ${w.when}: ${w.n} of ${w.of} computers. ` + (w.alone ? "Please check the gateway, the switch and the power of this network" : "Every computer was gone at once, so the cause may be the server's own network")], aplost: w => [`Computers on the Wi-Fi point ${w.apn} lost the connection together ${w.times} time${w.times === 1 ? "" : "s"} in 30 days`, `Last ${w.when}: ${w.n} of ${w.of} computers`],
+      gwdown: w => [`The gateway does not answer ${w.n} of ${w.of} computers`, "Please check the gateway and its cable"], clash: w => [`More than one device uses the address ${w.ip}`, `${w.who}. If this is still here after the next check, please give one of them another address`], slow: w => [`Slower by cable than the others: ${w.list}`, `At most 100 Mbps, while ${w.fast} computers have 1000 Mbps or more. Often a cable, a port or a network card`],
+      gw: w => [`${w.n} computers share one gateway: ${w.gw}`, "If it stops, none of them can leave this network"], ap: w => [`${w.n} computers share one Wi-Fi point: ${w.apn}`, "If it stops, they lose the connection together"], dns: w => [`${w.n} computers have only one DNS server: ${w.ip}`, "If it stops, websites do not open although the network works"] },
     dvBtn: "Sound and devices", dvTitle: n => `Sound and devices: ${n}`, dvSnd: "Sound", dvOut: "Sound output", dvVol: "Volume", dvSet: "Set the volume", dvMute: "Mute", dvUn: "Unmute", dvDev: "Devices", dvDevH: "What is turned off stays off until it is turned on here, also after a restart. Computers that are off follow when they are back",
     dvName: { mic: "Microphone", cam: "Camera", usb: "USB storage" }, dvOff: n => `Off: ${n}`, dvAllOn: "On", dvIsOff: "Off", dvNotYet: "Not turned off yet", dvLeft: n => `not yet on ${n}`, dvSome: (a, b) => `Off on ${a} of ${b}`, dvTurnOff: "Turn off", dvTurnOn: "Turn on", dvVolIs: v => `The volume is ${v}%`, dvNoVol: "This device has no volume", dvMuted: "muted", dvDid: (a, b) => `Done on ${a} of ${b}`, dvNot: "Did not work",
     dvWhy: { wait: "waiting for the computer", off: "The computer is offline", old: "The agent needs an update", helper: "needs the newest helper on this computer", again: "muted; if the student unmutes it, it is muted again within 3 seconds", "not on macos": "macOS does not let programs turn this off", "no-control": "This computer refuses control", "no permission": "the helper has no administrator rights", "in use, from the next start on": "in use now, off after the next restart", "built into the system": "this system cannot turn it off", "the system runs from usb": "this computer's system runs from USB, so it stays on", "no sound system": "No sound system was found on this computer", "a microphone cannot be muted": "one of the microphones cannot be muted", "this device has no volume": "This device has no volume", "this device cannot be muted": "This device cannot be muted", "unknown device": "This device is no longer there", failed: "It did not work" },
@@ -6837,6 +6862,45 @@ const at = ms => ms ? srvTime(ms) : "";
     if (!r.ok) { $("tknerr").textContent = T.wkNo(); return; }
     tkPut("inc", r.j.item); $("tkndlg").close(); render();
   });
+  // ---- the network map. nt: what the server says; it asks the computers itself every half hour
+  let nt = null, ntAt = 0, ntFast = 0, ntMac = "", ntKey = "";
+  const ntOpen = new Set();
+  async function ntLoad(now) {
+    if (!now && Date.now() - ntAt < (Date.now() < ntFast ? 2000 : 30000)) return; ntAt = Date.now();
+    try { const r = await fetch("/network", { cache: "no-store" }); nt = r.ok ? await r.json() : r.status === 404 ? false : nt; } catch (e) { ntAt = Date.now() - 25000; }
+    if (page === "net") render();
+  }
+  async function ntAsk() { const r = await post("/network/ask", {}); if (r.ok) { ntFast = Date.now() + 30000; say({ key: "ntAsked", id: r.j.n }); } else say({ key: "wkNo", id: "", bad: true }); }
+  function netHTML() {
+    ntLoad(); const T = t(); if (nt === false) return noRow(T.tkOld); if (!nt) return noRow(T.waiting);
+    const bad = ["lost", "aplost", "gwdown", "clash", "slow"], names = l => cutText(l.map(labelOf).sort(byPc).join(", "), 300);
+    const apn = (s, m) => { const a = s.aps.find(x => x.mac === m); return a && (a.name || a.ssid) ? `${a.name || a.ssid} (${m})` : m; };
+    const risk = (s, w) => { const x = T.ntRisk[w.k]; if (!x) return ""; const [a, b] = x({ ...w, gw: s.gwname ? `${s.gwname} (${s.gw})` : s.gw, apn: w.ap ? apn(s, w.ap) : "", list: w.pcs ? names(w.pcs) : "", who: w.macs ? w.macs.map(m => m.id ? labelOf(m.id) : m.name || m.mac).join(", ") : "", when: w.last ? srvTime(w.last) : "" });
+      return `<li><span class="state ${bad.includes(w.k) ? "warn" : "offline"}"><span class="dot"></span>${esc(a)}</span><span class="small">${esc(b)}</span></li>`; };
+    const pcs = l => `<div class="ntpcs">${l.sort((a, b) => byPc(labelOf(a.id), labelOf(b.id))).map(p => `<button type="button" class="btn" data-key="open:${esc(p.id)}" aria-label="${esc(`${labelOf(p.id)}, ${p.on ? T.ntOn : T.offline}`)}"><span class="state ${p.on ? "ok" : "offline"}"><span class="dot"></span></span>${esc(labelOf(p.id))}${p.mbps && p.mbps <= 100 ? ` <span class="small">${esc(p.mbps)} Mbps</span>` : ""}</button>`).join("")}</div>`;
+    const node = (ic, name, more, key, ed) => `<div class="ntn">${ICON[ic]}<b>${esc(name)}</b><span class="small">${esc(more)}</span>${key ? editBtn("ntname:" + key, `${T.ntRename}: ${ed}`) : ""}</div>`;
+    const seg = s => {
+      const g = k => s.pcs.filter(p => p.kind === k && !(k === "wifi" && s.aps.some(a => a.mac === p.ap))), open = ntOpen.has(s.k);
+      return `<section class="panel">${secHead(T.ntNet(s.net), T.ntCount(s.pcs.length, s.pcs.filter(p => p.on).length))}
+        ${s.risks.length ? `<ul class="ntrisk">${s.risks.map(w => risk(s, w)).join("")}</ul>` : ""}
+        <ul class="nttree"><li>${node("net", s.gwname || T.ntGw, [s.gwname ? T.ntGw : "", s.gw || T.ntNoGw, s.gwmac].filter(Boolean).join(" · "), s.gwmac, s.gw)}<ul>
+          ${s.aps.map(a => `<li>${node("net", a.name || a.ssid || T.ntAp, [T.ntAp, a.mac].join(" · "), a.mac, a.mac)}${pcs(s.pcs.filter(p => p.kind === "wifi" && p.ap === a.mac))}</li>`).join("")}
+          ${[["cable", T.ntCable], ["wifi", T.ntWifi], ["other", T.ntOther]].map(([k, n]) => { const l = g(k); return l.length ? `<li>${node("screen", n, T.pcsN ? T.pcsN(l.length) : String(l.length))}${pcs(l)}</li>` : ""; }).join("")}
+          ${s.devs.length ? `<li><div class="ntn">${ICON.list}<b>${esc(T.ntDevs)}</b><span class="small">${esc(String(s.devs.length + s.more))}</span>${actBtn("ntdev:" + s.k, open ? "up" : "right", open ? T.ntHide : T.ntShow, false, s.net)}</div>
+            ${open ? s.devs.map(d => `<div class="grow"><div class="who"><b>${esc(d.name || T.ntUnknown)}</b><span class="small">${esc([d.ip, d.mac, d.what === "dns" ? "DNS" : "", T.ntBy(d.by)].filter(Boolean).join(" · "))}</span></div><div class="acts">${editBtn("ntname:" + d.mac, `${T.ntRename}: ${d.ip}`)}</div></div>`).join("") + (s.more ? noRow(T.ntMore(s.more)) : "") : ""}</li>` : ""}
+        </ul></li></ul></section>`; };
+    return `<div class="acts" style="justify-content:flex-start;border:0;margin:0 0 12px;padding:0">${actBtn("ntask", "restart", T.ntAsk)}</div>${nt.segs.map(seg).join("") || `<section class="panel">${noRow(T.ntNone)}</section>`}
+      ${nt.none.length ? `<section class="panel">${secHead(T.ntMiss, T.ntMissSub)}<p>${esc(names(nt.none))}</p></section>` : ""}<p class="small">${esc(T.ntHow)}</p>`;
+  }
+  function openNt(mac, key) {
+    const T = t(); let was = "", ip = ""; ntMac = mac; ntKey = key;
+    for (const s of nt.segs) { if (s.gwmac === mac) { was = s.gwname; ip = s.gw; } for (const d of [...s.devs, ...s.aps]) if (d.mac === mac) { was = d.name; ip = d.ip || d.ssid; } }
+    for (const [e, x] of [["ntq", T.ntRename], ["ntof", [ip, mac].filter(Boolean).join(" · ")], ["ntnamel", T.ntName], ["ntcancel", T.cancel], ["ntsave", T.save], ["nterr", ""]]) $(e).textContent = x;
+    $("ntname").value = was; $("ntdlg").showModal(); $("ntname").focus();
+  }
+  $("ntcancel").addEventListener("click", () => $("ntdlg").close());
+  $("ntdlg").addEventListener("close", () => { const b = keyBtn(ntKey); if (b) b.focus(NS); });
+  $("ntform").addEventListener("submit", async e => { e.preventDefault(); const r = await post("/network/name", { mac: ntMac, name: $("ntname").value.trim() }); if (!r.ok) { $("nterr").textContent = t().wkNo(); return; } await ntLoad(true); $("ntdlg").close(); });
   // ---- sound, and microphone, camera and usb storage. dv: {gid, pc, key, snd, busy}
   let dv = null;
   const dvPcs = () => dv.pc ? lastDt.machines.filter(m => m.id === dv.pc) : membersOf(dv.gid), dvTo = () => dv.pc ? { id: dv.pc } : toBody(dv.gid);

@@ -26,6 +26,7 @@
 #ifdef __APPLE__
 #include <CoreFoundation/CoreFoundation.h>
 #include <sys/sysctl.h>
+#include <net/if_dl.h>
 #endif
 using json=nlohmann::json;
 namespace fs=std::filesystem;
@@ -221,6 +222,54 @@ json look_net(const std::string&server) {
   if (r) freeaddrinfo(r);
   t1.join(); t2.join(); t3.join();
   j["pings"]=json::array({a,b,c}); j["dns"]={{"ok",ok},{"name","example.com"},{"ms",ms}};
+  return j;
+}
+json look_topo() {
+  json j={{"topo",true},{"seen",json::array()},{"dns",json::array()}}; const std::string g=gateway(); j["gw"]=g;
+  in_addr ga{}; const bool has=inet_pton(AF_INET,g.c_str(),&ga)==1; std::string dev;
+  ifaddrs*f=nullptr;
+  if (getifaddrs(&f)==0) for (auto*i=f;i;i=i->ifa_next) {
+    if (!has||!i->ifa_addr||!i->ifa_netmask||i->ifa_addr->sa_family!=AF_INET||i->ifa_flags&IFF_LOOPBACK||!(i->ifa_flags&IFF_UP)) continue;
+    const uint32_t a=ntohl(((sockaddr_in*)i->ifa_addr)->sin_addr.s_addr),m=ntohl(((sockaddr_in*)i->ifa_netmask)->sin_addr.s_addr);
+    if (!m||(a&m)!=(ntohl(ga.s_addr)&m)) continue;
+    char s[64]=""; inet_ntop(AF_INET,&((sockaddr_in*)i->ifa_addr)->sin_addr,s,sizeof s); int n=0; for (uint32_t x=m;x;x<<=1) n++;
+    dev=i->ifa_name; j["ip"]=s; j["len"]=n; break;
+  }
+#ifdef __APPLE__
+  for (auto*i=f;i&&!dev.empty();i=i->ifa_next) if (dev==i->ifa_name&&i->ifa_addr&&i->ifa_addr->sa_family==AF_LINK) {
+    auto*d=(sockaddr_dl*)i->ifa_addr; if (d->sdl_alen==6) {const auto*b=(const unsigned char*)LLADDR(d); char s[20]; snprintf(s,sizeof s,"%02x:%02x:%02x:%02x:%02x:%02x",b[0],b[1],b[2],b[3],b[4],b[5]); j["mac"]=s;}
+    if (i->ifa_data) if (const uint64_t v=((if_data*)i->ifa_data)->ifi_baudrate/1000000;v>0) j["mbps"]=v;
+  }
+#endif
+  if (f) freeifaddrs(f);
+  if (dev.empty()) return j;                                 // only a tunnel, or no network
+  const json p=ping("gateway",g); j["gwok"]=p["got"]!=0||p["sent"]==0;      // also makes the system look its address up
+#ifdef __APPLE__
+  const auto names=ports(); const auto n=names.find(dev); const std::string label=n==names.end()?"":n->second;
+  j["kind"]=label=="Wi-Fi"?"wifi":label.empty()||label.find("Thunderbolt")!=std::string::npos?"other":"cable"; if (j["kind"]!="cable") j.erase("mbps");
+  // newer systems hide the own address and the neighbours from programs that may not see the local network
+  if (j.value("mac","02:00:00:00:00:00")=="02:00:00:00:00:00") {const std::string o=out_of({"/usr/sbin/networksetup","-getmacaddress",dev}); const size_t c=o.find("Address: "); j["mac"]=c==std::string::npos?"":o.substr(c+9,17);}
+  for (auto&l:lines(out_of({"/usr/sbin/arp","-an"}))) {
+    const size_t a=l.find('('),b=l.find(") at "),c=l.find(" on "+dev+" "); if (a==std::string::npos||b==std::string::npos||c==std::string::npos||c<b+5||j["seen"].size()>=300) continue;
+    const std::string ip=l.substr(a+1,b-a-1),mac=l.substr(b+5,c-b-5); if (mac.find(':')==std::string::npos) continue;
+#else
+  const std::string at="/sys/class/net/"+dev; std::error_code ec; j["mac"]=trim(text_of(at+"/address"));
+  j["kind"]=fs::exists(at+"/wireless",ec)?"wifi":fs::exists(at+"/device",ec)?"cable":"other";
+  if (const int v=atoi(text_of(at+"/speed").c_str());v>0&&j["kind"]=="cable") j["mbps"]=v;
+  if (j["kind"]=="wifi") {
+    for (auto&l:lines(out_of({"iw","dev",dev,"link"},4))) {if (l.rfind("Connected to ",0)==0) j["ap"]=l.substr(13,17); else if (const size_t c=l.find("SSID: ");c!=std::string::npos) j["ssid"]=l.substr(c+6);}
+    if (!j.contains("ap")) for (auto&l:lines(out_of({"nmcli","-t","-f","ACTIVE,SSID,BSSID","device","wifi","list","ifname",dev,"--rescan","no"},4)))
+      if (l.rfind("yes:",0)==0&&l.size()>=27) {std::string m=l.substr(l.size()-22); m.erase(std::remove(m.begin(),m.end(),'\\'),m.end()); j["ap"]=m; j["ssid"]=l.substr(4,l.size()-27);}
+  }
+  std::istringstream arp(text_of("/proc/net/arp"));
+  for (std::string l;std::getline(arp,l);) {
+    std::istringstream s(l); std::string ip,type,flags,mac,mask,on; s>>ip>>type>>flags>>mac>>mask>>on; if (on!=dev||flags=="0x0"||j["seen"].size()>=300) continue;
+#endif
+    if (ip==g) j["gwmac"]=mac;
+    j["seen"].push_back({ip,mac});
+  }
+  std::string rc=text_of("/etc/resolv.conf"); if (rc.find("127.0.0.53")!=std::string::npos) if (const std::string r=text_of("/run/systemd/resolve/resolv.conf");!r.empty()) rc=r;
+  for (auto&l:lines(rc)) if (l.rfind("nameserver ",0)==0&&j["dns"].size()<4) j["dns"].push_back(trim(l.substr(11)));
   return j;
 }
 json look_inv() {

@@ -49,6 +49,7 @@ Status: `[x]` done, `[ ]` planned. [FEATURES.md](FEATURES.md) has every feature 
 - [x] Messages and files from students to the teacher, and raised hands
 - [x] Drawing on a student's screen
 - [x] Polls: a question to the students, with the answers counted live
+- [x] Network map: networks, gateways, Wi-Fi points, other devices, and what several computers depend on
 - [x] Sound and devices: volume, mute and sound output; microphone, camera and USB storage on or off
 - [x] Required programs: from which version on, and which computers miss them or have an old one
 - [x] Maintenance suggestions from several days of disk use, temperature, crashes, uptime and battery
@@ -762,6 +763,33 @@ For IT staff and administrators. Every group alert (offline, high load or high t
 - All changes are in the timeline. The last 500 closed ones are kept, also as CSV.
 
 The dashboard uses `GET /incidents`, `POST /incident`, `/incident/get` and `/incident/set`. File: `incidents.json`.
+
+### Network map
+
+**Network map** (IT staff and administrators): which network, gateway and Wi-Fi point every computer uses, the other
+devices there, and what several computers have in common. Computers report it when they connect and every half hour;
+**Check again** asks all of them now. Devices can be given a name.
+
+- **Nothing is scanned.** The devices are the ones that the computers have talked to themselves, so some can be missing.
+- **Switches and cables between them cannot be seen.** Computers that go away together are the sign of one.
+- Two rooms with the same addresses are kept apart by their gateway's hardware address.
+
+What is pointed out, each with what it is based on:
+
+| | When |
+|---|---|
+| Lost the connection together | at least 3 computers, and most of that network or Wi-Fi point, within seconds; the last 30 days. If every computer was gone at once, it says that the server's own network may be the cause |
+| The gateway does not answer | at least 2 computers and half of them, just now; and they cannot find its hardware address either (some gateways never answer a ping) |
+| Two devices with one address | two computers see different devices behind the same address, within 45 minutes |
+| Slow by cable | 100 Mbps or less, while most others there have 1000 or more |
+| One gateway, Wi-Fi point or DNS server for several computers | not a problem now, but they stop together |
+
+What each system says: Windows and Linux everything (Linux: the Wi-Fi point with `iw` or NetworkManager; new Windows
+versions may want the location to be on for it). macOS does not tell the Wi-Fi point, and newer versions hide the other
+devices. The timeline also says when all computers that went away share a network or a Wi-Fi point.
+
+Everything is in `topo.json`. The dashboard uses `GET /network`, `POST /network/ask` and `POST /network/name`. Test:
+`tests/topo_test.py`.
 
 ### Sound and devices
 

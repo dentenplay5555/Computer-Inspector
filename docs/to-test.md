@@ -100,6 +100,13 @@ a teacher refused, the log.
 - [ ] Windows: the lockout after wrong passwords, and deleting an account that is logged in
 - [ ] The dashboard used for a whole day: the logout after 30 minutes without use does not get in the way
 
+## Network map
+
+Done (2026-12-22): `tests/topo_test.py`; the real report of the Mac, the Linux computer and the Windows VM.
+
+- [ ] The Wi-Fi point on a real Windows and a real Linux laptop
+- [ ] Switching a real switch or Wi-Fi point off: is it named on the page and in the timeline
+
 ## Sound and devices
 
 Done (2026-12-22): `tests/devices_test.py`; the Windows settings on the VM, set and put back; volume and microphone on the VM;

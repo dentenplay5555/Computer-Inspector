@@ -445,7 +445,7 @@ bool core::start(std::string&err) {
   help_.open(exe_dir()+"/help.json"); inc_.open(exe_dir()+"/incidents.json");
   for (auto&i:help_.list(false)) for (auto&p:i.pcs) chat_.hand(p,true,i.at);     // still waiting after a restart
   lessons_.open(exe_dir()+"/lessons.json");
-  inv_.open(exe_dir()+"/inventory.json"); comply_.open(exe_dir()+"/comply.json"); wear_.open(exe_dir()+"/wear.json");
+  inv_.open(exe_dir()+"/inventory.json"); comply_.open(exe_dir()+"/comply.json"); wear_.open(exe_dir()+"/wear.json"); topo_.open(exe_dir()+"/topo.json");
   sw_.open(std::filesystem::u8path(exe_dir()));
   load_crashes();
   // the report of a class session has what teachers did: "name (address)" in the log
@@ -589,7 +589,7 @@ void core::loop() {
     int64_t n=now_ms();
     watch_pcs(snp,n);
     for (int k=0;k<4;k++) inv_tick();
-    inv_.flush(n); sw_tick(); share_tick();
+    topo_tick(); topo_.flush(n); inv_.flush(n); sw_tick(); share_tick();
     if (tick%60==0) {
       for (const auto&m:snp) if (status_of(m,n)!="offline") {
         wear::now_of x; x.disk=m.disk; const json&h=m.health;
@@ -748,7 +748,7 @@ void core::stop() {
   if (web_th_.joinable()) web_th_.join();
   {std::lock_guard<std::mutex> lock(web_mu_); web_.stop();}
   {std::lock_guard<std::mutex> lock(mu_); alerts_.clear();}
-  inv_.flush(now_ms(),true); wear_.save(true,now_ms());
+  inv_.flush(now_ms(),true); wear_.save(true,now_ms()); topo_.flush(now_ms(),true);
   if (http_) {http_->stop(); http_.reset();}
   {std::lock_guard<std::mutex> lock(mu_); remote_.clear(); terms_.clear();}
   if (wsr_) {wsr_->stop(); wsr_.reset();}
@@ -766,7 +766,7 @@ std::string core::forget(const std::string&id) {
     if (l!=lock_.end()) {locked=l->second; l->second=false;}
   }
   if (locked) send_to(id,json{{"type","control"},{"n",0},{"action","lock_off"}}.dump());
-  inv_.drop(id); wear_.drop(id);
+  inv_.drop(id); wear_.drop(id); topo_.drop(id);
   {std::lock_guard<std::mutex> lock(mu_); maint_.erase(id);}
   save_meta();
   push_blocks(id);
@@ -1937,6 +1937,19 @@ void core::sw_tick() {
   for (auto&o:sw_.tick(now_ms(),here,ended)) hs[o.pc]->send(o.msg.dump(-1,' ',false,json::error_handler_t::replace));
   for (auto&e:ended) sw_ended(e);
 }
+void core::topo_tick() {
+  std::vector<std::shared_ptr<ix::WebSocket>> to,all; if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
+  const int64_t n=now_ms();
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    for (const auto&c:all) {
+      auto i=conns_.find(c.get()); if (i==conns_.end()||!i->second.authed||!i->second.topo||i->second.helper||removed_.count(i->second.id)) continue;
+      auto a=topo_ask_.find(i->second.id); if (a!=topo_ask_.end()&&n-a->second<1800000) continue;
+      topo_ask_[i->second.id]=n; to.push_back(c); if (to.size()==10) break;
+    }
+  }
+  for (auto&c:to) c->send(json{{"type","look"},{"n",0},{"what","topo"}}.dump());
+}
 void core::inv_tick() {
   std::shared_ptr<ix::WebSocket> to;
   {
@@ -1972,7 +1985,10 @@ void core::lost_tick(const std::vector<mah>&now,int64_t n) {
     size_t best=SIZE_MAX;
     for (auto&g:groups_) if (g.ids.size()<best&&std::all_of(ids.begin(),ids.end(),[&](const std::string&i){return std::find(g.ids.begin(),g.ids.end(),i)!=g.ids.end();})) {best=g.ids.size(); where="all in group \""+g.name+"\"";}
   }
+  std::set<std::string> still; for (auto&m:now) if (!ids.count(m.id)&&n-m.l_s<20000) still.insert(m.id);
+  const std::string shared=topo_.lost(ids,still,n);
   if (!left) where="no other computer is connected";
+  else if (where.empty()&&!shared.empty()) where=shared;
   else if (where.empty()&&nets.size()==1&&!rest.count(*nets.begin())) where="all in the network "+*nets.begin();
   std::string list; size_t k=0;
   for (auto&i:ids) {if (k++==20) {list+=" and "+std::to_string(ids.size()-20)+" more"; break;} list+=(list.empty()?"":", ")+i;}
@@ -2452,7 +2468,9 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
         }
       }
       upd_head(ws,j);
-      {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()) {it->second.desk=j.contains("desk")&&j["desk"]==true; it->second.look=j.contains("look")&&j["look"]==true; it->second.show=j.contains("show")&&j["show"]==true; it->second.poll=j.contains("poll")&&j["poll"]==true; it->second.work=j.contains("work")&&j["work"]==true; it->second.shot=j.contains("shot")&&j["shot"]==true; it->second.periph=j.contains("periph")&&j["periph"]==true;
+      {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()) {it->second.desk=j.contains("desk")&&j["desk"]==true; it->second.look=j.contains("look")&&j["look"]==true; it->second.show=j.contains("show")&&j["show"]==true; it->second.poll=j.contains("poll")&&j["poll"]==true; it->second.work=j.contains("work")&&j["work"]==true; it->second.shot=j.contains("shot")&&j["shot"]==true; it->second.topo=j.contains("topo")&&j["topo"]==true;
+        if (auto a=topo_ask_.find(c.id);a!=topo_ask_.end()&&now_ms()-a->second>60000) topo_ask_.erase(a);      // it may have moved
+        it->second.periph=j.contains("periph")&&j["periph"]==true;
         const bool can=j.contains("autostart")&&j["autostart"]==true;
         if (it!=conns_.end()) it->second.autostart=can;
         if (can) {if (starts_[c.id].old) starts_.erase(c.id);} else {starts_[c.id]={}; starts_[c.id].old=true;}}}
@@ -2637,6 +2655,10 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       if (ok&&j["data"].is_object()&&j["data"].contains("sw")) {
         {std::lock_guard<std::mutex> lock(mu_); if (removed_.count(c.id)) return;}
         inv_.set(c.id,j["data"],now_ms());
+      }
+      if (ok&&j["data"].is_object()&&j["data"].contains("topo")) {
+        {std::lock_guard<std::mutex> lock(mu_); if (removed_.count(c.id)) return;}
+        topo_.set(c.id,j["data"],now_ms()); return;
       }
       fs_came(ws,j["n"].get<uint64_t>(),{ok?200:502,str("why").substr(0,200),ok?j["data"].dump(-1,' ',false,json::error_handler_t::replace):""});
     }
@@ -3288,14 +3310,14 @@ static bool soon(const std::string&date,const std::string&time) {
 // who may do what: the lowest role for a path. what is not here is for administrators, so
 // something new is never open by accident. the same table is in README "Accounts ..."
 static int role_for(bool post,const std::string&path) {
-  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/files",TEACHER},{"/inventory",STAFF},{"/software",STAFF},{"/polls",TEACHER},{"/works",TEACHER},{"/people",TEACHER},{"/comply",STAFF},{"/wear",STAFF},{"/help",TEACHER},{"/incidents",STAFF},{"/lessons",TEACHER},{"/layout.json",TEACHER}};
+  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/files",TEACHER},{"/inventory",STAFF},{"/network",STAFF},{"/software",STAFF},{"/polls",TEACHER},{"/works",TEACHER},{"/people",TEACHER},{"/comply",STAFF},{"/wear",STAFF},{"/help",TEACHER},{"/incidents",STAFF},{"/lessons",TEACHER},{"/layout.json",TEACHER}};
   static const std::map<std::string,int> POST={
     {"/logout",TEACHER},{"/password",TEACHER},
     {"/watch",TEACHER},{"/unwatch",TEACHER},{"/thumbs",TEACHER},{"/control",TEACHER},{"/programs",TEACHER},
     {"/file",TEACHER},{"/file/data",TEACHER},{"/file/cancel",TEACHER},{"/wake",TEACHER},
     {"/chat/get",TEACHER},{"/chat/say",TEACHER},{"/chat/file",TEACHER},{"/chat/clear",TEACHER},{"/chat/on",TEACHER},{"/chat/hand",TEACHER},
     {"/look",STAFF},{"/software/item",ADMIN},{"/software/new",ADMIN},{"/software/data",ADMIN},{"/software/delete",ADMIN},{"/software/run",STAFF},{"/software/cancel",STAFF},{"/maint",STAFF},{"/bookmark",ADMIN},{"/bookmark/delete",ADMIN},{"/bookmark/run",TEACHER},{"/template",TEACHER},{"/template/delete",TEACHER},{"/inventory/get",STAFF},{"/inventory/find",STAFF},{"/lesson/start",TEACHER},{"/lesson/pause",TEACHER},{"/lesson/end",TEACHER},{"/lesson/get",TEACHER},{"/lesson/delete",TEACHER},
-    {"/sound",TEACHER},{"/devices",TEACHER},{"/comply/rule",STAFF},{"/comply/delete",STAFF},{"/comply/ask",STAFF},{"/help/get",TEACHER},{"/help/set",TEACHER},{"/incident",STAFF},{"/incident/get",STAFF},{"/incident/set",STAFF},{"/shot",TEACHER},{"/shot/get",TEACHER},{"/shot/pic",TEACHER},{"/shot/end",TEACHER},{"/work",TEACHER},{"/work/get",TEACHER},{"/work/close",TEACHER},{"/work/remind",TEACHER},{"/work/file",TEACHER},{"/work/delete",TEACHER},
+    {"/network/ask",STAFF},{"/network/name",STAFF},{"/sound",TEACHER},{"/devices",TEACHER},{"/comply/rule",STAFF},{"/comply/delete",STAFF},{"/comply/ask",STAFF},{"/help/get",TEACHER},{"/help/set",TEACHER},{"/incident",STAFF},{"/incident/get",STAFF},{"/incident/set",STAFF},{"/shot",TEACHER},{"/shot/get",TEACHER},{"/shot/pic",TEACHER},{"/shot/end",TEACHER},{"/work",TEACHER},{"/work/get",TEACHER},{"/work/close",TEACHER},{"/work/remind",TEACHER},{"/work/file",TEACHER},{"/work/delete",TEACHER},
     {"/poll",TEACHER},{"/poll/end",TEACHER},{"/poll/delete",TEACHER},
     {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
     {"/focus",TEACHER},{"/focus/run",TEACHER},{"/focus/delete",TEACHER},
@@ -4187,6 +4209,19 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     {std::lock_guard<std::mutex> lock(mu_); for (auto&[id,b]:bad_) bad[id]={{b.sys.begin(),b.sys.end()},{b.app.begin(),b.app.end()}};}
     json r=wear_.find(ids,bad,now); r["ok"]=true;
     return reply(200,"OK",r);
+  }
+  if (!post&&u=="/network") {
+    std::vector<topo::pc_of> v; for (auto&m:machines()) v.push_back({m.id,status_of(m,now)!="offline"});
+    json r=topo_.map(v,now); r["ok"]=true; return reply(200,"OK",r);
+  }
+  if (post&&u=="/network/ask") {
+    std::lock_guard<std::mutex> lock(mu_); int k=0; topo_ask_.clear(); for (auto&[x,c]:conns_) k+=c.authed&&c.topo&&!c.helper;
+    return reply(200,"OK",{{"ok",true},{"n",k}});
+  }
+  if (post&&u=="/network/name") {
+    std::string why,s=str("name"); if (!s.empty()) {s=clean_message(s,why,60); std::replace(s.begin(),s.end(),'\n',' '); if (!why.empty()&&why!="empty message") return reply(400,"Bad Request",{{"error","too long"}});}
+    if (!topo_.name(str("mac"),s)) return reply(400,"Bad Request",{{"error","unknown address"}});
+    auth_->audit(by,"network device "+topo::mac_of(str("mac"))+(s.empty()?" has no name now":" named \""+s+"\"")); return reply(200,"OK",{{"ok",true}});
   }
   if (post&&u=="/sound") {
     // of one computer: what there is. with "vol", "mute" or "out": sets it, also for "ids", "group" or "all"
