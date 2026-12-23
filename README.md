@@ -943,6 +943,8 @@ who closed it; one button shows it to them again. The window goes away when the 
 - Only the last picture is kept, in memory, while it is shown. The log has who showed it to whom and for how long, and who closed it
 - Linux: an X11 window, which Wayland desktops show through XWayland. The agent needs the libraries for the full-resolution view
   (X11 and libavcodec) and Pango when it is built
+- Orion on macOS with more than one profile open: each profile is an app of its own, and macOS can give the chosen screen to the
+  wrong one. Nothing happens, and a minute later the browser says no. Close all profiles and open one, or use another browser
 - `--no-control` refuses it
 
 It is a websocket, `/share`: `{"type":"start","kind":"all"|"group"|"pc","target":""}`, then a JPEG after every `{"type":"next"}`;
