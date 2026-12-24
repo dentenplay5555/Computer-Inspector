@@ -76,7 +76,7 @@ Roles: **T** teacher, **S** IT staff, **A** administrator. Systems: Windows, Lin
 | Programs | launch and quit programs | a computer > Programs | A | all |
 | Services | list, start, stop, restart, and how they start | a computer > Services | A | all |
 | Docker | containers by Compose project with live use and logs; start, stop, restart; images, volumes, networks | a computer > Docker | A | all, with the helper |
-| Remote terminal | a terminal on the computer as an account you choose | a computer > Terminal | A | all (needs the helper) |
+| Remote terminal | terminals on the computer as an account you choose; they keep running when the window is closed, with tabs, names and download | a computer > Terminal | A | all (needs the helper) |
 
 ## Safety and accounts
 

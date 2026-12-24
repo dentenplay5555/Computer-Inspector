@@ -670,6 +670,8 @@
     #tin { position: absolute; left: 8px; bottom: 8px; width: 1px; height: 18px; padding: 0; border: 0; opacity: 0; resize: none; font-size: 16px; outline: none; }
     #tprobe { position: absolute; visibility: hidden; font: 14px/18px ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, "DejaVu Sans Mono", "Noto Sans Thai", monospace; white-space: pre; }
     #tstat { margin: 0; min-height: 1.4em; }
+    #ttools { align-items: end; margin: 0; } #ttools label { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; } #ttools input { width: 220px; max-width: 100%; }
+    #ttabs button.over { color: var(--muted); }
     #twarn { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); font-weight: 600; }
     /* the whole room and the teacher's groups, one row each */
     .grow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 0; border-bottom: 1px solid var(--line); }
@@ -1562,6 +1564,7 @@
         <button type="button" class="btn" id="tagain" hidden></button>
         <button type="button" class="btn" id="tclose"></button>
       </div>
+      <div class="tabs" id="ttabs" role="group" aria-labelledby="ttl" hidden></div>
       <form id="tmform" novalidate hidden>
         <p id="tintro"></p>
         <label for="tacc" id="taccl"></label>
@@ -1569,6 +1572,8 @@
         <div aria-live="polite"><p id="twarn" hidden></p></div>
         <div class="acts"><button type="submit" class="btn primary" id="tgo"></button></div>
       </form>
+      <div id="tothers" hidden></div>
+      <div class="mbar" id="ttools" hidden><div><label for="tname" id="tnamel"></label><input type="text" id="tname" maxlength="40" autocomplete="off" spellcheck="false"></div><button type="button" class="btn" id="tsave"></button><button type="button" class="btn" id="tend"></button></div>
       <div id="tsetup" hidden></div>
       <div id="tbox" hidden><div id="tscr"></div><span id="tprobe" aria-hidden="true"></span>
         <textarea id="tin" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="tstat"></textarea></div>
@@ -4534,7 +4539,38 @@
     flush();
     return h;
   }
+  Object.assign(TXT.th, {
+    tsTabs: "+ เทอร์มินัลใหม่", tsName: "ชื่อเทอร์มินัล", tsSave: "ดาวน์โหลดข้อความ", tsEnd: "สิ้นสุดเทอร์มินัล", tsDrop: "ลบออกจากรายการ", tsAsk: n => `ยืนยันการสิ้นสุด ${n}`, tsAskBody: "โปรแกรมที่ทำงานอยู่ในเทอร์มินัลนี้จะหยุดทันที", tsKeeps: "เมื่อปิดหน้าต่างนี้ เทอร์มินัลจะยังทำงานต่อ",
+    tsOver: "สิ้นสุดแล้ว", tsOthers: "เทอร์มินัลของผู้ดูแลระบบท่านอื่น", tsBy: (by, at) => `เปิดโดย ${by} เมื่อ ${at}`, tsWhy: { "opened in another window": "เทอร์มินัลนี้ถูกเปิดในหน้าต่างอื่น", "unknown terminal": "ไม่พบเทอร์มินัลนี้แล้ว", "opened by someone else": "เทอร์มินัลนี้เป็นของผู้ดูแลระบบท่านอื่น", "too many terminals on this computer": "เครื่องนี้มีเทอร์มินัลครบจำนวนแล้ว กรุณาสิ้นสุดเทอร์มินัลที่ไม่ใช้" }, tsNamed: "บันทึกชื่อแล้ว", tsCut: "มีเฉพาะข้อความส่วนท้าย เนื่องจากข้อความมีขนาดใหญ่",
+  });
+  Object.assign(TXT.en, {
+    tsTabs: "+ New terminal", tsName: "Terminal name", tsSave: "Download output", tsEnd: "End terminal", tsDrop: "Remove from the list", tsAsk: n => `End ${n}?`, tsAskBody: "The programs that run in it stop at once.", tsKeeps: "It keeps running when you close this window",
+    tsOver: "ended", tsOthers: "Terminals of other administrators", tsBy: (by, at) => `Opened by ${by}, ${at}`, tsWhy: { "opened in another window": "this terminal was opened in another window", "unknown terminal": "this terminal is gone", "opened by someone else": "this terminal belongs to another administrator", "too many terminals on this computer": "this computer has as many terminals as it can, please end one that is not needed" }, tsNamed: "Name saved", tsCut: "Only the end was kept, as there was much output",
+  });
   let tm = null;                              // the open terminal
+  const tsAt = ms => new Date(ms).toLocaleString(lang === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const tsName = x => x.name || `${x.account} ${new Date(x.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+  const tsMine = s => (s.sess || []).filter(x => x.by === me);
+  const tsCur = s => s && (s.sess || []).find(x => x.s === s.sid);
+  async function tsLoad(s) { const r = await post("/terminals", { id: s.id }); if (tm === s && r.ok) { s.sess = r.j.list; tsShow(s); } }
+  function tsShow(s) {
+    const T = t(), v = tsMine(s), x = tsCur(s), others = (s.sess || []).filter(y => y.by !== me);
+    $("ttabs").hidden = !s.keep || !v.length;
+    setHTML($("ttabs"), v.map(y => `<button type="button" data-s="${esc(y.s)}" class="${y.over ? "over" : ""}" aria-pressed="${y.s === s.sid}">${esc(tsName(y))}${y.over ? `<span class="small">${esc(T.tsOver)}</span>` : ""}</button>`).join("") + `<button type="button" class="add" data-s="new" aria-pressed="${!s.sid}">${esc(T.tsTabs)}</button>`);
+    $("ttools").hidden = !x; if (x) { if (document.activeElement !== $("tname")) $("tname").value = x.name; $("tname").placeholder = tsName(x); $("tend").textContent = x.over ? T.tsDrop : T.tsEnd; }
+    $("tothers").hidden = !!s.sid || !others.length;
+    setHTML($("tothers"), `<h3>${esc(T.tsOthers)}</h3>` + others.map(y => `<div class="grow"><div class="who"><b>${esc(tsName(y))}</b><span class="small">${esc(`${T.tsBy(y.by, tsAt(y.at))} · ${y.account}${y.over ? ` · ${T.tsOver}` : ""}`)}</span></div><div class="acts"><button type="button" class="btn" data-s="${esc(y.s)}">${esc(y.over ? T.tsDrop : T.tsEnd)}</button></div></div>`).join(""));
+  }
+  async function tsEnd(sid) {
+    const s = tm, T = t(), x = s && (s.sess || []).find(y => y.s === sid); if (!x) return;
+    if (!x.over && !await ask({ title: T.tsAsk(tsName(x)), body: T.tsAskBody, yes: T.tsEnd, no: T.mCancel, back: () => $("tend") })) return;
+    if (tm !== s) return;
+    const r = await post("/terminals/end", { id: s.id, s: sid }); if (tm !== s) return;
+    if (!r.ok) { $("tstat").textContent = tmWhy(r.j && r.j.why || ""); return; }
+    // one that was over is gone now
+    if (sid === s.sid) openTerm(s.id); else tsLoad(s);
+  }
+  const tmWhy = w => t().tsWhy[w] || t().tmFail(w);
   function tmDraw(s) {
     if (s.raf) return;
     s.raf = requestAnimationFrame(() => {
@@ -4584,7 +4620,7 @@
   function tmStop(s, text) {                  // over, but what it printed can still be read
     if (s.dead) return;
     s.dead = true; s.live = false;
-    $("tstat").textContent = text; $("tagain").hidden = false; $("tmform").hidden = true;
+    $("tstat").textContent = text; $("tagain").hidden = false; $("tmform").hidden = true; if (s.keep) tsLoad(s);
     if (s.scr) tmDraw(s);
     if (tm === s) $("tagain").focus();
   }
@@ -4598,16 +4634,17 @@
     const a = tm && tm.list && tm.list[$("tacc").value];
     $("twarn").hidden = !a || a.admin; $("twarn").textContent = a && !a.admin ? t().tmWarn(a.name) : "";
   }
-  function openTerm(id) {
+  // want: a terminal that goes on by itself, or "new". nothing: the newest of one's own
+  function openTerm(id, want) {
     const T = t(), m = lastDt && lastDt.machines.find(x => x.id === id);
     if (!m || !admin) return;
     closeTerm();
     $("ttl").textContent = T.tmTitle(nm(m)); $("tclose").textContent = T.close; $("tagain").textContent = T.tmAgain;
     $("tintro").textContent = T.tmIntro; $("taccl").textContent = T.tmAcc; $("tgo").textContent = T.tmOpen; $("tin").setAttribute("aria-label", T.tmInput);
-    for (const x of ["tagain", "tmform", "tsetup", "tbox", "twarn"]) $(x).hidden = true;
+    for (const x of ["tagain", "tmform", "tsetup", "tbox", "twarn", "ttabs", "ttools", "tothers"]) $(x).hidden = true; $("tnamel").textContent = T.tsName; $("tsave").textContent = T.tsSave;
     $("tdlg").classList.remove("run"); $("tscr").replaceChildren(); $("tprobe").textContent = "M".repeat(50);
     $("tstat").textContent = T.tmWait;
-    const s = tm = { id, list: null, scr: null, live: false, dead: false, done: 0, cy: -1, low: true, ack: 0, dec: new TextDecoder() };
+    const s = tm = { id, list: null, scr: null, live: false, dead: false, done: 0, cy: -1, low: true, ack: 0, dec: new TextDecoder(), keep: false, sess: null, sid: "", mute: 0 };
     if (!$("tdlg").open) $("tdlg").showModal();
     $("tclose").focus();
     if (!m.helper) { s.dead = true; return tmSetup(m); }
@@ -4618,7 +4655,11 @@
       if (tm !== s || s.dead) return;
       if (typeof e.data !== "string") {
         if (!s.scr) return;
-        s.scr.write(s.dec.decode(e.data, { stream: true })); tmDraw(s);
+        // what was printed before: programs that asked the terminal something then have had their answer
+        const old = Math.min(s.mute, e.data.byteLength);
+        if (old) { s.quiet = true; s.scr.write(s.dec.decode(e.data.slice(0, old), { stream: true })); s.quiet = false; s.mute -= old; }
+        if (old < e.data.byteLength) s.scr.write(s.dec.decode(old ? e.data.slice(old) : e.data, { stream: true }));
+        tmDraw(s);
         s.ack += e.data.byteLength;
         if (s.ack >= 16384) { s.say({ type: "ack", n: s.ack }); s.ack = 0; }
         return;
@@ -4627,10 +4668,22 @@
       if (j.type === "accounts" && !s.list) {
         s.list = j.list; const T = t();
         $("tacc").innerHTML = s.list.map((a, i) => `<option value="${i}">${esc(`${a.name} (${[a.admin ? T.tmAdm : T.tmStd, a.here ? T.tmHere : ""].filter(Boolean).join(", ")})`)}</option>`).join("");
-        $("tmform").hidden = false; $("tstat").textContent = ""; tmWarnShow(); $("tacc").focus();
+        const form = () => { $("tmform").hidden = false; $("tstat").textContent = ""; tmWarnShow(); $("tacc").focus(); };
+        s.keep = !!j.keep; if (!s.keep) return form();
+        tsLoad(s).then(() => {
+          if (tm !== s || s.dead) return;
+          const v = tsMine(s), x = want === "new" ? null : v.find(y => y.s === want) || v.filter(y => !y.over).pop();
+          if (!x) return form();
+          s.sid = x.s; s.acc = s.list.find(a => a.name === x.account) || { name: x.account, admin: true }; tmRun(s); tsShow(s);
+          s.say({ type: "attach", s: x.s, cols: s.scr.c, rows: s.scr.r });
+        });
       }
-      else if (j.type === "on") { s.live = true; $("tstat").textContent = t().tmOn(s.acc.name, s.acc.admin); $("tin").value = ""; $("tin").focus(); }
-      else if (j.type === "end") tmStop(s, j.why ? t().tmFail(j.why) : t().tmOver);
+      else if (j.type === "on") {
+        s.live = !j.over; s.mute = Number(j.replay) || 0; $("tstat").textContent = t().tmOn(s.acc.name, s.acc.admin) + (s.keep ? `. ${t().tsKeeps}` : ""); $("tin").value = ""; if (s.live) $("tin").focus();
+        if (j.alt) s.scr.write("\x1b[?1049h");
+        if (j.s) { s.sid = j.s; tsLoad(s); }
+      }
+      else if (j.type === "end") tmStop(s, j.why ? tmWhy(j.why) : t().tmOver);
     };
     ws.onclose = e => { if (tm === s) tmStop(s, t().tmEnd[e.code] || t().tmLost); };
   }
@@ -4642,19 +4695,40 @@
     $("tscr").replaceChildren(); $("tin").value = "";
     const b = keyBtn("term:" + s.id); if (b) b.focus();
   }
+  function tmRun(s) {
+    $("tmform").hidden = $("tothers").hidden = true; $("tbox").hidden = false; if (s.keep) $("ttools").hidden = false; $("tdlg").classList.add("run"); $("tstat").textContent = t().tmWait;
+    s.scr = new Screen(80, 24, x => { if (!s.quiet) tmType(x); });
+    tmFit();
+  }
+  $("ttabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b && tm && b.dataset.s !== (tm.sid || "new")) openTerm(tm.id, b.dataset.s); });
+  $("tothers").addEventListener("click", e => { const b = e.target.closest("button"); if (b) tsEnd(b.dataset.s); });
+  $("tend").addEventListener("click", () => { if (tm) tsEnd(tm.sid); });
+  $("tname").addEventListener("change", async () => {
+    const s = tm, x = tsCur(s); if (!x) return;
+    const r = await post("/terminals/name", { id: s.id, s: x.s, name: $("tname").value.trim() }); if (tm !== s) return;
+    $("tstat").textContent = r.ok ? t().tsNamed : tmWhy(r.j && r.j.why || ""); tsLoad(s);
+  });
+  $("tname").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("tin").focus(); } });
+  $("tsave").addEventListener("click", async () => {
+    const s = tm, x = tsCur(s); if (!x) return;
+    const r = await post("/terminals/output", { id: s.id, s: x.s }); if (tm !== s) return;
+    if (!r.ok) { $("tstat").textContent = tmWhy(r.j && r.j.why || ""); return; }
+    // as text: without colours, titles and other codes, and a line that was written over counts as it was last
+    const text = r.j.log.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "").replace(/\x1b[P^_][^\x1b]*\x1b\\/g, "").replace(/\x1b\[[0-9;?<>=!]*[ -/]*[@-~]/g, "").replace(/\x1b[ -/]*[0-~]/g, "").replace(/\r+\n/g, "\n").split("\n").map(l => { l = l.replace(/\r+$/, ""); l = l.slice(l.lastIndexOf("\r") + 1); while (/[^\b]\x08/.test(l)) l = l.replace(/[^\b]\x08/, ""); return l.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ""); }).join("\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" })); a.download = `${labelOf(s.id)}-${tsName(x)}.txt`.replace(/[^\p{L}\p{M}\p{N} _.()-]/gu, "_"); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    if (r.j.cut) $("tstat").textContent = t().tsCut;
+  });
   $("tacc").addEventListener("change", tmWarnShow);
   $("tmform").addEventListener("submit", e => {
     e.preventDefault();
     const s = tm, a = s && s.list && s.list[$("tacc").value];
     if (!a || s.acc) return;
     s.acc = a;
-    $("tmform").hidden = true; $("tbox").hidden = false; $("tdlg").classList.add("run"); $("tstat").textContent = t().tmWait;
-    s.scr = new Screen(80, 24, tmType);
-    tmFit();
+    tmRun(s);
     s.say({ type: "open", account: a.name, cols: s.scr.c, rows: s.scr.r });
   });
   $("tclose").addEventListener("click", () => { $("tdlg").close(); closeTerm(); });
-  $("tagain").addEventListener("click", () => { if (tm) openTerm(tm.id); });
+  $("tagain").addEventListener("click", () => { if (tm) { const x = tsCur(tm); openTerm(tm.id, x && !x.over ? x.s : undefined); } });
   $("tdlg").addEventListener("close", () => { if (!$("tdlg").open) closeTerm(); });
   $("tdlg").addEventListener("cancel", e => { if (tm && tm.live) e.preventDefault(); });      // escape is for the program there
   $("tbox").addEventListener("mouseup", () => { if (String(getSelection()) === "") $("tin").focus({ preventScroll: true }); });

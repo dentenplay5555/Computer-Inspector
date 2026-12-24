@@ -6,7 +6,7 @@
 
 namespace hp {
 constexpr size_t SID=16;                     // characters of a terminal's id
-constexpr int MAX_PC=4,MAX_ALL=24;           // terminals at once, on one pc and in all
+constexpr int MAX_PC=8,MAX_ALL=48;           // terminals at once, on one pc and in all
 constexpr size_t WINDOW=256*1024;            // printed, but not shown by the browser yet
 constexpr size_t MAX_IN=64*1024;             // typed or pasted, in one message
 inline std::string key_id(const std::string&id) {return id+"#helper";}   // '#' is in no computer's id

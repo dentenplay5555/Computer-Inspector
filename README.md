@@ -1310,18 +1310,25 @@ dashboard, then set up the agent and the helper again: revoking counts for both.
 - **The student** without administrator rights cannot stop the helper, replace it or read its key.
   The agent's key does not open the helper's connection. `--no-control` is for the agent only; to
   refuse terminals, do not install the helper.
-- **Nothing is left running:** closing the window, logging out, a lost connection or removing the
-  computer ends the terminal and what was started in it (on Linux and macOS, not programs that detach
-  themselves, as `nohup` or `tmux` do).
+- **They keep running:** a terminal goes on when the window is closed, you log out, the browser crashes or the server
+  restarts. Opening **Terminal** again brings back the newest, with what it printed meanwhile; each one has its own tab. You can
+  name them, download what they printed, and end them. It needs nothing on the computer, such as `tmux`.
+- **What ends one:** **End terminal**, `exit`, 7 days in which nobody came back, revoking the computer's key, and the end of the helper:
+  a restart of the computer, or an update of the helper. It takes along what was started in it (on Linux and macOS, not programs
+  that detach themselves, as `nohup` does).
+- **Whose they are:** only the administrator who opened one can see it, type in it or download it. Every administrator can end it.
+- **What is kept:** the last 1 MB each one printed, in the helper's memory and never on a disk; of ended ones for a day, 10 at most.
+  Passwords that a program printed are in it too: end a terminal that is not needed any more.
 - **Logged:** who opened it, where, as which account and for how long, never what was typed.
 - **Keys:** Ctrl+C stops a program, or copies when text is selected; Ctrl+V pastes; Shift+Page Up
   scrolls back. Ctrl+Alt+Shift together leaves the terminal for the Close button.
-- **Limits:** 4 terminals on one computer, 24 in all. Programs with windows do not appear on the
+- **Limits:** 8 terminals on one computer, 48 open windows in all. Programs with windows do not appear on the
   student's screen. On Windows, an account that is not signed in there has no access to network
   drives. On Linux and macOS `sudo` still asks for the password; choose `root` instead.
 
 The browser uses a WebSocket, `wss://<server>:8081/terminal?id=...`; `common/helper_proto.hpp` has
-the rest. `python3 tests/terminal_test.py` tests it on macOS and Linux with the real helper.
+the rest. `POST /terminals` `{"id"}` lists them; `/terminals/name`, `/terminals/end` and `/terminals/output` take `{"id", "s"}`.
+`python3 tests/terminal_test.py` and `tests/terminals_test.py` test it on macOS and Linux with the real helper.
 
 ### Shutdown and restart
 
