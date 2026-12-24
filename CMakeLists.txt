@@ -308,6 +308,7 @@ add_executable(server
   server/topo.cpp
   server/outnet.cpp
   server/monitor.cpp
+  server/notify.cpp
   server/inventory.cpp
   server/software.cpp
   server/share.cpp
@@ -408,6 +409,7 @@ if (SERVER_GUI)
   server/topo.cpp
   server/outnet.cpp
   server/monitor.cpp
+  server/notify.cpp
   server/inventory.cpp
   server/software.cpp
   server/share.cpp

@@ -122,6 +122,15 @@ Done (2026-12-24): `tests/monitor_test.py` on macOS and Arch; the server builds 
 - [ ] The name check with a DNS server of your own
 - [ ] Ping from a server on Linux that is not allowed to: the page says so
 
+## Outside notifications
+
+Done (2026-12-24): `tests/notify_test.py` on macOS and Arch, with stand-ins for Telegram, Discord, the webhook and mail
+over TLS and STARTTLS; the server builds on Windows.
+
+- [ ] A real Telegram bot, a real Discord channel, and the Stalwart mail server (needs your credentials)
+- [ ] A computer that is really critical for five minutes
+- [ ] The mail does not land in the spam folder
+
 ## Sound and devices
 
 Done (2026-12-22): `tests/devices_test.py`; the Windows settings on the VM, set and put back; volume and microphone on the VM;

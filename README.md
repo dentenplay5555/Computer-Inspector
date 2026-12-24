@@ -49,6 +49,7 @@ Status: `[x]` done, `[ ]` planned. [FEATURES.md](FEATURES.md) has every feature 
 - [x] Messages and files from students to the teacher, and raised hands
 - [x] Drawing on a student's screen
 - [x] Polls: a question to the students, with the answers counted live
+- [x] Outside notifications: Telegram, Discord, email and webhooks, by severity, with quiet hours, reminders and retries
 - [x] External services: websites, TCP ports, names and devices that the server checks, with uptime, response times and a health score
 - [x] Network map: networks, gateways, Wi-Fi points, other devices, and what several computers depend on
 - [x] Sound and devices: volume, mute and sound output; microphone, camera and USB storage on or off
@@ -813,6 +814,37 @@ port each. This is not the network check of one computer, which asks from that c
 
 `monitors.json` and `monitors-past.json`. `GET /monitors`, `GET /monitor?id=`, `POST /monitor`, `/monitor/now` and
 `/monitor/delete`. Test: `tests/monitor_test.py`.
+
+### Outside notifications
+
+**Settings > Outside notifications** (administrators): sends incidents to people who do not have the dashboard open. All
+four kinds are free.
+
+| Channel | What it needs |
+|---|---|
+| Telegram | a bot's token from @BotFather, and the chat ID of a person, group or @channel |
+| Discord | the webhook URL of a channel (Integrations > Webhooks) |
+| Email | a mail server with TLS (465) or STARTTLS (587), an account, and up to 20 recipients |
+| Webhook | a URL; it gets JSON by POST. With a key, `X-Signature-256: sha256=<HMAC of the body>` |
+
+- **Severity:** critical (an external service, or several computers offline together), warning (high traffic or load, a
+  computer critical for 5 minutes), information (written down by staff). Each can be changed or turned off, and every
+  channel has a lowest severity.
+- **Quiet hours**, by this server's clock: messages wait until they end; what ended meanwhile is not sent at all. Critical ones still come, unless that is turned off.
+- **Reminders** until somebody acknowledges or takes the incident.
+- **When it is over**, the channels that were told get a message. Closing the incident counts too.
+- What happens within a few seconds is one message.
+- **Retries** after 30 seconds, 2, 10 and 30 minutes, then every hour, ten times in all, or when the other side says. A wrong token, address or password is not tried again. What waits survives a restart.
+- **Test:** sends a message now and shows the answer. The last 200 are kept, 20 are shown.
+- Messages have the names of computers, groups and incidents, and nothing about students.
+
+Tokens, passwords, keys and URLs are in `notify.json`, which only the server's user can read, and are never sent back to
+the dashboard or logged. A mail password is only sent over an encrypted connection, and has to be entered again when the
+server or user name changes. An unknown certificate is refused; one of your own mail server can be accepted by its fingerprint.
+
+The webhook's JSON: `{version, sent_at, text, events: [{key, kind, title, text, pcs, at, state, severity, resolved_at}]}`,
+`state` is `open`, `reminder`, `resolved` or `test`. Requests: `GET /channels`, `POST /channels`, `/channels/delete`,
+`/channels/level` and `/channels/test`. Test: `tests/notify_test.py`, with stand-ins for all four.
 
 ### Sound and devices
 

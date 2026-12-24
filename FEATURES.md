@@ -44,6 +44,7 @@ Roles: **T** teacher, **S** IT staff, **A** administrator. Systems: Windows, Lin
 | Messages from students | students write to the teacher, send files and raise a hand, from an icon in the notification area | Class activities, Overview | T S A | all |
 | Sound | volume, mute, and which output is used | Computers: Sound and devices | T S A | all |
 | Microphone, camera, USB storage | turned off until turned on again; USB storage S A only | Computers: Sound and devices | T S A | microphone: all (Linux, macOS: muted again when unmuted); camera and USB storage: Windows and Linux with the helper, not macOS |
+| Outside notifications | sends incidents to Telegram, Discord, email or a webhook; severity, quiet hours, reminders, retries, a message when it is over, test button | Settings > Outside notifications | A | the server: Windows, Linux, macOS |
 | External services | checks the websites, TCP ports, domain names and devices you list; uptime, response times, outages and health scores | External services | S A (A changes) | the server: Windows, Linux, macOS |
 | Network map | networks, gateways, Wi-Fi points and other devices; what several computers depend on, and what failed together | Network map | S A | Windows, Linux; macOS: its network and gateway, not the Wi-Fi point or other devices |
 | Assistance queue | raised hands with a question; waiting, assigned, being helped, resolved; the student sees the place and who comes; history as CSV | Class activities | T S A | all |
