@@ -32,6 +32,7 @@
 #include "cases.hpp"
 #include "comply.hpp"
 #include "topo.hpp"
+#include "trends.hpp"
 #include "wear.hpp"
 #include "lesson.hpp"
 #include "inventory.hpp"
@@ -386,6 +387,7 @@ private:
   inventory inv_;                            // its own lock
   std::map<std::string,int64_t> inv_ask_;    // when a computer was last asked by itself; guarded by mu_
   monitor mon_; void mon_tick();
+  trends trend_;
   notifier note_; std::map<std::string,int64_t> crit_;    // crit_: since when a computer is critical; only the tick uses it
   void tell(const cases::item&i);                        // an incident, to the people outside
   comply comply_; wear wear_; topo topo_;                // their own locks

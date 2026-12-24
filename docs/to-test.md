@@ -122,6 +122,13 @@ Done (2026-12-24): `tests/monitor_test.py` on macOS and Arch; the server builds 
 - [ ] The name check with a DNS server of your own
 - [ ] Ping from a server on Linux that is not allowed to: the page says so
 
+## Long-term history
+
+Done (2026-12-24): `tests/trends_test.py` on macOS and Arch with 90 days of made-up history; the server builds on Windows.
+
+- [ ] A real class for a week and for a month
+- [ ] A server on Windows for a day: the files are written and read there too
+
 ## Outside notifications
 
 Done (2026-12-24): `tests/notify_test.py` on macOS and Arch, with stand-ins for Telegram, Discord, the webhook and mail

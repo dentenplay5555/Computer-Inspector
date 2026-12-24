@@ -309,6 +309,7 @@ add_executable(server
   server/outnet.cpp
   server/monitor.cpp
   server/notify.cpp
+  server/trends.cpp
   server/inventory.cpp
   server/software.cpp
   server/share.cpp
@@ -410,6 +411,7 @@ if (SERVER_GUI)
   server/outnet.cpp
   server/monitor.cpp
   server/notify.cpp
+  server/trends.cpp
   server/inventory.cpp
   server/software.cpp
   server/share.cpp

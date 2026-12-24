@@ -664,6 +664,7 @@
     .chart .cur { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--muted); pointer-events: none; } .chart .cur i { position: absolute; left: -4px; width: 9px; height: 9px; margin-top: -5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--panel); }
     .chart .tip { position: absolute; top: -6px; transform: translate(-50%, -100%); padding: 5px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--raise); font-size: 13px; white-space: nowrap; pointer-events: none; z-index: 2; } .chart details { margin: 4px 0 0 58px; font-size: 13px; } .chart details div { max-height: 220px; overflow: auto; }
     #nodlg { width: min(860px, calc(100vw - 32px)); } #nodlg h3 { margin: 18px 0 6px; } #nodlg .sech { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; } #nodlg .who .state { display: flex; width: fit-content; } #nodlg .sech h3 { margin: 0; padding: 0; border: 0; } .nolv { display: grid; grid-template-columns: 1fr minmax(150px, auto); gap: 8px 16px; align-items: center; } .nolv select { margin: 0; } .noq { display: flex; gap: 12px; } .noq > div { flex: 1; } #noedlg [hidden] { display: none; }
+    #trdlg { width: min(860px, calc(100vw - 32px)); } #trdlg .tabs { margin-top: 10px; } #trdlg .plot { height: 110px; }
     #mondlg { width: min(860px, calc(100vw - 32px)); } #mondlg .tabs { margin-top: 10px; } .monsum { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 12px 0; } .monsum div { min-width: 90px; } .monsum b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
     .ticks { display: inline-flex; gap: 2px; height: 22px; align-items: stretch; vertical-align: middle; } .ticks i { width: 4px; border-radius: 2px; background: var(--ok); } .ticks i.no { background: var(--crit); } .ticks i.na { background: var(--line); }
     #p-mon table { width: 100%; } #p-mon td:last-child { text-align: right; } #p-mon td .small { display: block; } #p-mon td:first-child > * { display: block; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #p-mon td .acts { flex-wrap: nowrap; justify-content: flex-end; gap: 6px; } #monedlg .two { display: flex; gap: 12px; } #monedlg .two > :first-child { flex: 1; } #moneportb { width: 120px; } #moneportb[hidden] { display: none; }
@@ -1211,6 +1212,10 @@
         <label class="chk"><input type="checkbox" id="noeon"> <span id="noeonl"></span></label>
         <p class="err" id="noeerr" role="alert"></p>
         <div class="acts"><button type="button" class="btn" id="noedel"></button><span class="grow"></span><button type="button" class="btn" id="noecancel"></button><button class="btn primary" id="noesave"></button></div></form>
+    </dialog>
+    <dialog class="ask" id="trdlg" aria-labelledby="trq">
+      <div class="rbar"><h2 id="trq"></h2><button type="button" class="btn" id="trcsv"></button><button type="button" class="btn" id="trclose"></button></div>
+      <div class="tabs" id="trrange" role="group" aria-labelledby="trq"></div><p class="small" id="trof" role="status"></p><div id="trbody"></div>
     </dialog>
     <dialog class="ask" id="mondlg" aria-labelledby="monq">
       <div class="rbar"><h2 id="monq"></h2><button type="button" class="btn" id="monclose"></button></div>
@@ -2619,6 +2624,7 @@
       ${off && !m.wake ? "" : `<h3>${esc(T.pnPower)}</h3><div class="acts">${off ? b("wake", "wake", T.wkBtn, W.has("wake:" + id)) : b("pwoff", "power", T.pwOff) + b("pwre", "restart", T.pwRe) + (schedules() && staff ? b("sch", "clock", T.schBtn) : "")}</div>`}`}
       ${off ? "" : `<h3>${esc(T.pnLoad)}</h3>${meter("CPU", m.cpu, 80, 90)}${meter("RAM", m.ram, 80, 90)}${meter(T.thDisk, m.disk, 85, 95)}<p class="small">${esc(T.down)} ${Number(m.rx).toFixed(1)} KB/s · ${esc(T.up)} ${Number(m.tx).toFixed(1)} KB/s</p>
       <h3>${esc(T.pnHist)}</h3>${histBlock(m)}`}
+      <div class="acts">${b("trend", "poll", T.trBtn)}</div>
       ${healthHTML(m, off)}
       <h3>${esc(T.pnSpec)}</h3><dl>${spec.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`);
   }
@@ -3710,7 +3716,7 @@
     pick: id => { if (picked.has(id)) picked.delete(id); else picked.add(id); render(); },
     pickall: () => { const l = shownPcs(), all = l.every(m => picked.has(m.id)); for (const m of l) if (all) picked.delete(m.id); else picked.add(m.id); render(); },
     open: (id, key) => openPane(id, key), name: (id, key) => openPane(id, key), pclose: closePane,
-    edit: openEdit, msg: (id, key) => openMsg(key), lock: id => lockOne(id), chat: openChat, serv: openServ, dock: openDock, notes: openNo, monnew: () => openMonEd(""), moned: openMonEd, monsee: openMon, monnow: monNow, proc: openProc, netw: openNet, inve: openInv, ivcsv: invCsv, fman: openMan, apps: openApps, term: openTerm,
+    edit: openEdit, msg: (id, key) => openMsg(key), lock: id => lockOne(id), chat: openChat, serv: openServ, dock: openDock, notes: openNo, trend: openTrend, monnew: () => openMonEd(""), moned: openMonEd, monsee: openMon, monnow: monNow, proc: openProc, netw: openNet, inve: openInv, ivcsv: invCsv, fman: openMan, apps: openApps, term: openTerm,
     watch: id => { const m = lastDt && lastDt.machines.find(x => x.id === id); return m && m.remote ? openHd(id) : openView(id); },
     ntask: () => ntAsk(), ntname: (id, key) => openNt(id, key), ntdev: id => { ntOpen.has(id) ? ntOpen.delete(id) : ntOpen.add(id); render(); }, file: (id, key) => openFiles(key, "pc:" + id), sch: (id, key) => openSched(key, "pc:" + id),
     pwoff: (id, key) => openPower(key, "pc", id, "shutdown"), pwre: (id, key) => openPower(key, "pc", id, "reboot"),
@@ -7133,6 +7139,24 @@ const at = ms => ms ? srvTime(ms) : "";
     const d = e.target, c = d.closest && d.closest(".chart"); if (!c || !d.open) return; const o = charts.get(c.dataset.chart), T = t();
     d.querySelector("div").innerHTML = `<table><thead><tr><th>${esc(T.chAt)}</th><th>${esc(o.name)}</th></tr></thead><tbody>${[...o.pts].reverse().slice(0, 500).map(p => `<tr><td>${esc(new Date(p[0]).toLocaleString(lang === "th" ? "th-TH" : "en-GB"))}</td><td class="n">${esc(p[1] == null ? p[3] || T.chNo : o.fmt(p[1]))}</td></tr>`).join("")}</tbody></table>`;
   }, true);
+  // ---- what one computer did over up to 90 days
+  Object.assign(TXT.th, { trBtn: "ประวัติระยะยาว", trTitle: n => `ประวัติการใช้งานของ ${n}`, trR: { "1h": "1 ชั่วโมง", "24h": "24 ชั่วโมง", "7d": "7 วัน", "30d": "30 วัน", "90d": "90 วัน" }, trOf: (p, s) => `เชื่อมต่ออยู่ ${p}% ของช่วงเวลานี้ แต่ละจุดคือค่าเฉลี่ยของ ${s} พื้นที่สีอ่อนคือค่าสูงสุด`, trRaw: p => `เชื่อมต่ออยู่ ${p}% ของช่วงเวลานี้`, trV: { cpu: "CPU", ram: "RAM", disk: "พื้นที่ดิสก์ที่ใช้", rx: "ดาวน์โหลด", tx: "อัปโหลด" }, trSum: (a, m) => `เฉลี่ย ${a} · สูงสุด ${m}`, trCsv: "ดาวน์โหลด CSV", trCols: ["เวลา", "เฉลี่ย", "สูงสุด"] });
+  Object.assign(TXT.en, { trBtn: "Long-term history", trTitle: n => `History of ${n}`, trR: { "1h": "1 hour", "24h": "24 hours", "7d": "7 days", "30d": "30 days", "90d": "90 days" }, trOf: (p, s) => `Connected ${p}% of this time. Each point is the average of ${s}, the light area is the highest`, trRaw: p => `Connected ${p}% of this time`, trV: { cpu: "CPU", ram: "RAM", disk: "Disk space used", rx: "Download", tx: "Upload" }, trSum: (a, m) => `average ${a} · highest ${m}`, trCsv: "Download CSV", trCols: ["Time", "average", "highest"] });
+  let tr = null;
+  const trPc = v => `${Number(v).toLocaleString(undefined, { maximumFractionDigits: 1 })}%`, trKb = v => v >= 1e6 ? `${(v / 1e6).toFixed(1)} GB/s` : v >= 1000 ? `${(v / 1000).toFixed(1)} MB/s` : `${v < 10 && v % 1 ? v.toFixed(1) : Math.round(v)} KB/s`;
+  function openTrend(id) {
+    const T = t(); tr = { id, r: "24h", d: null }; $("trq").textContent = T.trTitle(labelOf(id)); $("trcsv").textContent = T.trCsv; $("trclose").textContent = T.close; $("trbody")._html = null; $("trbody").innerHTML = noRow(T.waiting); $("trof").textContent = ""; $("trdlg").showModal(); $("trclose").focus(); trLoad();
+  }
+  async function trLoad() {
+    const s = tr, k = s.r, T = t(); $("trrange").innerHTML = Object.entries(T.trR).map(([a, b]) => `<button type="button" data-v="${a}" aria-pressed="${a === k}">${esc(b)}</button>`).join(""); $("trcsv").disabled = true;
+    try { const r = await fetch(`/trend?id=${encodeURIComponent(s.id)}&r=${k}`, { cache: "no-store" }); if (tr !== s || s.r !== k) return; if (!r.ok) throw 0; s.d = await r.json(); } catch (e) { if (tr === s && s.r === k) { $("trbody")._html = null; $("trbody").innerHTML = ""; $("trof").textContent = T.histErr; } return; }
+    const d = s.d, p = (d.on * 100).toFixed(d.on >= 0.1 || !d.on ? 0 : 1); $("trof").textContent = k === "1h" ? T.trRaw(p) : T.trOf(p, fmtDur(d.step_s * 1000)); $("trcsv").disabled = !d.t.length;
+    setHTML($("trbody"), ["cpu", "ram", "disk", "rx", "tx"].map(v => { const per = !v.endsWith("x"), f = per ? trPc : trKb, l = d[v];
+      return chartHTML({ id: "tr" + v, name: T.trV[v], note: l.length ? T.trSum(f(l.reduce((a, x) => a + x[0], 0) / l.length), f(l.reduce((a, x) => Math.max(a, x[1]), 0))) : "", from: d.from, to: d.to, pts: d.t.map((x, i) => [Math.max(x, d.from), l[i][0], k === "1h" ? null : l[i][1]]), fmt: f, max: per ? 100 : 0, gap: Math.max(35, d.step_s * 1.6) * 1000 }); }).join(""));
+  }
+  $("trrange").addEventListener("click", e => { const b = e.target.closest("button"); if (!b || !tr) return; tr.r = b.dataset.v; trLoad(); $("trrange").querySelector(`[data-v="${tr.r}"]`).focus(NS); });
+  $("trclose").addEventListener("click", () => $("trdlg").close()); $("trdlg").addEventListener("close", () => { const b = tr && keyBtn("trend:" + tr.id); tr = null; if (b) b.focus(NS); });
+  $("trcsv").addEventListener("click", () => { const T = t(), d = tr.d, V = ["cpu", "ram", "disk", "rx", "tx"]; csvSave(`${labelOf(tr.id)} ${tr.r}.csv`, [[T.trCols[0], ...V.flatMap(v => [1, 2].map(i => `${T.trV[v]} ${v.endsWith("x") ? "KB/s" : "%"} ${T.trCols[i]}`))], ...d.t.map((x, i) => [new Date(x).toLocaleString("sv-SE"), ...V.flatMap(v => d[v][i])])]); });
   // ---- notifications to telegram, discord, email and webhooks
   Object.assign(TXT.th, {
     noTitle: "การแจ้งเตือนภายนอก", noHint: "ส่งเหตุการณ์ไปยัง Telegram, Discord, อีเมล หรือ webhook", noInfo: "ข้อความที่ส่งออกมีชื่อเครื่อง ชื่อกลุ่ม และชื่อเหตุการณ์ ไม่มีข้อมูลของนักเรียนหรือภาพหน้าจอ", noCh: "ช่องทาง", noNew: "เพิ่มช่องทาง", noNone: "ยังไม่มีช่องทางการแจ้งเตือน", noTest: "ส่งข้อความทดสอบ", noTesting: "กำลังส่ง", noOk: "ส่งสำเร็จ", noBad: w => `ส่งไม่สำเร็จ: ${w}`, noOff: "ปิดใช้งาน", noWait: n => `รอส่ง ${n} รายการ`, noLast: d => `ส่งสำเร็จล่าสุด ${d}`, noNever: "ยังไม่เคยส่ง",

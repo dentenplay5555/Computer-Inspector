@@ -300,7 +300,7 @@ void core::hmsg(const std::string&ip,const std::string&aid,const std::string&txt
       m.health=std::move(o);
     }
     }
-    hist_->add(id,now,cpu,rx,tx);
+    hist_->add(id,now,cpu,rx,tx); trend_.add(id,{cpu,ram,disk,rx,tx},now);
   } catch (json::exception&) {return;}
 }
 
@@ -323,7 +323,7 @@ bool core::start(std::string&err) {
   log(lvl::info,"Join key is available in the server window; each new PC gets its own key after joining");
   if (!hist_) {
     hist_=std::make_unique<history>(hist);
-    size_t pts=hist_->load();
+    size_t pts=hist_->load(); trend_.open(hist.dir.empty()?std::filesystem::path():std::filesystem::path(hist.dir)/"trends");
     log(lvl::info,"History: "+std::to_string(pts)+" saved points loaded from "+(hist.dir.empty()?std::string("(memory only)"):hist.dir+"/")+", learning "+std::to_string(hist.learn_ms/60000)+" min");
   }
   {
@@ -589,7 +589,7 @@ void core::loop() {
     int64_t n=now_ms();
     watch_pcs(snp,n);
     for (int k=0;k<4;k++) inv_tick();
-    mon_tick(); topo_tick(); topo_.flush(n); inv_.flush(n); sw_tick(); share_tick();
+    trend_.flush(n); mon_tick(); topo_tick(); topo_.flush(n); inv_.flush(n); sw_tick(); share_tick();
     if (tick%60==0) {
       for (const auto&m:snp) if (status_of(m,n)!="offline") {
         wear::now_of x; x.disk=m.disk; const json&h=m.health;
@@ -763,7 +763,7 @@ void core::stop() {
   if (web_th_.joinable()) web_th_.join();
   {std::lock_guard<std::mutex> lock(web_mu_); web_.stop();}
   {std::lock_guard<std::mutex> lock(mu_); alerts_.clear();}
-  inv_.flush(now_ms(),true); wear_.save(true,now_ms()); topo_.flush(now_ms(),true); mon_.flush(now_ms(),true); note_.flush();
+  inv_.flush(now_ms(),true); wear_.save(true,now_ms()); topo_.flush(now_ms(),true); mon_.flush(now_ms(),true); note_.flush(); trend_.flush(now_ms(),true);
   if (http_) {http_->stop(); http_.reset();}
   {std::lock_guard<std::mutex> lock(mu_); remote_.clear(); terms_.clear();}
   if (wsr_) {wsr_->stop(); wsr_.reset();}
@@ -781,7 +781,7 @@ std::string core::forget(const std::string&id) {
     if (l!=lock_.end()) {locked=l->second; l->second=false;}
   }
   if (locked) send_to(id,json{{"type","control"},{"n",0},{"action","lock_off"}}.dump());
-  inv_.drop(id); wear_.drop(id); topo_.drop(id);
+  inv_.drop(id); wear_.drop(id); topo_.drop(id); trend_.drop(id);
   {std::lock_guard<std::mutex> lock(mu_); maint_.erase(id);}
   save_meta();
   push_blocks(id);
@@ -3362,7 +3362,7 @@ static bool soon(const std::string&date,const std::string&time) {
 // who may do what: the lowest role for a path. what is not here is for administrators, so
 // something new is never open by accident. the same table is in README "Accounts ..."
 static int role_for(bool post,const std::string&path) {
-  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/files",TEACHER},{"/inventory",STAFF},{"/network",STAFF},{"/monitors",STAFF},{"/monitor",STAFF},{"/software",STAFF},{"/polls",TEACHER},{"/works",TEACHER},{"/people",TEACHER},{"/comply",STAFF},{"/wear",STAFF},{"/help",TEACHER},{"/incidents",STAFF},{"/lessons",TEACHER},{"/layout.json",TEACHER}};
+  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/trend",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/files",TEACHER},{"/inventory",STAFF},{"/network",STAFF},{"/monitors",STAFF},{"/monitor",STAFF},{"/software",STAFF},{"/polls",TEACHER},{"/works",TEACHER},{"/people",TEACHER},{"/comply",STAFF},{"/wear",STAFF},{"/help",TEACHER},{"/incidents",STAFF},{"/lessons",TEACHER},{"/layout.json",TEACHER}};
   static const std::map<std::string,int> POST={
     {"/logout",TEACHER},{"/password",TEACHER},
     {"/watch",TEACHER},{"/unwatch",TEACHER},{"/thumbs",TEACHER},{"/control",TEACHER},{"/programs",TEACHER},
@@ -4771,6 +4771,13 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     if (url_dec(u.substr(hp.size()),id)&&hist_->has(id))
       return reply(200,"OK",hist_->series(id));
     return reply(404,"Not Found",{{"error","unknown id"}});
+  }
+  if (!post&&u.compare(0,10,"/trend?id=")==0) {
+    const size_t e=u.find("&r="); std::string id;
+    if (e==std::string::npos||!url_dec(u.substr(10,e-10),id)) return reply(400,"Bad Request",{{"error","bad query"}});
+    {std::lock_guard<std::mutex> lock(mu_); if (!mah_.count(id)||removed_.count(id)) return reply(404,"Not Found",{{"error","unknown id"}});}
+    json o=trend_.get(id,u.substr(e+3),now); if (o.is_null()) return reply(400,"Bad Request",{{"error","bad range"}});
+    o["ok"]=true; return reply(200,"OK",o);
   }
     const std::string fp="/frame?id=";
   if (!post&&u.compare(0,fp.size(),fp)==0) {

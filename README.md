@@ -49,6 +49,7 @@ Status: `[x]` done, `[ ]` planned. [FEATURES.md](FEATURES.md) has every feature 
 - [x] Messages and files from students to the teacher, and raised hands
 - [x] Drawing on a student's screen
 - [x] Polls: a question to the students, with the answers counted live
+- [x] Long-term history of every computer: 1 hour, 24 hours, 7, 30 and 90 days
 - [x] Outside notifications: Telegram, Discord, email and webhooks, by severity, with quiet hours, reminders and retries
 - [x] External services: websites, TCP ports, names and devices that the server checks, with uptime, response times and a health score
 - [x] Network map: networks, gateways, Wi-Fi points, other devices, and what several computers depend on
@@ -814,6 +815,26 @@ port each. This is not the network check of one computer, which asks from that c
 
 `monitors.json` and `monitors-past.json`. `GET /monitors`, `GET /monitor?id=`, `POST /monitor`, `/monitor/now` and
 `/monitor/delete`. Test: `tests/monitor_test.py`.
+
+### Long-term history
+
+**Long-term history** in a computer's details (everybody who can sign in): processor, memory, disk space, download and
+upload over the last hour, 24 hours, 7, 30 or 90 days, with the average, the highest value, how much of the time the
+computer was connected, a table and a CSV file.
+
+| Kept | For | Shown |
+|---|---|---|
+| as reported, every 3 seconds | 1 hour, only in memory | every value |
+| averages of 10 seconds | 24 hours | in steps of 2 minutes |
+| averages of 1 minute | 7 days | in steps of 15 minutes |
+| averages of 5 minutes | 90 days | in steps of 1 hour (30 days) or 3 hours (90 days) |
+
+- Every average is kept with its highest value, so a short peak can still be seen after 90 days.
+- Agents report every 3 seconds, not every second, to keep the network quiet; so there are no 1-second values.
+- `history/trends/<id>.trend` has a fixed size of 1.1 MB for each computer (500 computers: about 0.5 GB) and is written once a minute. A crash loses the last minute; a normal stop loses nothing.
+- Removing a computer removes its history. `--no-history-files` keeps it in memory only.
+
+`GET /trend?id=&r=1h|24h|7d|30d|90d`. Test: `tests/trends_test.py`.
 
 ### Outside notifications
 
