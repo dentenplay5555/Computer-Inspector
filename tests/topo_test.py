@@ -75,6 +75,10 @@ try:
     for p in B: p.end()
     check("a network that is gone is noticed", until(lambda: risk("2", "lost") is not None, 45), open(tmp + "/log").read()[-300:]); r = risk("2", "lost")
     check("how many, and that others were left", r and (r["times"], r["alone"], r["n"], r["of"]) == (1, 1, 3, 3) and risk("1", "lost") is None and risk("2", "aplost")["times"] == 1, r)
+    off = lambda: next(p for p in seg("2")["pcs"] if p["id"] == "B-1"); x = off()
+    check("administrators see the last addresses of computers that are off", not x["on"] and (x["ip"], x["mac"]) == ("192.168.1.11", "02:00:00:00:02:0b"), x); check("not needed while it is on", all("mac" not in p for p in seg("1")["pcs"] if p["on"]))
+    call("/users/add", {"name": "it", "role": "staff", "password": "test-password-2", "mine": "test-password"}); call("/login", {"password": "test-password-2", "name": "it"})
+    x = off(); check("IT staff do not", not x["on"] and "ip" not in x and "mac" not in x, x); login()
     ev = json.dumps(call("/timeline")[1]); check("and in the timeline", "lost the connection within" in ev and ("all on the Wi-Fi point 02:bb" in ev or "behind the gateway 192.168.1.1" in ev), ev[:400])
     if real: check("the real agent", until(lambda: any(p["id"] == "REAL" for s in call("/network")[1]["segs"] for p in s["pcs"]) or "REAL" in call("/network")[1]["none"]))
     for p in A + [odd]: p.on = False
