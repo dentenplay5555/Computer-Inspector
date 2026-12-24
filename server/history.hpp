@@ -12,6 +12,7 @@
 // so it can be called from any thread. never call it while holding g_mu
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <map>
 #include <mutex>
 #include <string>
@@ -26,7 +27,7 @@ struct hist_cfg {
   int sustain=5;                  // samples in a row (about 1 per second)
   double floor_cpu=20, floor_net=100;   // % and KB/s: below this, never abnormal
   double sd_min_cpu=2, sd_min_net=5;    // stop z exploding when a value is almost constant
-  size_t max_machines=200;
+  size_t max_machines=1000;
 };
 
 class history {
@@ -64,6 +65,7 @@ private:
     std::vector<int64_t> t; std::vector<std::array<double,NV>> x; size_t head=0;
   };
   void update(mach&m,const std::array<double,NV>&x,int64_t now,double dt_s,bool detect);
+  static void trim(const std::filesystem::path&p);     // with io_
   void push_bucket(mach&m,int64_t t,const std::array<double,NV>&x);
   double floor_of(int i) const {return i==0?cfg_.floor_cpu:cfg_.floor_net;}
   double sdmin_of(int i) const {return i==0?cfg_.sd_min_cpu:cfg_.sd_min_net;}

@@ -1,7 +1,9 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "../third_party/stb_image_write.h"
 #include "stream.hpp"
+#include "common/safe.hpp"
 #include "screen.hpp"
+#include "desk.hpp"
 #include "common/stream_proto.hpp"
 #include <algorithm>
 #include <chrono>
@@ -79,7 +81,7 @@ static double diff_pct(const std::vector<uint8_t>& a, const std::vector<uint8_t>
 
 void Streamer::start() {
     if (running_.exchange(true)) return;
-    th_ = std::thread([this] { loop(); });
+    th_ = std::thread([this] { while (running_) if (!safe("Showing the screen", [this] { loop(); })) sleep_ms(1000); });
 }
 void Streamer::stop() {
     running_ = false;
@@ -109,11 +111,69 @@ void Streamer::handle(const nlohmann::json& j) {
         w_max_ = (w < 400) ? 320 : (w < 560) ? 480 : 640;
         if (!on_.exchange(true)) {
             std::fprintf(stderr, "[stream] *** teacher is viewing this screen ***\n");
-#ifdef __linux__
-            std::system("notify-send 'Computer Inspector' 'ครูกำลังดูหน้าจอ' >/dev/null 2>&1 &");
-#endif
+            desk_notify("Computer Inspector", "คุณครูกำลังรับชมหน้าจอนี้ / Your teacher is viewing this screen");
         }
     } catch (...) {}
+}
+
+void Streamer::thumb(bool fresh) {
+    if (disabled) {
+        send_text_(R"({"type":"stream_ack","ok":false,"reason":"no-view"})");
+        return;
+    }
+    int64_t t = now_ms(), last = thumb_at_.exchange(t);
+    if (!last || t - last > sp::THUMB_NOTICE_MS) {
+        std::fprintf(stderr, "[stream] *** the teacher's dashboard shows a small preview of this screen ***\n");
+        desk_notify("Computer Inspector", "คุณครูสามารถดูภาพย่อของหน้าจอนี้ได้ / Your teacher can see a small preview of this screen");
+    }
+    thumb_ = fresh ? 2 : 1;
+}
+
+void Streamer::shot(uint64_t n, bool tell) {
+    std::lock_guard<std::mutex> l(shot_mu_);
+    if (shots_.size() < 4) shots_.push_back({n, tell});
+}
+void Streamer::send_shots() {
+    std::vector<std::pair<uint64_t, bool>> v;
+    { std::lock_guard<std::mutex> l(shot_mu_); v.swap(shots_); }
+    for (auto& [n, tell] : v) {
+        std::string why, jpg;
+        std::vector<uint8_t> rgb;
+        int W = 0, H = 0;
+        try {
+            if (disabled) why = "no-view";
+            else if (!grab(rgb, W, H)) why = "no picture";
+            else for (int q : {88, 70, 50}) {            // several large monitors are one picture
+                jpg.clear();
+                stbi_write_jpg_to_func(append_cb, &jpg, W, H, 3, rgb.data(), q);
+                if (jpg.size() < 7u * 1024 * 1024) break;
+            }
+            if (why.empty() && (jpg.empty() || jpg.size() > 7u * 1024 * 1024)) why = "too large";
+        } catch (const std::exception&) { why = "no memory"; }
+        if (!why.empty()) { send_text_(nlohmann::json{{"type", "shot_no"}, {"n", n}, {"why", why}}.dump()); continue; }
+        std::string s = "P";
+        for (int i = 7; i >= 0; i--) s += (char)(n >> (8 * i) & 0xff);
+        send_bin_(s + jpg);
+        std::fprintf(stderr, "[stream] *** a teacher took a screenshot ***\n");
+        if (tell) desk_notify("Computer Inspector", "คุณครูบันทึกภาพหน้าจอนี้แล้ว / Your teacher has taken a screenshot of this screen");
+    }
+}
+void Streamer::send_thumb(bool fresh) {
+    std::vector<uint8_t> rgb, small;
+    int W = 0, H = 0, nw, nh;
+    if (!grab(rgb, W, H)) {
+        thumb_hash_ = 0;
+        send_text_(R"({"type":"thumb_none"})");
+        return;
+    }
+    downscale(rgb, W, H, sp::THUMB_W, small, nw, nh);
+    uint64_t h = 1469598103934665603ull;                       // fnv-1a
+    for (uint8_t b : small) h = (h ^ b) * 1099511628211ull;
+    if (h == thumb_hash_ && !fresh) return;
+    std::string jpg;
+    stbi_write_jpg_to_func(append_cb, &jpg, nw, nh, 3, small.data(), sp::THUMB_Q);
+    send_bin_(sp::pack((uint16_t)nw, (uint16_t)nh, thumb_seq_++, jpg));
+    thumb_hash_ = h;
 }
 
 void Streamer::loop() {
@@ -124,8 +184,10 @@ void Streamer::loop() {
     bool was_on = false;
 
     while (running_) {
+        send_shots();
         if (!on_) {
             if (was_on) { ctl = quality_ctl(); prev_th.clear(); was_on = false; }
+            if (int th = thumb_.exchange(0)) send_thumb(th == 2);
             sleep_ms(200);                       // idle when nobody watches
             continue;
         }
@@ -141,7 +203,7 @@ void Streamer::loop() {
 
         int nw, nh;
         downscale(rgb, W, H, wmax, small, nw, nh);
-        thumb(small, nw, nh, th);
+        ::thumb(small, nw, nh, th);
         bool similar = diff_pct(th, prev_th) < sp::SKIP_DIFF_PCT;
         bool keepalive = (t0 - last_sent) >= sp::KEEPALIVE_MS;
         size_t backlog = backlog_();

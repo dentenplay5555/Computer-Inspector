@@ -3,14 +3,15 @@ rem Build and start Computer Inspector on Windows.
 rem
 rem   run.bat           build, start the server, open the dashboard in the browser
 rem   run.bat --agent   also start an agent on this computer (to test without other PCs)
-rem   run.bat --set-password   set a new teacher password before starting (asked first time anyway)
+rem   run.bat --set-password   set a new administrator password before starting (asked first time anyway)
 rem
 rem The server and agent open in their own windows; close them to stop.
-rem Builds with Ninja, so run it where a compiler is on PATH: MinGW g++, or the
-rem "x64 Native Tools Command Prompt for VS" for Visual Studio.
+rem Builds with Ninja and the compiler on PATH (MinGW g++, or cl). If there is none, Visual
+rem Studio or its Build Tools are looked up and loaded: they bring cl, CMake and Ninja.
 rem If layout.json exists here (seat map) and is newer, it is copied next to the server first.
 setlocal
 cd /d "%~dp0"
+set "HERE=%CD%"
 
 set "AGENT=0"
 set "SETPW=0"
@@ -21,7 +22,18 @@ shift
 goto args
 :argsdone
 
-where cmake >nul 2>nul || (echo CMake is not installed. Install it from cmake.org and run again. & exit /b 1)
+where cl >nul 2>nul && goto tools
+where g++ >nul 2>nul && goto tools
+set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+set "VS="
+if exist "%VSWHERE%" for /f "usebackq delims=" %%v in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%v"
+if not defined VS goto tools
+if not exist "%VS%\VC\Auxiliary\Build\vcvars64.bat" goto tools
+echo Using the compiler in %VS%
+call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
+cd /d "%HERE%"
+:tools
+where cmake >nul 2>nul || (echo CMake was not found. Install it from cmake.org, or the Visual Studio Build Tools with C++, and run again. & exit /b 1)
 where ninja >nul 2>nul || (echo Ninja is not installed. Install it with: winget install Ninja-build.Ninja  - or in MSYS2: pacman -S mingw-w64-ucrt-x86_64-ninja - then run again. & exit /b 1)
 
 rem Ninja instead of CMake's default generator (NMake / Visual Studio). A build\ folder set up
@@ -37,18 +49,18 @@ if exist build\CMakeCache.txt if /i not "%GEN%"=="Ninja" (
   if exist build\CMakeFiles rmdir /s /q build\CMakeFiles
 )
 if not exist build\build.ninja (
-  cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release || (echo CMake could not set up the build. If it found no C++ compiler: add MinGW g++ to PATH, or run this from the x64 Native Tools Command Prompt for VS. & exit /b 1)
+  cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release || (echo CMake could not set up the build. If it found no C++ compiler: add MinGW g++ to PATH, or install the Visual Studio Build Tools with "Desktop development with C++". & exit /b 1)
 )
-cmake --build build --target server agent || exit /b 1
+cmake --build build --target server agent guard || exit /b 1
 
 rem Ninja puts the .exe files in build\
 set "BIN=build"
 if not exist "%BIN%\server.exe" (echo server.exe not found after building. & exit /b 1)
-rem the teacher password: asked the first time (or with --set-password), typing is hidden
+rem the administrator password: asked the first time (or with --set-password), typing is hidden
 set "ASK=%SETPW%"
 if not exist "%BIN%\auth.json" set "ASK=1"
 if "%ASK%"=="1" (
-  if not exist "%BIN%\auth.json" echo No teacher password yet. It protects the dashboard; set it now.
+  if not exist "%BIN%\auth.json" echo No administrator password yet. It protects the dashboard; set it now.
   set "TRIES=0"
   goto askpw
 )

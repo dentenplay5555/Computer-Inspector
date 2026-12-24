@@ -59,7 +59,10 @@ def sign(key, msg):
 
 # ---------- websocket ----------
 class WS:
-    def __init__(self, host, port, path, pin, timeout=3):
+    binary = False                      # True: recv() gives binary frames too, as bytes
+    code = None                         # why the server closed it
+
+    def __init__(self, host, port, path, pin, timeout=3, headers=""):
         raw = socket.create_connection((host, port), timeout=timeout)
         s = TLS.wrap_socket(raw, server_hostname=host)
         if not pin_matches(pin, s.getpeercert(binary_form=True)):
@@ -67,7 +70,7 @@ class WS:
             raise Refused("The server's certificate does not match the pin (wrong pin, or not our server).")
         key = base64.b64encode(os.urandom(16)).decode()
         s.sendall((f"GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\n"
-                   f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+                   f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n{headers}\r\n").encode())
         resp = b""
         while b"\r\n\r\n" not in resp:
             chunk = s.recv(1024)
@@ -92,6 +95,9 @@ class WS:
     def send(self, text):
         self._send(0x1, text.encode())
 
+    def send_bin(self, data):
+        self._send(0x2, data)
+
     def _frame(self):
         """One complete frame from the buffer, or None."""
         b = self.buf
@@ -107,7 +113,14 @@ class WS:
         if len(b) < i + n:
             return None
         self.buf = b[i + n:]
-        return op, b[i:i + n]
+        data = b[i:i + n]
+        if op < 0x8:                    # the server sends long messages in parts
+            if op: self.part = [op, []]
+            self.part[1].append(data)
+            if not b[0] & 0x80:
+                return self._frame()
+            op, data = self.part[0], b"".join(self.part[1])
+        return op, data
 
     def recv(self, timeout=None):
         """Next text frame as a string; None when nothing arrived within timeout."""
@@ -117,7 +130,10 @@ class WS:
                 op, payload = f
                 if op == 0x9:
                     self._send(0xA, payload)           # pong
+                elif op == 0x2 and self.binary:
+                    return payload
                 elif op == 0x8:
+                    self.code = struct.unpack(">H", payload[:2])[0] if len(payload) >= 2 else 0
                     raise ConnectionError("server closed the connection")
                 elif op == 0x1:
                     return payload.decode()
@@ -171,7 +187,8 @@ def pin_norm(p):
 
 # ---------- one signed-in agent ----------
 class Agent:
-    def __init__(self, host, port, pin, aid, store, join_key):
+    def __init__(self, host, port, pin, aid, store, join_key, role=""):       # role: "helper"
+        self.role, self.sid = role, aid + ("#helper" if role else "")
         self.host, self.port, self.pin, self.aid, self.store, self.join_key = host, port, pin, aid, store, join_key
         self.ws = None
         self.rotations = 0
@@ -189,15 +206,15 @@ class Agent:
     def _join(self):
         if not self.join_key:
             raise Refused(f"{self.aid} has not joined and there is no join key (--join-key, or build/agents.json)")
-        self.ws.send(json.dumps({"type": "join", "id": self.aid,
-                                 "proof": sign(norm_join(self.join_key), f"ci-join|{self.nonce}|{self.aid}")}))
+        self.ws.send(json.dumps({"type": "join", "id": self.aid, "role": self.role,
+                                 "proof": sign(norm_join(self.join_key), f"ci-join|{self.nonce}|{self.sid}")}))
 
     def connect(self):
         self.ws = WS(self.host, self.port, "/agent", self.pin)
         self.nonce = self._wait({"hello"})["nonce"]
         key = self.store.get(self.aid)
         if key:
-            self.ws.send(json.dumps({"type": "auth", "id": self.aid, "sig": sign(key, f"ci-auth|{self.nonce}|{self.aid}")}))
+            self.ws.send(json.dumps({"type": "auth", "id": self.aid, "role": self.role, "sig": sign(key, f"ci-auth|{self.nonce}|{self.sid}")}))
         else:
             self._join()
         while True:
@@ -219,7 +236,7 @@ class Agent:
         if m.get("type") == "rekey":
             # save first, then confirm; until the server sees the confirmation it keeps the old key
             self.store.set(self.aid, m["key"])
-            self.ws.send(json.dumps({"type": "rekeyed", "sig": sign(m["key"], f"ci-rekey|{self.nonce}|{self.aid}")}))
+            self.ws.send(json.dumps({"type": "rekeyed", "sig": sign(m["key"], f"ci-rekey|{self.nonce}|{self.sid}")}))
             self.rotations += 1
 
     def poll(self):
