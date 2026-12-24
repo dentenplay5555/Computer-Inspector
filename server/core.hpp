@@ -15,6 +15,7 @@
 #include <vector>
 #include "netinfo.hpp"
 #include "history.hpp"
+#include "monitor.hpp"
 #include "tlscert.hpp"
 #include "agentkeys.hpp"
 #include "auth.hpp"
@@ -383,6 +384,7 @@ private:
   void load_crashes();
   inventory inv_;                            // its own lock
   std::map<std::string,int64_t> inv_ask_;    // when a computer was last asked by itself; guarded by mu_
+  monitor mon_; void mon_tick();
   comply comply_; wear wear_; topo topo_;                // their own locks
   nlohmann::json comply_json();              // every rule and which computers do not meet it. without mu_
   std::set<std::string> inv_now_;            // asked for by a person; guarded by mu_
