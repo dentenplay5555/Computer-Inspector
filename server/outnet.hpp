@@ -9,7 +9,7 @@
 #include <vector>
 
 namespace outnet {
-struct trust {bool any=false; std::string fp;};        // any: do not look. fp: this very certificate too (sha-256, hex)
+struct trust {bool any=false; std::string fp;};        // any: do not look. fp: this very certificate too (sha-256, hex, at least its first 32 digits)
 class line {                                           // one connection, with one time limit for everything on it
 public:
   line(int wait_ms); ~line();

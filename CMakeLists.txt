@@ -312,6 +312,7 @@ add_executable(server
   server/notify.cpp
   server/trends.cpp
   server/aiuse.cpp
+  server/api.cpp
   server/inventory.cpp
   server/software.cpp
   server/share.cpp
@@ -324,6 +325,17 @@ add_executable(server
   common/keys.cpp
   ${SERVER_PLATFORM}
 )
+# the command line for the api, and the server for ai agents
+add_executable(inspector cli/main.cpp cli/client.cpp cli/mcp.cpp server/outnet.cpp common/tlspin.cpp common/keys.cpp)
+target_link_libraries(inspector PRIVATE ${MBEDTLS_LIBS})
+target_include_directories(inspector PRIVATE ${CMAKE_SOURCE_DIR})
+target_compile_options(inspector PRIVATE ${WARN_FLAGS})
+if(WIN32)
+  target_link_libraries(inspector PRIVATE ws2_32 advapi32 crypt32 iphlpapi shell32)
+endif()
+if(MINGW)
+  target_link_options(inspector PRIVATE -static)
+endif()
 target_link_libraries(server PRIVATE ixwebsocket ${MBEDTLS_LIBS})
 target_include_directories(server PRIVATE ${CMAKE_SOURCE_DIR})
 target_compile_options(server PRIVATE ${WARN_FLAGS})
@@ -415,6 +427,7 @@ if (SERVER_GUI)
   server/notify.cpp
   server/trends.cpp
   server/aiuse.cpp
+  server/api.cpp
   server/inventory.cpp
   server/software.cpp
   server/share.cpp

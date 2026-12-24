@@ -189,7 +189,7 @@ bool line::tls(const std::string&host,const trust&t) {
   mbedtls_ssl_set_bio(&x.ssl,&x,in::out,in::inp,nullptr);
   int r;
   while ((r=mbedtls_ssl_handshake(&x.ssl))!=0) if (!x.wait(r)) {if (x.why.empty()) x.why=r==MBEDTLS_ERR_SSL_CONN_EOF||r==MBEDTLS_ERR_NET_CONN_RESET?"closed":"tls"; return false;}
-  if (!t.any&&(t.fp.empty()||t.fp!=fp())) {
+  if (!t.any&&(t.fp.size()<32||fp().compare(0,t.fp.size(),t.fp)!=0)) {
 #ifdef _WIN32
     x.why=win_check(mbedtls_ssl_get_peer_cert(&x.ssl),host);
 #else

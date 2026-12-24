@@ -445,7 +445,7 @@ bool core::start(std::string&err) {
   help_.open(exe_dir()+"/help.json"); inc_.open(exe_dir()+"/incidents.json");
   for (auto&i:help_.list(false)) for (auto&p:i.pcs) chat_.hand(p,true,i.at);     // still waiting after a restart
   lessons_.open(exe_dir()+"/lessons.json");
-  inv_.open(exe_dir()+"/inventory.json"); comply_.open(exe_dir()+"/comply.json"); wear_.open(exe_dir()+"/wear.json"); topo_.open(exe_dir()+"/topo.json"); mon_.open(exe_dir()); ai_.open(exe_dir()+"/aiuse.json"); note_.open(exe_dir());
+  inv_.open(exe_dir()+"/inventory.json"); comply_.open(exe_dir()+"/comply.json"); wear_.open(exe_dir()+"/wear.json"); topo_.open(exe_dir()+"/topo.json"); mon_.open(exe_dir()); api_keys_.open(exe_dir()+"/api.json"); ai_.open(exe_dir()+"/aiuse.json"); note_.open(exe_dir());
   sw_.open(std::filesystem::u8path(exe_dir()));
   load_crashes();
   // the report of a class session has what teachers did: "name (address)" in the log
@@ -589,7 +589,7 @@ void core::loop() {
     int64_t n=now_ms();
     watch_pcs(snp,n);
     for (int k=0;k<4;k++) inv_tick();
-    trend_.flush(n); ai_tick(); ai_.flush(n); mon_tick(); topo_tick(); topo_.flush(n); inv_.flush(n); sw_tick(); share_tick();
+    trend_.flush(n); ai_tick(); ai_.flush(n); api_keys_.flush(n); mon_tick(); topo_tick(); topo_.flush(n); inv_.flush(n); sw_tick(); share_tick();
     if (tick%60==0) {
       for (const auto&m:snp) if (std::string(status_of(m,n))!="offline") {
         wear::now_of x; x.disk=m.disk; const json&h=m.health;
@@ -763,7 +763,7 @@ void core::stop() {
   if (web_th_.joinable()) web_th_.join();
   {std::lock_guard<std::mutex> lock(web_mu_); web_.stop();}
   {std::lock_guard<std::mutex> lock(mu_); alerts_.clear();}
-  inv_.flush(now_ms(),true); wear_.save(true,now_ms()); topo_.flush(now_ms(),true); mon_.flush(now_ms(),true); note_.flush(); ai_.flush(now_ms(),true); trend_.flush(now_ms(),true);
+  inv_.flush(now_ms(),true); wear_.save(true,now_ms()); topo_.flush(now_ms(),true); mon_.flush(now_ms(),true); note_.flush(); ai_.flush(now_ms(),true); api_keys_.flush(now_ms(),true); trend_.flush(now_ms(),true);
   if (http_) {http_->stop(); http_.reset();}
   {std::lock_guard<std::mutex> lock(mu_); remote_.clear(); terms_.clear();}
   if (wsr_) {wsr_->stop(); wsr_.reset();}
@@ -3398,7 +3398,48 @@ static int role_for(bool post,const std::string&path) {
   auto it=m.find(path);
   return it==m.end()?ADMIN:it->second;
 }
-ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
+// a request with a key: looked up in the table of operations, checked, and handed on as the request the dashboard would make
+ix::HttpResponsePtr core::api_http(const ix::HttpRequestPtr&rq,const std::string&ip) {
+  auto say=[&](int code,const char*msg,const json&b){ix::WebSocketHttpHeaders h; h["Content-Type"]="application/json"; h["Cache-Control"]="no-store"; h["X-Content-Type-Options"]="nosniff"; return std::make_shared<ix::HttpResponse>(code,msg,ix::HttpErrorCode::Ok,h,b.dump(-1,' ',false,json::error_handler_t::replace));};
+  const int64_t now=now_ms(); api::keys::key k; std::string why; auto a=rq->headers.find("Authorization");
+  if (a==rq->headers.end()||a->second.compare(0,7,"Bearer ")!=0) return say(401,"Unauthorized",{{"error","needs a key: Authorization: Bearer ci_..."}});
+  if (!api_keys_.use(a->second.substr(7),ip,now,k,why)) {
+    if (why=="many") return say(429,"Too Many Requests",{{"error","too many requests"},{"retry_s",1}});
+    if (api_keys_.strike(ip,now)) auth_->audit(ip,why=="over"?"API key refused (its time is over)":"API key refused (not known)");
+    return say(401,"Unauthorized",{{"error",why=="over"?"the time of this key is over":"this key is not known"}});
+  }
+  const auto v=auth_->accounts(); if (std::none_of(v.begin(),v.end(),[&](const auto&x){return x.name==k.by&&x.on&&x.role==ADMIN;})) return say(403,"Forbidden",{{"error","the account that made this key is no longer an administrator"}});
+  const std::string path=rq->uri.substr(0,rq->uri.find('?')); const bool post=rq->method=="POST"; const std::string pre="/api/v1";
+  if (path==pre||path==pre+"/") {
+    json l=json::array(); for (auto&o:api::ops()) {const int need=role_for(!o.get(),o.path); if (need<=k.role&&o.k<=k.may) l.push_back(api::say(o,need));}
+    return say(200,"OK",{{"ok",true},{"key",k.name},{"role",role_name(k.role)},{"may",k.may==api::READ?"read":k.may==api::CHANGE?"change":"destroy"},{"operations",l}});
+  }
+  const api::op*o=api::find(path.substr(pre.size()+1)); if (!o) return say(404,"Not Found",{{"error","no such operation"}});
+  if (rq->method!=(o->k==api::READ?"GET":"POST")) return say(405,"Method Not Allowed",{{"error",std::string("use ")+(o->k==api::READ?"GET":"POST")}});
+  const int need=role_for(!o->get(),o->path);
+  const auth::who who{"API key "+k.name,k.role};
+  if (o->k>k.may||k.role<need) {
+    if (post) auth_->audit(who.name+" ("+ip+")",std::string("not allowed for this key: ")+o->name);
+    return say(403,"Forbidden",{{"error",o->k>k.may?(o->k==api::CHANGE?"this key can only read":"this key is not allowed to do what can destroy work"):std::string("needs the role ")+role_name(need)}});
+  }
+  json in=json::object();
+  if (post) {
+    if (rq->body.size()>256*1024) return say(413,"Payload Too Large",{{"error","too large"}});
+    in=rq->body.empty()?json::object():json::parse(rq->body,nullptr,false); if (!in.is_object()) return say(400,"Bad Request",{{"error","not a JSON object"}});
+  } else for (size_t p=rq->uri.find('?');p!=std::string::npos;) {
+    const size_t e=rq->uri.find('&',p+1); const std::string kv=rq->uri.substr(p+1,e==std::string::npos?e:e-p-1); p=e; if (kv.empty()) continue;
+    const size_t q=kv.find('='); std::string n,x; if (q==std::string::npos||!url_dec(kv.substr(0,q),n)||!url_dec(kv.substr(q+1),x)) return say(400,"Bad Request",{{"error","bad address"}});
+    const auto t=std::find_if(o->args.begin(),o->args.end(),[&](const api::arg&y){return n==y.name;}); if (t!=o->args.end()&&std::string(t->type)=="integer") {const json i=json::parse(x,nullptr,false); if (i.is_number_integer()) {in[n]=i; continue;}}
+    in[n]=x;
+  }
+  std::string to; json body; why=api::inner(*o,in,to,body); if (!why.empty()) return say(400,"Bad Request",{{"error",why}});
+  ix::WebSocketHttpHeaders h; h["Content-Type"]="application/json";
+  auto got=http(std::make_shared<ix::HttpRequest>(to,o->get()?"GET":"POST",rq->version,o->get()?std::string():body.dump(-1,' ',false,json::error_handler_t::replace),h),ip,&who);
+  if (got->statusCode!=200||!*o->take) return got;
+  json r=json::parse(got->body,nullptr,false); return say(200,"OK",{{"ok",true},{o->take,r.is_object()&&r.contains(o->take)?r[o->take]:json()}});
+}
+ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip,const auth::who*as) {
+  if (!as&&(rq->uri=="/api/v1"||rq->uri.compare(0,8,"/api/v1/")==0||rq->uri.compare(0,8,"/api/v1?")==0)) return api_http(rq,ip);
   ix::WebSocketHttpHeaders head;
   // the page may not be framed by other sites, and the browser must not guess types
   head["X-Frame-Options"]="DENY";
@@ -3416,8 +3457,8 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
   const std::string&u=rq->uri;
   const bool post=rq->method=="POST";
   int64_t now=now_ms();
-  std::string token=cookie_of(rq,ck);
-  const auth::who who=auth_->session(token,now);
+  const std::string token=as?std::string():cookie_of(rq,ck);
+  const auth::who who=as?*as:auth_->session(token,now);
   const bool in=(bool)who;
   const std::string by=who.name+" ("+ip+")";    // for the audit log
 
@@ -3560,6 +3601,24 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     json a=json::array();
     for (const auto&x:auth_->accounts()) a.push_back({{"name",x.name},{"role",role_name(x.role)},{"on",x.on},{"sessions",x.sessions}});
     return reply(200,"OK",{{"users",a}});
+  }
+  if (!post&&u=="/keys") {
+    json a=json::array(); for (auto&k:api_keys_.all()) a.push_back({{"id",k.id},{"name",k.name},{"by",k.by},{"role",role_name(k.role)},{"may",k.may},{"made",k.made},{"until",k.until},{"last",k.last},{"ip",k.ip}});
+    return reply(200,"OK",{{"ok",true},{"keys",a}});
+  }
+  if (post&&u=="/keys/delete") {
+    api::keys::key k; if (!api_keys_.drop(str("key"),k)) return reply(404,"Not Found",{{"error","unknown"}});
+    auth_->audit(by,"API key \""+k.name+"\" deleted"); return reply(200,"OK",{{"ok",true}});
+  }
+  if (post&&u=="/keys/add") {
+    // the administrator's own password again, like for an account
+    std::string why; int retry=0;
+    if (!auth_->verify(ip,who.name,str("mine"),why,retry)) {auth_->audit(by,"API key refused (wrong password)"); return why=="locked"?reply(429,"Too Many Requests",{{"error",why},{"retry_s",retry}}):reply(403,"Forbidden",{{"error","wrong"}});}
+    api::keys::key k; k.name=auth::clean_name(str("name")); k.role=role_of(str("role")); k.may=j.contains("may")&&j["may"].is_number_integer()?j["may"].get<int>():0; const int64_t days=j.contains("days")&&j["days"].is_number_integer()?j["days"].get<int64_t>():-1;
+    if (!k.role||k.may<api::READ||k.may>api::DESTROY||days<0||days>3650) return reply(400,"Bad Request",{{"error","needs \"role\", \"may\" and \"days\""}});
+    k.by=who.name; k.made=now; k.until=days?now+days*86400000:0; std::string t; why=api_keys_.add(k,t); if (!why.empty()) return reply(why=="cannot save"?500:400,"Error",{{"error",why}});
+    auth_->audit(by,"API key \""+k.name+"\" made ("+role_name(k.role)+", "+(k.may==api::READ?"only reads":k.may==api::CHANGE?"can change":"can change and destroy")+(days?", "+std::to_string(days)+" days":", no end")+")");
+    return reply(200,"OK",{{"ok",true},{"token",t},{"pin",pin()},{"ip",ipvfour().net_ip},{"port",http_port}});
   }
   if (post&&(u=="/users/add"||u=="/users/set"||u=="/users/delete")) {
     // the administrator's own password again: a browser left open must not be enough to make

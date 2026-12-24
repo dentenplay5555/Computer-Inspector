@@ -44,6 +44,8 @@ Roles: **T** teacher, **S** IT staff, **A** administrator. Systems: Windows, Lin
 | Messages from students | students write to the teacher, send files and raise a hand, from an icon in the notification area | Class activities, Overview | T S A | all |
 | Sound | volume, mute, and which output is used | Computers: Sound and devices | T S A | all |
 | Microphone, camera, USB storage | turned off until turned on again; USB storage S A only | Computers: Sound and devices | T S A | microphone: all (Linux, macOS: muted again when unmuted); camera and USB storage: Windows and Linux with the helper, not macOS |
+| API and command line | scripts read and control everything their key allows, with a role, a limit and an end for each key; `inspector` on the command line | Settings > API keys, docs/api.md | A makes keys | `inspector` runs on Windows, Linux, macOS |
+| AI agents (MCP) | an AI agent reads what its key allows; changes only when started for it, and the person is asked before anything that can lose work | `inspector mcp` | who has a key | Windows, Linux, macOS |
 | AI usage | tokens used by Claude Code, Codex, OpenCode, Gemini CLI, Qwen Code and Copilot CLI, by computer, person, model and day; counts only, no text | AI usage | S A | Windows, Linux, macOS |
 | Long-term history | processor, memory, disk, download and upload over 1 hour, 24 hours, 7, 30 and 90 days; average and highest, time connected, CSV | a computer's details | T S A | Windows, Linux, macOS |
 | Outside notifications | sends incidents to Telegram, Discord, email or a webhook; severity, quiet hours, reminders, retries, a message when it is over, test button | Settings > Outside notifications | A | the server: Windows, Linux, macOS |

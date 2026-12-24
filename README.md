@@ -49,6 +49,8 @@ Status: `[x]` done, `[ ]` planned. [FEATURES.md](FEATURES.md) has every feature 
 - [x] Messages and files from students to the teacher, and raised hands
 - [x] Drawing on a student's screen
 - [x] Polls: a question to the students, with the answers counted live
+- [x] A server for AI agents (MCP): only reads unless allowed more, and asks the person before anything that can lose work
+- [x] A documented API with keys, and `inspector`, a command line that uses it
 - [x] AI usage: tokens used by Claude Code, Codex, OpenCode, Gemini CLI, Qwen Code and Copilot CLI, by computer and day
 - [x] Long-term history of every computer: 1 hour, 24 hours, 7, 30 and 90 days
 - [x] Outside notifications: Telegram, Discord, email and webhooks, by severity, with quiet hours, reminders and retries
@@ -816,6 +818,59 @@ port each. This is not the network check of one computer, which asks from that c
 
 `monitors.json` and `monitors-past.json`. `GET /monitors`, `GET /monitor?id=`, `POST /monitor`, `/monitor/now` and
 `/monitor/delete`. Test: `tests/monitor_test.py`.
+
+### API and command line
+
+Scripts can use the server at `https://<server>:8081/api/v1` with a key from **Settings > API keys** (administrators).
+Each key has a role, the most it may do (only read, change, or also what can lose work), and an end.
+**[docs/api.md](docs/api.md)** has the rules and every operation.
+
+`inspector`, built with the rest, is the command line for it. It has no way in of its own: it can do what the key may do.
+
+```bash
+inspector login https://192.168.1.10:8081 --pin 40d9-e899-...
+```
+
+The dashboard shows the whole line when a key is made; the command then asks for the key and keeps both in `cli.json`
+in the user's settings folder, which only that user can read.
+
+| | |
+|---|---|
+| `inspector help` | what this key may do; `inspector help message` shows one operation |
+| `inspector computers` | a table; `--json` gives the whole answer |
+| `inspector history A-01 24h` | values in the order that `help` shows, or as `--name value` |
+| `inspector message --text "5 minutes left" A-01 A-02` | what is left over are computers; or `--group <ID>`, `--all` |
+| `inspector shutdown --all` | asks first; a script needs `--yes` |
+
+It ends with 0 when everything worked, 1 when something did not (also when only some computers did not), and 2 for wrong
+use. `CI_SERVER`, `CI_PIN` and `CI_KEY` replace the saved ones.
+
+The key is stored on the server only as a SHA-256 (`api.json`). All operations are in one table in `server/api.cpp`;
+the documentation, the command line and the tools for AI agents come from it. Test: `tests/api_test.py`.
+
+### AI agents (MCP)
+
+`inspector mcp` lets an AI agent, such as Claude Code, use the server through the Model Context Protocol. It runs on the
+computer of the person who uses the agent and has the same tools as the command line. Make a key for it, run
+`inspector login`, and then for example:
+
+```bash
+claude mcp add computer-inspector -- /path/to/inspector mcp
+```
+
+| Started with | The agent can |
+|---|---|
+| `inspector mcp` | only read |
+| `--allow-changes` | also send messages, lock screens, turn computers on, install programs and so on |
+| `--allow-destructive` | also shut down, restart, quit and uninstall programs, stop containers, run bookmarks and so on, **each time only after the person says yes** |
+
+- The key sets the limit as well: with a key that may only read, the other two do nothing. A read-only key is the safest choice.
+- For the last kind, the person sees in their client what would be done, with every value. The approval is good for that one call, for 5 minutes. A client that cannot ask gets the command for the person to run instead. There is no switch to skip this.
+- Tools are marked as reading or destructive, so that clients can ask by themselves too.
+- Names, messages and logs that students write reach the agent. It is told to treat them as data, but that is no guarantee: another reason to allow only what is needed.
+- What the agent reads goes to the company that runs its model: names of computers and users, programs, logs. Check that this is allowed before using it with students' computers.
+
+It speaks the revision 2026-07-28 and the older ones back to 2024-11-05, over stdin and stdout. Test: `tests/mcp_test.py`.
 
 ### AI usage
 

@@ -16,6 +16,7 @@
 #include "netinfo.hpp"
 #include "history.hpp"
 #include "aiuse.hpp"
+#include "api.hpp"
 #include "monitor.hpp"
 #include "notify.hpp"
 #include "tlscert.hpp"
@@ -240,7 +241,8 @@ private:
   std::map<const void*,conn> conns_;  // agent connections, guarded by mu_
   std::unique_ptr<agent_keys> keys_;  // agents.json; has its own lock
   std::unique_ptr<auth> auth_;        // auth.json, sessions, audit.log; has its own lock
-  ix::HttpResponsePtr http(ix::HttpRequestPtr rq,const std::string&ip);
+  ix::HttpResponsePtr http(ix::HttpRequestPtr rq,const std::string&ip,const auth::who*as=nullptr);   // as: who asks, when a key said so
+  ix::HttpResponsePtr api_http(const ix::HttpRequestPtr&rq,const std::string&ip); api::keys api_keys_;
   void loop();
 
   mutable std::mutex mu_;
