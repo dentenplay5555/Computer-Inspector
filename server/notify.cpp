@@ -181,7 +181,7 @@ void notifier::clear(const std::string&key,int64_t now) {
     auto c=ch_.find(k); if (c==ch_.end()) continue;
     // not told yet: then there is nothing to take back. one that is on its way right now counts as told
     auto&n=li_[k]; bool first=false;
-    if (!n.busy) for (auto m=n.q.begin();m!=n.q.end();) if (m->key==key) {first|=m->what=="new"; m=n.q.erase(m);} else ++m;
+    if (!n.busy) for (auto m=n.q.begin();m!=n.q.end();) {if (m->key==key) {first|=m->what=="new"; m=n.q.erase(m);} else ++m;}
     if (!first&&c->second.on&&c->second.over) put(c->second,{key,"over",i->second.e,i->second.lvl,0,now},now);
   }
   on_.erase(i); dirty_=true;
@@ -189,10 +189,10 @@ void notifier::clear(const std::string&key,int64_t now) {
 void notifier::taken(const std::string&key) {std::lock_guard<std::mutex> l(mu_); if (auto i=on_.find(key);i!=on_.end()&&!i->second.taken) {i->second.taken=true; dirty_=true;}}
 void notifier::tick(int64_t now) {
   std::lock_guard<std::mutex> l(mu_); if (dir_.empty()) return;
-  for (auto&[key,v]:on_) if (!v.taken) for (auto&[k,t]:v.told) {
+  for (auto&o:on_) if (const std::string&key=o.first;!o.second.taken) for (auto&[k,t]:o.second.told) {
     auto c=ch_.find(k); if (c==ch_.end()||!c->second.on||!c->second.remind||now-t<c->second.remind*60000ll) continue;
     const auto&q=li_[k].q; if (std::any_of(q.begin(),q.end(),[&](const msg&m){return m.key==key;})) continue;
-    put(c->second,{key,"again",v.e,v.lvl,0,0},now); t=now;
+    put(c->second,{key,"again",o.second.e,o.second.lvl,0,0},now); t=now;
   }
   for (auto&[k,x]:li_) if (!x.q.empty()&&!x.busy&&x.next<=now) {cv_.notify_all(); break;}
   if (dirty_) save_state();
@@ -200,9 +200,11 @@ void notifier::tick(int64_t now) {
 void notifier::flush() {std::lock_guard<std::mutex> l(mu_); if (dirty_&&!dir_.empty()) save_state();}
 void notifier::wrote(const std::string&c,const std::string&t,int n,const sent&s,int64_t now) {log_.push_front({now,c,t,s.why,n,s.ok}); if (log_.size()>LOG) log_.pop_back(); dirty_=true;}
 void notifier::work() {
-  std::unique_lock<std::mutex> l(mu_);
+  std::unique_lock<std::mutex> l(mu_); bool more=false;    // more: one was sent, so look at the others at once
   while (!end_) {
-    cv_.wait_for(l,std::chrono::seconds(1)); if (end_) return;
+    if (!more) cv_.wait_for(l,std::chrono::seconds(1));
+    if (end_) return;
+    more=false;
     for (size_t at=0;at<ch_.size()&&!end_;at++) {
       auto it=std::next(ch_.begin(),(long)at); const chan c=it->second; line&n=li_[c.id]; const int64_t now=clock_ms();
       if (!c.on||n.next>now) continue;
@@ -218,7 +220,7 @@ void notifier::work() {
       } else w.next=t+1000ll*(s.after?s.after:WAIT[std::min(w.tries-1,4)]);
       w.why=s.ok?"":s.why; if (s.ok) w.ok=t; dirty_=true;
       if (s.ok||!again||w.tries==1) wrote(c.name,title,(int)v.size(),s,t);
-      break;                                               // the map may have changed
+      more=true; break;                                    // the map may have changed
     }
   }
 }
@@ -261,7 +263,7 @@ std::string notifier::set(chan c,bool keep,std::string&id) {
   const bool fresh=c.id.empty(); if (!fresh&&!ch_.count(c.id)) return "unknown"; if (fresh&&ch_.size()>=MOST) return "full";
   if (c.name.empty()||c.name.size()>200) return "name";
   if ((c.lang!="th"&&c.lang!="en")||c.least<1||c.least>3||c.remind<0||c.remind>10080||(c.remind&&c.remind<5)||c.from<-1||c.from>1439||c.to<-1||c.to>1439||(c.from<0)!=(c.to<0)) return "bad value";
-  for (auto i=c.set.begin();i!=c.set.end();) if (!h->second.count(i->first)) i=c.set.erase(i); else {if (i->second.size()>2000) return "too long"; for (unsigned char x:i->second) if (x<0x20||x==0x7f) return "bad value"; ++i;}
+  for (auto i=c.set.begin();i!=c.set.end();) if (!h->second.count(i->first)) {i=c.set.erase(i);} else {if (i->second.size()>2000) return "too long"; for (unsigned char x:i->second) if (x<0x20||x==0x7f) return "bad value"; ++i;}
   auto&s=c.set;
   if (!fresh) {
     const chan&o=ch_[c.id]; if (o.kind!=c.kind) return "kind"; auto was=[&](const char*k){auto i=o.set.find(k); return i==o.set.end()?std::string():i->second;};
@@ -295,7 +297,7 @@ bool notifier::drop(const std::string&id,std::string&name) {
 json notifier::list() const {
   std::lock_guard<std::mutex> l(mu_); json a=json::array(),lv=json::object(),g=json::array();
   for (auto&[k,c]:ch_) {
-    json s=json::object(); for (auto&[n,v]:c.set) if (secret(n)) s["has_"+n]=!v.empty(); else s[n]=v;
+    json s=json::object(); for (auto&[n,v]:c.set) {if (secret(n)) s["has_"+n]=!v.empty(); else s[n]=v;}
     json x={{"id",c.id},{"name",c.name},{"kind",c.kind},{"lang",c.lang},{"on",c.on},{"over",c.over},{"wake",c.wake},{"least",c.least},{"remind",c.remind},{"from",c.from},{"to",c.to},{"set",s},{"waiting",0},{"why",""},{"ok",0}};
     if (auto i=li_.find(k);i!=li_.end()) {x["waiting"]=i->second.q.size(); x["why"]=i->second.why; x["ok"]=i->second.ok; x["next"]=i->second.next;}
     a.push_back(x);
