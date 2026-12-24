@@ -1264,21 +1264,42 @@ and Linux with one service of its own.
 
 ### Docker
 
-**Docker** in a computer's details shows its containers, images, volumes and networks. Containers are grouped by Compose
-project, with their state, processor, memory and network use (every 5 seconds while the window is open), and can be started,
-stopped and restarted. **Log** shows the last 200 to 5,000 lines, keeps updating, and can be downloaded.
+**Docker** in the sidebar shows the containers of every computer that has Docker, each computer in a section of its own, grouped by
+Compose project, with state, processor, memory and network use. **Details** there, or **Docker** in a computer's details, also shows its
+images, volumes and networks.
 
-- Administrators only, and the computer needs the **helper** (see "Remote terminal"). The button appears once the helper finds Docker;
-  it looks every 30 seconds.
+- **Containers:** start, stop, restart, read the log (200 to 5,000 lines, kept up to date, can be downloaded) and delete. Volumes, where
+  the data is, stay unless the box in the question is ticked; one that another container uses always stays.
+- **New container:** image, name, ports, volumes or folders, environment variables, command, limits for memory and processor, and when it
+  starts again by itself. An image that is missing is downloaded first. When it cannot start, nothing is left behind.
+- **Compose project:** paste or choose a `compose.yaml`. The same project name again changes the project to the new file; **Take down**
+  deletes its containers. The computer needs Docker Compose, in a place that only administrators can change.
+- **Download image:** and delete the ones that no container uses, under **Details**.
+- All of these work on one computer, a group or every computer with Docker. 10 computers work at a time. **Recent actions** shows how far
+  each one is, and why one did not work. It is empty after the server restarts.
+
+What to know:
+
+- Administrators only: who can make containers controls that computer. It needs the **helper** (see "Remote terminal"), which looks for
+  Docker every 30 seconds.
+- **Asks first:** full control (`privileged`), the computer's network, its folders, devices and further rights, a Compose port that is open
+  to the network, and a project that was made elsewhere. The helper checks this itself, also for requests through the API, and names
+  each one. It is there to prevent mistakes, not to hold an administrator back.
+- **Ports** of a new container are open only to the computer itself, unless the box is ticked. A Compose file decides for itself.
+- **Passwords:** environment variables and Compose files are never shown again and are in no log. The files are kept beside the helper
+  (`compose/<project>/compose.yaml`), readable only by administrators, until the project is taken down.
 - The helper talks to Docker's own API on its local socket (`/var/run/docker.sock`, `\\.\pipe\docker_engine`), or to Podman's when
-  `podman.socket` runs as root. It starts no program, opens no port, and there is nothing to set up in Docker.
-- A container's environment is never sent, as passwords are often in it. A log can hold secrets of its own.
-- Log lines: who looked at the containers or a container's log (once in 10 minutes), and every start, stop and restart.
+  `podman.socket` runs as root. The only program it starts is `docker-compose`.
+- Images come from public registries. Docker Hub limits downloads per address, which a whole room can reach. There is no login for
+  private ones.
+- Log lines: who looked (once in 10 minutes), and each start, stop, restart, creation, download and deletion, with what was allowed.
 - Docker Desktop on macOS runs only while its user is signed in, and "Allow the default Docker socket" has to be on.
-- Nothing can be created or deleted here.
 
-`POST /docker` `{"id"}`, `/docker/stats` `{"id"}`, `/docker/log` `{"id", "container", "lines"}` and `/docker/do`
-`{"id", "container", "what"}` (`start`, `stop`, `restart`). `python3 tests/docker_test.py` tests it with a stand-in for the engine.
+`POST /docker` `{"id", "brief"?}`, `/docker/stats` `{"id"}`, `/docker/log` `{"id", "container", "lines"}`, `/docker/do` `{"id", "container",
+"what", "volumes"?}` (`start`, `stop`, `restart`, `remove`), `/docker/image/delete` `{"id", "image"}`, `/docker/make` `{"kind", "id" | "ids" |
+"group" | "all", ...}` (`run`, `pull`, `up`, `down`; the fields are in [docs/api.md](docs/api.md)), `/docker/jobs` and `/docker/jobs/stop`
+`{"job"}`. `tests/docker_test.py` and `tests/docker_make_test.py` use a stand-in for the engine; `tests/docker_real.py` and
+`tests/docker_make_real.py` a real one.
 
 ### File manager
 

@@ -81,7 +81,8 @@ Roles: **T** teacher, **S** IT staff, **A** administrator. Systems: Windows, Lin
 | File manager | look at, fetch, upload, rename, move and delete files | a computer > Files | S (the student's rights), A (all) | all |
 | Programs | launch and quit programs | a computer > Programs | A | all |
 | Services | list, start, stop, restart, and how they start | a computer > Services | A | all |
-| Docker | containers by Compose project with live use and logs; start, stop, restart; images, volumes, networks | a computer > Docker | A | all, with the helper |
+| Docker | containers of every computer, by computer and Compose project, with live use and logs; start, stop, restart, delete; images, volumes, networks | Docker | A | all, with the helper |
+| New containers and Compose projects | create containers, start or take down Compose projects and download images, on one or many computers; asks before risky options | Docker | A | all, with the helper; tested with real Docker on Linux |
 | Remote terminal | terminals on the computer as an account you choose; they keep running when the window is closed, with tabs, names and download | a computer > Terminal | A | all (needs the helper) |
 
 ## Safety and accounts

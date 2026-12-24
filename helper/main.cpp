@@ -8,6 +8,7 @@
 #include "service.hpp"
 #include "install.hpp"
 #include "docker.hpp"
+#include "docker_make.hpp"
 #include "periph.hpp"
 #include "agent/json.hpp"
 #include "agent/keystore.hpp"
@@ -118,6 +119,7 @@ static void work() {
     [&ws](const std::string&f,const std::string&why,const std::string&name){ws.send(dump({{"type","file_done"},{"f",f},{"ok",why.empty()},{"why",why},{"name",name}}));});
   Installer inst([&ws](const std::string&job,uint64_t at){ws.send(dump({{"type","sw_get"},{"job",job},{"at",at}}));},
     [&ws](const std::string&job,const std::string&why,const std::string&note){ws.send(dump({{"type","sw_done"},{"job",job},{"ok",why.empty()},{"why",why},{"note",note}}));});
+  DockerMaker maker([&ws](const json&m){ws.send(dump(m));});
   std::string nonce; std::atomic<bool> authed{false},docked{false};
   const auto on_msg=[&](const ix::WebSocketMessagePtr&msg){
     if (msg->type==ix::WebSocketMessageType::Close||msg->type==ix::WebSocketMessageType::Error) {
@@ -158,10 +160,10 @@ static void work() {
       std::error_code ec; std::filesystem::remove(joinfile,ec);
       authed=true;
       std::cout<<"Signed in as the helper of "<<id<<std::endl;
-      json can={{"type","can"},{"files",true},{"services",true},{"install",true},{"periph",true},{"terms",true},{"docker",docked=docker_here()},{"build",{{"sha",updater.sha()},{"os",CI_OS},{"arch",CI_ARCH},{"why",updater.cannot()}}}};
+      json can={{"type","can"},{"files",true},{"services",true},{"install",true},{"periph",true},{"terms",true},{"docker",docked=docker_here()},{"docker_make",true},{"build",{{"sha",updater.sha()},{"os",CI_OS},{"arch",CI_ARCH},{"why",updater.cannot()}}}};
       if (const std::string a=Updater::sha_of(agent_file());!a.empty()) can["agent"]=a;
       if (!updater.failed().empty()) {can["update_failed"]=updater.failed(); updater.told();}
-      ws.send(dump(can));
+      ws.send(dump(can)); maker.known();
     } else if (type=="rekey") {
       const stored_key nk{pin,id,str("key")};
       if (nk.key.empty()||!save_key(keyfile,nk)) return;
@@ -188,6 +190,7 @@ static void work() {
       std::cout<<"Devices: camera "<<(on("cam")?"on":"off")<<", microphone "<<(on("mic")?"on":"off")<<", USB storage "<<(on("usb")?"on":"off")<<std::endl;
       r["type"]="periph_state"; ws.send(dump(r));
     }
+    else if (type=="docker_make") maker.push(m);
     else if (type=="fs") {if (m.contains("n")&&m["n"].is_number_unsigned()) filer.push(m);}
     else if (type=="files") {
       std::vector<Receiver::offer> v;

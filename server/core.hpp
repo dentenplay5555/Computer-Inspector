@@ -38,6 +38,7 @@
 #include "wear.hpp"
 #include "lesson.hpp"
 #include "inventory.hpp"
+#include "dockjobs.hpp"
 #include "software.hpp"
 #include "common/stream_proto.hpp"
 #include "common/remote_proto.hpp"
@@ -237,7 +238,7 @@ private:
   void send_stream(const std::string&id,bool on,int fps,int q,int w);  // call without mu_
   // tries: sign-in attempts on this connection; one that has not signed in after 10 s is closed
   struct prog {std::string sha,os,arch,why;};   // a program that can be updated. why: what is in the way
-  struct conn {bool show=false,look=false,sw=false; std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false,svc=false,docker=false,terms=false; prog self; std::string side; bool desk=false,poll=false,work=false,shot=false,periph=false,topo=false,ai=false,focus=false; int64_t ask_at=0; int asks=0; bool autostart=false;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager. svc: a helper that knows the services
+  struct conn {bool show=false,look=false,sw=false; std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false,svc=false,docker=false,dmake=false,terms=false; prog self; std::string side; bool desk=false,poll=false,work=false,shot=false,periph=false,topo=false,ai=false,focus=false; int64_t ask_at=0; int asks=0; bool autostart=false;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager. svc: a helper that knows the services
   std::map<const void*,conn> conns_;  // agent connections, guarded by mu_
   std::unique_ptr<agent_keys> keys_;  // agents.json; has its own lock
   std::unique_ptr<auth> auth_;        // auth.json, sessions, audit.log; has its own lock
@@ -396,6 +397,7 @@ private:
   comply comply_; wear wear_; topo topo_;                // their own locks
   nlohmann::json comply_json();              // every rule and which computers do not meet it. without mu_
   std::set<std::string> inv_now_;            // asked for by a person; guarded by mu_
+  dockjobs dock_; void dock_tick(); void dock_ended(const dockjobs::end&e);
   software sw_;
   void sw_tick(); void sw_ended(const software::end&e);
   std::map<std::string,int64_t> topo_ask_;   // when a computer was last asked for its place in the network; 0: ask now

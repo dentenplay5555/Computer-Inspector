@@ -1,4 +1,5 @@
 #include "docker.hpp"
+#include "docker_make.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -21,11 +22,11 @@
 using json=nlohmann::json;
 using ms=std::chrono::milliseconds;
 using sclock=std::chrono::steady_clock;
+using namespace dk;
 
 namespace {
 constexpr size_t MAX=16*1024*1024;           // an answer
 constexpr size_t MAX_LOG=512*1024;           // of a log, from its end
-struct ans {int st=0; std::string body,why;};
 
 // ---- one request, one connection, read until the other side closes it
 #ifdef _WIN32
@@ -34,7 +35,7 @@ const wchar_t*place() {
   for (auto p:PIPES) if (WaitNamedPipeW(p,1)||GetLastError()==ERROR_SEM_TIMEOUT) return p;
   return nullptr;
 }
-std::string talk(const std::string&req,std::string&got,int wait) {
+std::string talk(const std::string&req,std::string&got,int wait,const eater&eat,const std::atomic<bool>*stop) {
   const wchar_t*p=place();
   for (int i=0;i<6&&!p;i++) {Sleep(60); p=place();}    // between two connections there may be none for a moment
   if (!p) return "no docker";
@@ -51,14 +52,15 @@ std::string talk(const std::string&req,std::string&got,int wait) {
   auto io=[&](bool out,char*b,DWORD n,DWORD&did,bool&late){
     OVERLAPPED o{}; o.hEvent=ev; ResetEvent(ev); did=0;
     if (!(out?WriteFile(h,b,n,nullptr,&o):ReadFile(h,b,n,nullptr,&o))&&GetLastError()!=ERROR_IO_PENDING) return false;
-    const auto left=std::chrono::duration_cast<ms>(end-sclock::now()).count();
-    if (WaitForSingleObject(ev,left>0?(DWORD)left:0)!=WAIT_OBJECT_0) {CancelIoEx(h,&o); GetOverlappedResult(h,&o,&did,TRUE); late=true; return false;}
+    DWORD w=WAIT_TIMEOUT;
+    do {const auto left=std::chrono::duration_cast<ms>(end-sclock::now()).count(); w=WaitForSingleObject(ev,left>0?(DWORD)std::min<long long>(left,300):0);} while (w==WAIT_TIMEOUT&&sclock::now()<end&&!(stop&&*stop));
+    if (w!=WAIT_OBJECT_0) {CancelIoEx(h,&o); GetOverlappedResult(h,&o,&did,TRUE); late=true; return false;}
     return GetOverlappedResult(h,&o,&did,FALSE)&&did>0;
   };
   bool late=false; DWORD n=0; std::vector<char> b(65536);
   std::string r=req;
   bool ok=io(true,&r[0],(DWORD)r.size(),n,late)&&n==r.size();
-  if (ok) while (got.size()<MAX&&io(false,b.data(),(DWORD)b.size(),n,late)) got.append(b.data(),n);
+  if (ok) while (got.size()<MAX&&io(false,b.data(),(DWORD)b.size(),n,late)) {got.append(b.data(),n); if (eat) eat(got);}
   CloseHandle(h); CloseHandle(ev);
   return late?"it does not answer":ok?"":"it does not answer";
 }
@@ -71,7 +73,7 @@ std::string place() {
   for (auto&p:v) {struct stat s{}; if (stat(p.c_str(),&s)==0&&S_ISSOCK(s.st_mode)) return p;}
   return "";
 }
-std::string talk(const std::string&req,std::string&got,int wait) {
+std::string talk(const std::string&req,std::string&got,int wait,const eater&eat,const std::atomic<bool>*stop) {
   const std::string p=place();
   sockaddr_un a{}; a.sun_family=AF_UNIX;
   if (p.empty()) return "no docker";
@@ -84,9 +86,9 @@ std::string talk(const std::string&req,std::string&got,int wait) {
   auto ready=[&](short what){
     while (true) {
       const auto left=std::chrono::duration_cast<ms>(end-sclock::now()).count();
-      if (left<=0) return false;
+      if (left<=0||(stop&&*stop)) return false;
       pollfd f{s,what,0};
-      const int r=poll(&f,1,(int)left);
+      const int r=poll(&f,1,(int)std::min<long long>(left,300));
       if (r>0) return true;
       if (r<0&&errno!=EINTR) return false;
     }
@@ -103,7 +105,7 @@ std::string talk(const std::string&req,std::string&got,int wait) {
     const ssize_t n=read(s,b,sizeof b);
     if (n<0&&errno==EINTR) continue;
     if (n<=0) break;
-    got.append(b,(size_t)n);
+    got.append(b,(size_t)n); if (eat) eat(got);
   }
   close(s);
   return why;
@@ -111,9 +113,13 @@ std::string talk(const std::string&req,std::string&got,int wait) {
 #endif
 
 std::string low(std::string s) {for (char&c:s) if (c>='A'&&c<='Z') c+=32; return s;}
-ans ask(const char*how,const std::string&path,int wait=8000) {
+std::string cut(std::string s,size_t n) {return s.size()>n?s.substr(0,n):s;}
+}
+namespace dk {
+ans ask(const char*how,const std::string&path,int wait,const std::string&body,const eater&eat,const std::atomic<bool>*stop) {
   std::string got; ans a;
-  a.why=talk(std::string(how)+" "+path+" HTTP/1.1\r\nHost: docker\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",got,wait);
+  // 1.0 when it is read as it comes: then it is not in chunks
+  a.why=talk(std::string(how)+" "+path+(eat?" HTTP/1.0":" HTTP/1.1")+"\r\nHost: docker\r\nConnection: close\r\n"+(body.empty()?"":"Content-Type: application/json\r\n")+"Content-Length: "+std::to_string(body.size())+"\r\n\r\n"+body,got,wait,eat,stop);
   if (!a.why.empty()) return a;
   const size_t e=got.find("\r\n\r\n");
   if (e==std::string::npos||got.compare(0,5,"HTTP/")!=0||got.size()<12) {a.why="it does not answer"; return a;}
@@ -128,8 +134,8 @@ ans ask(const char*how,const std::string&path,int wait=8000) {
   }
   if (a.st>=400) {
     const json j=json::parse(a.body,nullptr,false);
-    a.why=j.is_object()&&j.contains("message")&&j["message"].is_string()?j["message"].get<std::string>().substr(0,180):"error "+std::to_string(a.st);
-    if (a.st==404) a.why="unknown container";
+    a.why=j.is_object()&&j.contains("message")&&j["message"].is_string()?cut(j["message"].get<std::string>(),300):"error "+std::to_string(a.st);
+    if (a.st==404&&path.rfind("/containers/",0)==0&&path.rfind("/containers/create",0)!=0) a.why="unknown container";
   }
   return a;
 }
@@ -141,25 +147,44 @@ json at(const json&j,std::initializer_list<const char*> k) {
 }
 std::string str(const json&j) {return j.is_string()?j.get<std::string>():"";}
 double num(const json&j) {return j.is_number()?j.get<double>():0;}
-std::string cut(std::string s,size_t n) {return s.size()>n?s.substr(0,n):s;}
+std::string enc(const std::string&s) {
+  static const char*H="0123456789ABCDEF"; std::string o;
+  for (unsigned char c:s) if ((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='-'||c=='_'||c=='.') o+=(char)c; else {o+='%'; o+=H[c>>4]; o+=H[c&15];}
+  return o;
+}
+std::string sock() {
+#ifdef _WIN32
+  return "npipe:////./pipe/docker_engine";
+#else
+  return "unix://"+place();
+#endif
+}
+bool good_id(const std::string&s) {return s.size()>=12&&s.size()<=64&&s.find_first_not_of("0123456789abcdef")==std::string::npos;}
+// a name with its tag or digest, or an id. never "..": it goes into a path
+bool good_image(const std::string&s) {
+  if (s.empty()||s.size()>255||!((s[0]>='a'&&s[0]<='z')||(s[0]>='A'&&s[0]<='Z')||(s[0]>='0'&&s[0]<='9'))||s.find("..")!=std::string::npos||s.find("//")!=std::string::npos) return false;
+  for (char c:s) if (!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||(c&&std::strchr("._-/:@",c)))) return false;
+  return true;
+}
+}
+namespace {
 std::string name_of(const json&c) {
   const json n=at(c,{"Names"});
   std::string s=n.is_array()&&!n.empty()?str(n[0]):"";
   return s.empty()?str(at(c,{"Id"})).substr(0,12):s[0]=='/'?s.substr(1):s;
 }
-bool good_id(const std::string&s) {return s.size()>=12&&s.size()<=64&&s.find_first_not_of("0123456789abcdef")==std::string::npos;}
 json no(const std::string&w) {return {{"ok",false},{"why",w}};}
 
-json lists() {
+json lists(bool brief) {
   const ans c=ask("GET","/containers/json?all=1",15000);
   if (!c.why.empty()) return no(c.why);
   const json cs=json::parse(c.body,nullptr,false);
   if (!cs.is_array()) return no("it does not answer");
-  json r={{"ok",true},{"containers",json::array()},{"images",json::array()},{"volumes",json::array()},{"networks",json::array()}};
+  json r={{"ok",true},{"make",true},{"compose",compose_here()},{"containers",json::array()},{"images",json::array()},{"volumes",json::array()},{"networks",json::array()}};
   std::map<std::string,int> vol,net,img;     // used by how many containers
   for (auto&x:cs) {
     if (!x.is_object()||r["containers"].size()>=500) continue;
-    json ports=json::array(),nets=json::array();
+    json ports=json::array(),nets=json::array(),vs=json::array();
     std::map<std::string,int> once;
     if (const json p=at(x,{"Ports"});p.is_array()) for (auto&q:p) {
       const int in=(int)num(at(q,{"PrivatePort"})),out=(int)num(at(q,{"PublicPort"}));
@@ -167,12 +192,14 @@ json lists() {
       if (in&&!once[s]++&&ports.size()<20) ports.push_back(s);          // docker lists ipv4 and ipv6 apart
     }
     if (const json n=at(x,{"NetworkSettings","Networks"});n.is_object()) for (auto&[k,v]:n.items()) {net[k]++; if (nets.size()<20) nets.push_back(k);}
-    if (const json m=at(x,{"Mounts"});m.is_array()) for (auto&q:m) if (str(at(q,{"Type"}))=="volume") vol[str(at(q,{"Name"}))]++;
+    if (const json m=at(x,{"Mounts"});m.is_array()) for (auto&q:m) if (str(at(q,{"Type"}))=="volume") {const std::string v=str(at(q,{"Name"})); vol[v]++; if (vs.size()<20) vs.push_back(cut(v,200));}
     img[str(at(x,{"ImageID"}))]++;
     r["containers"].push_back({{"id",str(at(x,{"Id"}))},{"name",cut(name_of(x),200)},{"image",cut(str(at(x,{"Image"})),200)},{"state",str(at(x,{"State"}))},{"status",cut(str(at(x,{"Status"})),100)},
-      {"at",num(at(x,{"Created"}))},{"ports",ports},{"nets",nets},{"project",cut(str(at(x,{"Labels","com.docker.compose.project"})),200)},{"service",cut(str(at(x,{"Labels","com.docker.compose.service"})),200)}});
+      {"at",num(at(x,{"Created"}))},{"ports",ports},{"nets",nets},{"vols",vs},{"project",cut(str(at(x,{"Labels","com.docker.compose.project"})),200)},{"service",cut(str(at(x,{"Labels","com.docker.compose.service"})),200)}});
   }
   auto get=[](const char*p){const ans a=ask("GET",p,15000); return a.why.empty()?json::parse(a.body,nullptr,false):json();};
+  r["version"]=cut(str(at(get("/version"),{"Version"})),60);
+  if (brief) {for (auto k:{"images","volumes","networks"}) r.erase(k); return r;}
   if (const json v=get("/images/json");v.is_array()) for (auto&x:v) {
     if (!x.is_object()||r["images"].size()>=500) continue;
     json tags=json::array();
@@ -189,7 +216,6 @@ json lists() {
     if (const json c2=at(x,{"IPAM","Config"});c2.is_array()) for (auto&q:c2) if (const std::string s=str(at(q,{"Subnet"}));!s.empty()&&sub.size()<5) sub.push_back(s);
     r["networks"].push_back({{"name",cut(n,200)},{"driver",str(at(x,{"Driver"}))},{"scope",str(at(x,{"Scope"}))},{"subnets",sub},{"inside",at(x,{"Internal"})==true},{"used",net[n]}});
   }
-  r["version"]=cut(str(at(get("/version"),{"Version"})),60);
   return r;
 }
 
@@ -247,6 +273,20 @@ json logs(const std::string&id,int lines) {
   if (more) {t=t.substr(t.size()-MAX_LOG); const size_t nl=t.find('\n'); if (nl!=std::string::npos) t=t.substr(nl+1);}
   return {{"ok",true},{"log",t},{"cut",more}};
 }
+// volumes: its data too. one that another container uses stays, and is named in the answer
+json remove_one(const std::string&id,bool volumes) {
+  std::vector<std::string> v;
+  if (volumes) {
+    const ans i=ask("GET","/containers/"+id+"/json"); if (!i.why.empty()) return no(i.why);
+    if (const json m=at(json::parse(i.body,nullptr,false),{"Mounts"});m.is_array()) for (auto&q:m) if (str(at(q,{"Type"}))=="volume") v.push_back(str(at(q,{"Name"})));
+  }
+  const ans a=ask("DELETE","/containers/"+id+"?force=1"+(volumes?"&v=1":""),40000);
+  std::cout<<"Container "<<id.substr(0,12)<<": deleted"<<(a.why.empty()?"":": did not work: "+a.why)<<std::endl;
+  if (!a.why.empty()) return no(a.why);
+  json kept=json::array();
+  for (auto&n:v) if (!n.empty()) if (const ans x=ask("DELETE","/volumes/"+enc(n),20000);!x.why.empty()&&x.st!=404) kept.push_back(n);
+  return {{"ok",true},{"kept",kept}};
+}
 }
 
 bool docker_here() {
@@ -257,11 +297,18 @@ bool docker_here() {
 #endif
 }
 json docker_op(const std::string&op,const json&m) {
-  if (op=="docker") return lists();
+  if (op=="docker") return lists(at(m,{"brief"})==true);
   if (op=="docker_stats") return stats();
+  if (op=="docker_image") {
+    // docker refuses while a container uses it
+    const std::string i=str(at(m,{"image"})); if (!good_image(i)) return no("unknown image");
+    const ans a=ask("DELETE","/images/"+i,60000); std::cout<<"Image "<<i<<" removed"<<(a.why.empty()?"":": did not work: "+a.why)<<std::endl;
+    return a.why.empty()?json{{"ok",true}}:no(a.st==404?"unknown image":a.why);
+  }
   const std::string id=str(at(m,{"c"})),what=str(at(m,{"what"}));
   if (!good_id(id)) return no("unknown container");
   if (op=="docker_log") return logs(id,(int)num(at(m,{"lines"})));
+  if (op=="docker_do"&&what=="remove") return remove_one(id,at(m,{"volumes"})==true);
   if (op!="docker_do"||(what!="start"&&what!="stop"&&what!="restart")) return no("unknown action");
   // 10 seconds to end by itself, as docker does without being told
   const ans a=ask("POST","/containers/"+id+"/"+what+(what=="start"?"":"?t=10"),40000);
