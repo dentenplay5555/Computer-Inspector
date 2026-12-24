@@ -1105,6 +1105,24 @@ The dashboard uses `POST /services` with `{"id"}` and `POST /service` with `{"id
 `what` is `start`, `stop`, `restart`, `auto`, `manual` or `off`. `python3 tests/services_test.py` tests it on macOS
 and Linux with one service of its own.
 
+### Docker
+
+**Docker** in a computer's details shows its containers, images, volumes and networks. Containers are grouped by Compose
+project, with their state, processor, memory and network use (every 5 seconds while the window is open), and can be started,
+stopped and restarted. **Log** shows the last 200 to 5,000 lines, keeps updating, and can be downloaded.
+
+- Administrators only, and the computer needs the **helper** (see "Remote terminal"). The button appears once the helper finds Docker;
+  it looks every 30 seconds.
+- The helper talks to Docker's own API on its local socket (`/var/run/docker.sock`, `\\.\pipe\docker_engine`), or to Podman's when
+  `podman.socket` runs as root. It starts no program, opens no port, and there is nothing to set up in Docker.
+- A container's environment is never sent, as passwords are often in it. A log can hold secrets of its own.
+- Log lines: who looked at the containers or a container's log (once in 10 minutes), and every start, stop and restart.
+- Docker Desktop on macOS runs only while its user is signed in, and "Allow the default Docker socket" has to be on.
+- Nothing can be created or deleted here.
+
+`POST /docker` `{"id"}`, `/docker/stats` `{"id"}`, `/docker/log` `{"id", "container", "lines"}` and `/docker/do`
+`{"id", "container", "what"}` (`start`, `stop`, `restart`). `python3 tests/docker_test.py` tests it with a stand-in for the engine.
+
 ### File manager
 
 **Files** in a computer's details opens its folders: go through them, download, upload (or drop files on the

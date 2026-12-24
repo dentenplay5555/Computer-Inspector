@@ -415,3 +415,10 @@ on Linux (Hyprland, XWayland) and on macOS (there the question was seen, but its
 - [ ] macOS: both buttons of the question
 - [ ] A whole class over Wi-Fi: how many pictures arrive
 - [ ] GNOME and KDE
+
+## Docker
+
+Done (2026-12-24): `tests/docker_test.py` on macOS and Linux with a stand-in for the engine; the named pipe on Windows with another
+stand-in. No computer here had Docker.
+
+- [ ] A real engine on Linux, with a Compose project; Docker Desktop on Windows and on macOS; Podman

@@ -7,6 +7,7 @@
 #include "term.hpp"
 #include "service.hpp"
 #include "install.hpp"
+#include "docker.hpp"
 #include "periph.hpp"
 #include "agent/json.hpp"
 #include "agent/keystore.hpp"
@@ -99,8 +100,9 @@ static void open(ix::WebSocket&ws,const std::string&t,const std::string&name,int
   }).detach();
 }
 
-// the services of this pc, through the same queue as the files
+// the services and containers of this pc, through the same queue as the files
 static json services(const std::string&op,const json&m) {
+  if (op.rfind("docker",0)==0) return docker_op(op,m);
   auto str=[&](const char*k){return m.contains(k)&&m[k].is_string()?m[k].get<std::string>():std::string();};
   std::string why;
   if (op=="services") {
@@ -167,7 +169,7 @@ static void work() {
     [&ws](const std::string&f,const std::string&why,const std::string&name){ws.send(dump({{"type","file_done"},{"f",f},{"ok",why.empty()},{"why",why},{"name",name}}));});
   Installer inst([&ws](const std::string&job,uint64_t at){ws.send(dump({{"type","sw_get"},{"job",job},{"at",at}}));},
     [&ws](const std::string&job,const std::string&why,const std::string&note){ws.send(dump({{"type","sw_done"},{"job",job},{"ok",why.empty()},{"why",why},{"note",note}}));});
-  std::string nonce; std::atomic<bool> authed{false};
+  std::string nonce; std::atomic<bool> authed{false},docked{false};
   const auto on_msg=[&](const ix::WebSocketMessagePtr&msg){
     if (msg->type==ix::WebSocketMessageType::Close||msg->type==ix::WebSocketMessageType::Error) {
       if (authed) std::cout<<"Disconnected"<<std::endl;
@@ -207,7 +209,7 @@ static void work() {
       std::error_code ec; std::filesystem::remove(joinfile,ec);
       authed=true;
       std::cout<<"Signed in as the helper of "<<id<<std::endl;
-      json can={{"type","can"},{"files",true},{"services",true},{"install",true},{"periph",true},{"build",{{"sha",updater.sha()},{"os",CI_OS},{"arch",CI_ARCH},{"why",updater.cannot()}}}};
+      json can={{"type","can"},{"files",true},{"services",true},{"install",true},{"periph",true},{"docker",docked=docker_here()},{"build",{{"sha",updater.sha()},{"os",CI_OS},{"arch",CI_ARCH},{"why",updater.cannot()}}}};
       if (const std::string a=Updater::sha_of(agent_file());!a.empty()) can["agent"]=a;
       if (!updater.failed().empty()) {can["update_failed"]=updater.failed(); updater.told();}
       ws.send(dump(can));
@@ -263,6 +265,8 @@ static void work() {
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
     if (i%5==0) safe("The update",[&]{if (updater.tick(authed)) fresh=true;});
     if (fresh) break;
+    // docker may be started later, or installed
+    if (i%150==0&&authed) if (const bool d=docker_here();d!=docked) {docked=d; ws.send(dump({{"type","docker"},{"on",d}}));}
   }
   stop_all();
   for (int i=0;i<50&&alive;i++) std::this_thread::sleep_for(std::chrono::milliseconds(100));
