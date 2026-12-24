@@ -12,7 +12,9 @@ warning shown, agent back after signing in).
 Done: virtual agents on another computer than the server: restart and shutdown of one, of chosen ones, of a
 group and of all; the server's own computer left out; every window of the new dashboard in both languages and themes.
 
-- [ ] Shut down and Restart, "Immediately", on a real Windows, Linux and macOS computer
+Done (2026-12-24): shutdown on the Arch laptop and the Windows 10 VM.
+
+- [ ] Restart, "Immediately", on a real Linux computer; both on a real Windows computer (not a VM) and on macOS
 - [ ] "In 1 to 2 minutes": the warning is shown, and cancelling on the page Power is told to the students
 
 ### Linux
@@ -283,7 +285,11 @@ through the helper, the helper as a real service, programs that do not start or 
 Done (2026-12-20): `tests/wake_test.py` on macOS and Arch. The signal sent from macOS, Arch and Windows reaches
 another computer in the network. The addresses agents tell are right on macOS, Arch and Windows 10. The dashboard.
 
-- [ ] Really turn on a PC that is off, by cable: Windows with and without "Fast startup", Linux
+Done (2026-12-24): a real computer that was off was turned on from the dashboard, by cable. **Only this one machine was tried**,
+a laptop with Arch Linux, and only after its BIOS settings had been saved again.
+
+- [ ] Other computers: different makers and network cards, and Windows with and without "Fast startup"
+- [ ] The same laptop a second time, without saving the BIOS settings again
 - [ ] The server with cable and Wi-Fi at once, in the school's network
 
 ## Services
