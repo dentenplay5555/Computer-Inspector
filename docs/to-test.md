@@ -122,6 +122,19 @@ Done (2026-12-24): `tests/monitor_test.py` on macOS and Arch; the server builds 
 - [ ] The name check with a DNS server of your own
 - [ ] Ping from a server on Linux that is not allowed to: the page says so
 
+## API and command line
+
+Done (2026-12-24): `tests/api_test.py` on macOS and Arch, with made-up computers; `inspector` built and started on Windows.
+
+- [ ] `inspector` in a Windows terminal with Thai text, and its question before a shutdown
+- [ ] Shutdown and restart of real computers with a key
+
+## AI agents (MCP)
+
+Done (2026-12-24): `tests/mcp_test.py` on macOS and Arch with a made-up client in both kinds of revision; started on Windows.
+
+- [ ] A real client: Claude Code reads the computers, and its question before a shutdown appears
+
 ## AI usage
 
 Done (2026-12-24): `tests/ai_test.py` on macOS, Arch and Windows (the reader) with made-up records of all six tools;
