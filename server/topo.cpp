@@ -86,7 +86,7 @@ json topo::map(const std::vector<pc_of>&pcs,int64_t now) const {
     std::map<std::pair<std::string,std::string>,int> by; std::map<std::string,std::map<std::string,int>> fresh; std::vector<std::string> slow; int fast=0,down=0,up=0;
     for (auto*p:s.pcs) {
       const one&o=v_.at(p->id); const json&d=o.d; r["net"]=d["net"]; r["gw"]=d["gw"]; if (d["gwmac"]!=""||!r.contains("gwmac")) r["gwmac"]=d["gwmac"];
-      json c={{"id",p->id},{"on",p->on},{"kind",d["kind"]},{"ap",d["ap"]},{"ip",d["ip"]},{"at",o.at}}; if (d.contains("mbps")) c["mbps"]=d["mbps"]; r["pcs"].push_back(c);
+      json c={{"id",p->id},{"on",p->on},{"kind",d["kind"]},{"ap",d["ap"]},{"ip",d["ip"]},{"mac",d["mac"]},{"at",o.at}}; if (d.contains("mbps")) c["mbps"]=d["mbps"]; r["pcs"].push_back(c);
       if (d["mac"]!="") own[d["mac"].get<std::string>()]=p->id;
       if (d["kind"]=="wifi"&&d["ap"]!="") {on_ap[d["ap"].get<std::string>()]++; if (d["ssid"]!="") ssid[d["ap"].get<std::string>()]=d["ssid"].get<std::string>();}
       if (d["kind"]=="cable"&&d.contains("mbps")) {if (d["mbps"]<=100) slow.push_back(p->id); else if (d["mbps"]>=1000) fast++;}

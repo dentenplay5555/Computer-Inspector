@@ -4404,7 +4404,14 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip,const 
   if (post&&u=="/monitor/now") return mon_.now(str("mid"))?reply(200,"OK",{{"ok",true}}):reply(404,"Not Found",{{"error","unknown"}});
   if (!post&&u=="/network") {
     std::vector<topo::pc_of> v; for (auto&m:machines()) v.push_back({m.id,std::string(status_of(m,now))!="offline"});
-    json r=topo_.map(v,now); r["ok"]=true; return reply(200,"OK",r);
+    json r=topo_.map(v,now); r["ok"]=true;
+    // the last addresses of computers that are off (to wake one, for example) are for administrators only
+    std::lock_guard<std::mutex> lock(mu_);
+    for (auto&g:r["segs"]) for (auto&p:g["pcs"]) if (p["on"]==false) {
+      if (who.role<ADMIN) {p.erase("ip"); p.erase("mac");}
+      else if (p["mac"]=="") if (auto m=macs_.find(p["id"].get<std::string>());m!=macs_.end()&&!m->second.empty()) p["mac"]=m->second[0];
+    } else p.erase("mac");
+    return reply(200,"OK",r);
   }
   if (post&&u=="/network/ask") {
     std::lock_guard<std::mutex> lock(mu_); int k=0; topo_ask_.clear(); for (auto&[x,c]:conns_) k+=c.authed&&c.topo&&!c.helper;

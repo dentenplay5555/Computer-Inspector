@@ -19,7 +19,7 @@ public:
   bool name(const std::string&mac,const std::string&text);                  // "" takes the name away. false: no such address
   // computers that went away together, and the ones that are left. kept as evidence. returns what they share, or ""
   std::string lost(const std::set<std::string>&ids,const std::set<std::string>&rest,int64_t now);
-  // {segs:[{k,net,gw,gwmac,pcs:[{id,on,kind,mbps,ap,at}],aps:[{mac,ssid,name}],devs:[{ip,mac,name,what,by}],risks:[{k,...}]}], none:[ids]}
+  // {segs:[{k,net,gw,gwmac,pcs:[{id,on,kind,mbps,ap,ip,mac,at}],aps:[{mac,ssid,name}],devs:[{ip,mac,name,what,by}],risks:[{k,...}]}], none:[ids]}
   nlohmann::json map(const std::vector<pc_of>&pcs,int64_t now) const;
   void flush(int64_t now,bool force=false);                                 // at most every 20 s
   static std::string mac_of(const std::string&s);                           // aa:bb:cc:dd:ee:ff, or "" for none, groups and broadcast

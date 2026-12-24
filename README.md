@@ -779,6 +779,7 @@ devices there, and what several computers have in common. Computers report it wh
 - **Nothing is scanned.** The devices are the ones that the computers have talked to themselves, so some can be missing.
 - **Switches and cables between them cannot be seen.** Computers that go away together are the sign of one.
 - Two rooms with the same addresses are kept apart by their gateway's hardware address.
+- **Computers that are off** show their last IP and MAC address, for example to wake them. Only administrators see and get these.
 
 What is pointed out, each with what it is based on:
 
