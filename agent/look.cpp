@@ -1,4 +1,6 @@
 #include "look.hpp"
+#include "aiuse.hpp"
+#include <cstdlib>
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -28,6 +30,14 @@ json look_top(json all) {
   for (size_t i:in) if (out.size()<60) out.push_back(all[i]);
   return out;
 }
+json look_ai() {
+#ifdef _WIN32
+  const wchar_t*h=_wgetenv(L"USERPROFILE");
+#else
+  const char*h=std::getenv("HOME");
+#endif
+  static std::mutex mu; std::lock_guard<std::mutex> l(mu); static AiUse a(h&&*h?std::filesystem::path(h):std::filesystem::path("/nonexistent")); return a.look();
+}
 Looker::~Looker() {
   {std::lock_guard<std::mutex> l(mu_); end_=true;}
   cv_.notify_all();
@@ -56,6 +66,7 @@ void Looker::run() {
       else if (what=="net") a["data"]=look_net(server_);
       else if (what=="inv") a["data"]=look_inv();
       else if (what=="topo") a["data"]=look_topo();
+      else if (what=="ai") a["data"]=look_ai();
       else {a["ok"]=false; a["why"]="unknown";}
     } catch (const std::exception&) {a["ok"]=false; a["why"]="failed";}
     say_(a);

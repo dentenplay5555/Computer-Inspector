@@ -122,6 +122,14 @@ Done (2026-12-24): `tests/monitor_test.py` on macOS and Arch; the server builds 
 - [ ] The name check with a DNS server of your own
 - [ ] Ping from a server on Linux that is not allowed to: the page says so
 
+## AI usage
+
+Done (2026-12-24): `tests/ai_test.py` on macOS, Arch and Windows (the reader) with made-up records of all six tools;
+real records of Claude Code and Codex on macOS and Arch.
+
+- [ ] Real records of OpenCode, Gemini CLI, Qwen Code and Copilot CLI
+- [ ] Two students who use the same computer one after the other
+
 ## Long-term history
 
 Done (2026-12-24): `tests/trends_test.py` on macOS and Arch with 90 days of made-up history; the server builds on Windows.
