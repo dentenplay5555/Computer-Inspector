@@ -109,7 +109,7 @@ class Pc(Agent):
         self.put({"type": "head", "id": self.aid, "os": self.os, "cpu_model": "Virtual CPU", "core": 4, "ram_tot_mb": 8192,
                   "thumb": True, "remote": False, "input": False, "draw": False,
                   "locked": self.locked, **({"lock_text": self.words} if self.locked else {}),
-                  "block": True, "focus": "", "fs": True, "files": True, "desk": True, "poll": True, "work": True, "shot": True, "topo": True, "periph": True, "show": False, "autostart": True, "look": True,
+                  "block": True, "focus": "", "fs": True, "files": True, "desk": True, "poll": True, "work": True, "shot": True, "topo": True, "periph": True, "show": False, "autostart": True, "look": True, "ai": True,
                   "build": {"sha": hashlib.sha256(b"virtual agent").hexdigest(), "os": self.os, "arch": "x64", "why": "a virtual agent"},
                   **({"web_setup": self.web} if self.os == "windows" else {})})
 
@@ -146,6 +146,10 @@ class Pc(Agent):
             return [{"pid": 1000 + i, "name": p + (".exe" if self.os == "windows" else ""), "path": f"/apps/{p}", "start": now - r.randrange(60, 9000) * 1000, "cpu": round(r.uniform(0, 20), 1),
                      "ram": round(r.uniform(20, 900), 1), "conns": r.randrange(5), "rx": round(r.uniform(0, 300), 1), "tx": round(r.uniform(0, 30), 1), "hung": i == 2 and self.num % 4 == 0}
                     for i, p in enumerate([*self.open, "explorer", "updater", "antivirus"])]
+        if what == "ai":                         # tokens by day and model, like agent/aiuse.cpp; some use none
+            day = lambda k: time.strftime("%Y-%m-%d", time.localtime(now / 1000 - k * 86400)); use = random.Random(self.num)
+            tools = {} if self.num % 3 else {"claude": {"days": {day(k): {"claude-sonnet-5-6": [use.randint(5, 60), use.randint(2000, 60000), use.randint(1000, 40000), use.randint(10**5, 10**6), use.randint(0, 10**5)]} for k in range(1, 20)}}}
+            return {"ai": True, "who": "student", "tools": tools}
         if what == "topo":                       # three rooms: two by cable, one on two wi-fi points
             n = self.num; room = n // 8 % 3; net = f"192.168.{room + 1}."; gw = f"02:aa:00:00:00:0{room}"; ap = f"02:bb:00:00:00:0{n % 2}"
             return {"topo": True, "ip": f"{net}{50 + n % 150}", "len": 24, "gw": net + "1", "gwmac": gw, "gwok": True, "mac": f"02:00:00:00:{n // 256:02x}:{n % 256:02x}", "dns": [net + "2"],
