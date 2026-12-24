@@ -1255,6 +1255,8 @@ A computer can be woken once its agent has been connected: the agent tells the a
 and the server keeps it in `machines.json`. So after a restart of the server "Wake" also reaches computers that
 it has not seen yet.
 
+**So far this was tested on one machine only:** a laptop with Arch Linux, by cable. Try it on yours before relying on it.
+
 The server can only send the signal. Whether a computer reacts is up to its settings:
 
 - **BIOS/UEFI:** turn on "Wake on LAN" (also "Power on by PCI-E"), turn off "ErP" or "Deep sleep".
