@@ -16,6 +16,7 @@
 #include "netinfo.hpp"
 #include "history.hpp"
 #include "monitor.hpp"
+#include "notify.hpp"
 #include "tlscert.hpp"
 #include "agentkeys.hpp"
 #include "auth.hpp"
@@ -385,6 +386,8 @@ private:
   inventory inv_;                            // its own lock
   std::map<std::string,int64_t> inv_ask_;    // when a computer was last asked by itself; guarded by mu_
   monitor mon_; void mon_tick();
+  notifier note_; std::map<std::string,int64_t> crit_;    // crit_: since when a computer is critical; only the tick uses it
+  void tell(const cases::item&i);                        // an incident, to the people outside
   comply comply_; wear wear_; topo topo_;                // their own locks
   nlohmann::json comply_json();              // every rule and which computers do not meet it. without mu_
   std::set<std::string> inv_now_;            // asked for by a person; guarded by mu_

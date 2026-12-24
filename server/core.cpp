@@ -445,7 +445,7 @@ bool core::start(std::string&err) {
   help_.open(exe_dir()+"/help.json"); inc_.open(exe_dir()+"/incidents.json");
   for (auto&i:help_.list(false)) for (auto&p:i.pcs) chat_.hand(p,true,i.at);     // still waiting after a restart
   lessons_.open(exe_dir()+"/lessons.json");
-  inv_.open(exe_dir()+"/inventory.json"); comply_.open(exe_dir()+"/comply.json"); wear_.open(exe_dir()+"/wear.json"); topo_.open(exe_dir()+"/topo.json"); mon_.open(exe_dir());
+  inv_.open(exe_dir()+"/inventory.json"); comply_.open(exe_dir()+"/comply.json"); wear_.open(exe_dir()+"/wear.json"); topo_.open(exe_dir()+"/topo.json"); mon_.open(exe_dir()); note_.open(exe_dir());
   sw_.open(std::filesystem::u8path(exe_dir()));
   load_crashes();
   // the report of a class session has what teachers did: "name (address)" in the log
@@ -621,6 +621,21 @@ void core::loop() {
       for (const auto&r:rows) if (r.status=="offline") up[r.id]=false;
       lesson_tick(up);
     }
+    {
+      // a computer that stays critical for five minutes. it has to be well for one minute before that is over
+      std::map<std::string,int64_t> was; was.swap(crit_);
+      for (const auto&m:snp) {
+        const std::string st=m.maint?"ok":status_of(m,n),k="pc_crit|"+m.id; auto w=was.find(m.id);
+        if (st=="crit") {
+          crit_[m.id]=w!=was.end()&&w->second>0?w->second:n;
+          if (n-crit_[m.id]>=300000) {char b[64]; snprintf(b,sizeof b,"CPU %.0f%%, RAM %.0f%%, disk %.0f%%",m.cpu,m.ram,m.disk); note_.raise({k,"pc_crit",m.name.empty()?m.id:m.name,b,{},crit_[m.id]});}
+        } else if (w!=was.end()) {
+          const int64_t well=w->second<0?w->second:-n;       // below zero: well since then
+          if (n+well>=60000) note_.clear(k,n); else crit_[m.id]=well;
+        }
+      }
+      note_.tick(n);
+    }
     std::vector<alert> al=eval_alerts(rows,alert_st,n);
     // log when a group alert starts or clears, not on every tick while it lasts
     std::set<std::string> now_on;
@@ -628,7 +643,7 @@ void core::loop() {
       std::string k=a.kind+"|"+a.group;
       now_on.insert(k);
       if (!alerts_on.count(k)||tick%30==0) {               // computers that joined later are added
-        cases::item i,o; bool fresh; i.key=k; i.kind=a.kind; i.title=a.group; i.pcs=a.ids; inc_.cause(i,n,o,fresh);
+        cases::item i,o; bool fresh; i.key=k; i.kind=a.kind; i.title=a.group; i.pcs=a.ids; inc_.cause(i,n,o,fresh); tell(o);
         if (fresh&&auth_) auth_->audit("server","incident: "+a.kind+" in group "+a.group);
       }
       if (!alerts_on.count(k))
@@ -636,7 +651,7 @@ void core::loop() {
     }
     for (const auto&k:alerts_on)
       if (!now_on.count(k)) {
-        inc_.over(k,n);
+        inc_.over(k,n); note_.clear(k,n);
         size_t bar=k.find('|');
         log(lvl::info,"Group alert cleared: "+k.substr(0,bar)+" in group "+k.substr(bar+1));
       }
@@ -748,7 +763,7 @@ void core::stop() {
   if (web_th_.joinable()) web_th_.join();
   {std::lock_guard<std::mutex> lock(web_mu_); web_.stop();}
   {std::lock_guard<std::mutex> lock(mu_); alerts_.clear();}
-  inv_.flush(now_ms(),true); wear_.save(true,now_ms()); topo_.flush(now_ms(),true); mon_.flush(now_ms(),true);
+  inv_.flush(now_ms(),true); wear_.save(true,now_ms()); topo_.flush(now_ms(),true); mon_.flush(now_ms(),true); note_.flush();
   if (http_) {http_->stop(); http_.reset();}
   {std::lock_guard<std::mutex> lock(mu_); remote_.clear(); terms_.clear();}
   if (wsr_) {wsr_->stop(); wsr_.reset();}
@@ -1937,13 +1952,20 @@ void core::sw_tick() {
   for (auto&o:sw_.tick(now_ms(),here,ended)) hs[o.pc]->send(o.msg.dump(-1,' ',false,json::error_handler_t::replace));
   for (auto&e:ended) sw_ended(e);
 }
+void core::tell(const cases::item&i) {
+  if (i.id.empty()) return;
+  notifier::event e; e.key=i.key.empty()?"own|"+i.id:i.key; e.kind=i.kind; e.title=i.title; e.text=i.text; e.at=now_ms(); std::map<std::string,std::string> nm;
+  for (auto&m:machines()) if (!m.name.empty()) nm[m.id]=m.name;
+  for (auto&p:i.pcs) e.pcs.push_back(nm.count(p)?nm[p]:p);
+  note_.raise(e); if (!i.owner.empty()) note_.taken(e.key);
+}
 // a service that stopped or works again: an incident, as with a group alert
 void core::mon_tick() {
   const int64_t n=now_ms();
   for (auto&e:mon_.tick(n)) {
     const std::string k="service_down|"+e.d.id;
-    if (e.up) {inc_.over(k,n); log(lvl::info,"Service works again: "+e.d.name); continue;}
-    cases::item i,o; bool fresh; i.key=k; i.kind="service_down"; i.title=e.d.name; i.text=e.why; inc_.cause(i,n,o,fresh);
+    if (e.up) {inc_.over(k,n); note_.clear(k,n); log(lvl::info,"Service works again: "+e.d.name); continue;}
+    cases::item i,o; bool fresh; i.key=k; i.kind="service_down"; i.title=e.d.name; i.text=e.why; inc_.cause(i,n,o,fresh); tell(o);
     if (fresh&&auth_) auth_->audit("server","incident: service_down "+e.d.name);
     log(lvl::warn,"Service does not work: "+e.d.name+" ("+e.why+")");
   }
@@ -4261,6 +4283,29 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     std::string name; if (!mon_.drop(str("mid"),name)) return reply(404,"Not Found",{{"error","unknown"}});
     auth_->audit(by,"service \""+name+"\" removed"); return reply(200,"OK",{{"ok",true}});
   }
+  if (!post&&u=="/channels") {json o=note_.list(); o["ok"]=true; return reply(200,"OK",o);}
+  if (post&&u=="/channels") {
+    notifier::chan c; std::string why,id; c.id=str("cid"); c.kind=str("kind"); c.lang=str("lang"); c.name=str("name").empty()?"":clean_message(str("name"),why,60); std::replace(c.name.begin(),c.name.end(),'\n',' ');
+    auto num=[&](const char*k,int d){return j.contains(k)&&j[k].is_number_integer()?j[k].get<int>():d;}; auto yes=[&](const char*k){return !j.contains(k)||j[k]!=false;};
+    c.on=yes("on"); c.over=yes("over"); c.wake=yes("wake"); c.least=num("least",2); c.remind=num("remind",0); c.from=num("from",-1); c.to=num("to",-1);
+    if (j.contains("set")&&j["set"].is_object()) for (auto&[k,x]:j["set"].items()) if (x.is_string()) c.set[k]=x.get<std::string>();
+    const bool fresh=c.id.empty(); why=why.empty()?note_.set(c,!fresh,id):"name";
+    if (!why.empty()) return reply(why=="unknown"?404:why=="full"?409:why=="cannot save"?500:400,"Error",{{"error",why}});
+    auth_->audit(by,"notification channel \""+c.name+"\" ("+c.kind+") "+(fresh?"added":"changed")); return reply(200,"OK",{{"ok",true},{"cid",id}});
+  }
+  if (post&&u=="/channels/delete") {
+    std::string name; if (!note_.drop(str("cid"),name)) return reply(404,"Not Found",{{"error","unknown"}});
+    auth_->audit(by,"notification channel \""+name+"\" removed"); return reply(200,"OK",{{"ok",true}});
+  }
+  if (post&&u=="/channels/level") {
+    const int l=j.contains("level")&&j["level"].is_number_integer()?j["level"].get<int>():-1;
+    if (!note_.level(str("kind"),l)) return reply(400,"Bad Request",{{"error","bad value"}});
+    auth_->audit(by,"severity of "+str("kind")+": "+(l==3?"critical":l==2?"warning":l?"information":"no notifications")); return reply(200,"OK",{{"ok",true}});
+  }
+  if (post&&u=="/channels/test") {
+    notifier::sent r; if (!note_.test(str("cid"),r,now)) return reply(404,"Not Found",{{"error","unknown"}});
+    return reply(200,"OK",{{"ok",true},{"sent",r.ok},{"why",r.why},{"fp",r.fp}});
+  }
   if (post&&u=="/monitor/now") return mon_.now(str("mid"))?reply(200,"OK",{{"ok",true}}):reply(404,"Not Found",{{"error","unknown"}});
   if (!post&&u=="/network") {
     std::vector<topo::pc_of> v; for (auto&m:machines()) v.push_back({m.id,status_of(m,now)!="offline"});
@@ -4327,7 +4372,7 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     if (j.contains("ids")&&!j["ids"].empty()&&pick_some(json{{"ids",j["ids"]}},i.pcs,to)) return reply(404,"Not Found",{{"error","unknown id"}});
     i.kind="own"; i.by=who.name;
     if (!inc_.add(i,now).empty()) return reply(409,"Conflict",{{"error","full"}});
-    auth_->audit(by,"incident \""+i.title+"\" created");
+    tell(i); auth_->audit(by,"incident \""+i.title+"\" created");
     return reply(200,"OK",{{"ok",true},{"item",case_json(i,true)}});
   }
   if (post&&(u=="/help/get"||u=="/help/set"||u=="/incident/get"||u=="/incident/set")) {
@@ -4342,8 +4387,9 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     const std::string r=c.set(i.id,who.name,j.contains("upd")&&j["upd"].is_number_integer()?j["upd"].get<int64_t>():0,st.empty()?nullptr:&st,has?&own:nullptr,note.empty()?nullptr:&note,now,i);
     if (r=="changed") return reply(409,"Conflict",{{"error",r},{"item",case_json(i,true)}});
     if (!r.empty()) return reply(r=="unknown"?404:400,"Error",{{"error",r}});
-    const std::string what=help?"help for "+i.key:"incident \""+(i.kind=="own"?i.title:i.kind+" in group "+i.title)+"\"";
+    const std::string what=help?"help for "+i.key:"incident \""+(i.kind=="own"?i.title:i.kind+(i.kind=="service_down"?" ":" in group ")+i.title)+"\"";
     if (!st.empty()||has) auth_->audit(by,what+": "+(st.empty()?"":i.st)+(has?std::string(st.empty()?"":", ")+(own.empty()?"nobody":own):""));
+    if (!help) {const std::string k=i.key.empty()?"own|"+i.id:i.key; if (!i.open()) note_.clear(k,now); else if (i.st!="open") note_.taken(k);}
     if (help) {if (!i.open()) chat_.hand(i.key,false,now); push_desk("");}
     return reply(200,"OK",{{"ok",true},{"item",case_json(i,true)}});
   }
