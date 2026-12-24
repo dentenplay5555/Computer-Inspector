@@ -49,6 +49,7 @@ Status: `[x]` done, `[ ]` planned. [FEATURES.md](FEATURES.md) has every feature 
 - [x] Messages and files from students to the teacher, and raised hands
 - [x] Drawing on a student's screen
 - [x] Polls: a question to the students, with the answers counted live
+- [x] AI usage: tokens used by Claude Code, Codex, OpenCode, Gemini CLI, Qwen Code and Copilot CLI, by computer and day
 - [x] Long-term history of every computer: 1 hour, 24 hours, 7, 30 and 90 days
 - [x] Outside notifications: Telegram, Discord, email and webhooks, by severity, with quiet hours, reminders and retries
 - [x] External services: websites, TCP ports, names and devices that the server checks, with uptime, response times and a health score
@@ -815,6 +816,31 @@ port each. This is not the network check of one computer, which asks from that c
 
 `monitors.json` and `monitors-past.json`. `GET /monitors`, `GET /monitor?id=`, `POST /monitor`, `/monitor/now` and
 `/monitor/delete`. Test: `tests/monitor_test.py`.
+
+### AI usage
+
+**AI usage** (IT staff and administrators): how much AI coding tools were used on the computers today or over 7, 30 or 90
+days: requests, input, output and cache tokens by computer, person, tool and model, tokens per day, and a CSV file.
+
+**Only counts are read out:** the numbers, the model's name, the day, and the name of the signed-in user. Messages, code,
+file names and project names never leave the computer. `agent --ai-usage` shows everything that would be sent. Tell the
+students that this is counted.
+
+| Tool | Records it reads, in the signed-in person's folder |
+|---|---|
+| Claude Code | `.claude/projects`, or `CLAUDE_CONFIG_DIR` |
+| Codex | `.codex/sessions` and `archived_sessions`, or `CODEX_HOME`; also how much of its limit is used |
+| OpenCode | `.local/share/opencode`: message files, and `opencode.db` with the system's SQLite |
+| Gemini CLI | `.gemini/tmp/*/chats` |
+| Qwen Code | `.qwen/projects/*/chats` |
+| GitHub Copilot CLI | `.copilot/session-state`, versions that write `session.usage_record` |
+
+- Input is without what came from a cache; output is with the model's thinking. Prices are not shown: they change, and a subscription is not billed by tokens.
+- Only what is still on the computer can be counted. Tools delete old records (Claude Code after 30 days by default), and use on the web or in an editor's own assistant is not there.
+- The formats are the tools' own and can change with an update; a tool whose records are not understood shows nothing.
+- Agents count after connecting and every half hour, and read only what is new. 336 MB of records took 0.6 s of processor time.
+
+`aiuse.json`. `GET /ai?days=1|7|30|90`, `POST /ai/ask`. Test: `tests/ai_test.py`.
 
 ### Long-term history
 

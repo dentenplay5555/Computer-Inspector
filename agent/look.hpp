@@ -19,6 +19,7 @@ nlohmann::json look_inv();
 // where this computer is in the network: {topo, ip, len, mac, kind, mbps, gw, gwmac, gwok, dns:[], ap, ssid, seen:[[ip,mac]]}.
 // seen: what the system knows already from its own traffic; nothing is scanned
 nlohmann::json look_topo();
+nlohmann::json look_ai();          // aiuse.hpp, for the person who is signed in
 // {up: s, temp: °C, bat:{per,health,cycles,plug}}; what is not known is left out. quick
 nlohmann::json look_health();
 
@@ -27,7 +28,7 @@ class Looker {
 public:
   explicit Looker(std::function<void(const nlohmann::json&)> say,std::string server):say_(std::move(say)),server_(std::move(server)) {}
   ~Looker();
-  void ask(const nlohmann::json&m);          // {type:"look", n, what: "procs", "net", "inv" or "topo"}
+  void ask(const nlohmann::json&m);          // {type:"look", n, what: "procs", "net", "inv", "topo" or "ai"}
 private:
   void run();
   std::function<void(const nlohmann::json&)> say_;

@@ -667,7 +667,7 @@
     #trdlg { width: min(860px, calc(100vw - 32px)); } #trdlg .tabs { margin-top: 10px; } #trdlg .plot { height: 110px; }
     #mondlg { width: min(860px, calc(100vw - 32px)); } #mondlg .tabs { margin-top: 10px; } .monsum { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 12px 0; } .monsum div { min-width: 90px; } .monsum b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
     .ticks { display: inline-flex; gap: 2px; height: 22px; align-items: stretch; vertical-align: middle; } .ticks i { width: 4px; border-radius: 2px; background: var(--ok); } .ticks i.no { background: var(--crit); } .ticks i.na { background: var(--line); }
-    #p-mon table { width: 100%; } #p-mon td:last-child { text-align: right; } #p-mon td .small { display: block; } #p-mon td:first-child > * { display: block; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #p-mon td .acts { flex-wrap: nowrap; justify-content: flex-end; gap: 6px; } #monedlg .two { display: flex; gap: 12px; } #monedlg .two > :first-child { flex: 1; } #moneportb { width: 120px; } #moneportb[hidden] { display: none; }
+    #p-mon table, #p-ai table { width: 100%; } #p-ai td.n, #p-ai th.n { text-align: right; } #p-ai td .small { display: block; } #p-ai .sech .acts { gap: 8px; } #p-ai .seg { max-width: 100%; overflow-x: auto; } #p-ai .seg .btn { white-space: nowrap; flex: none; } #p-ai .bars { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 6px 0 4px; } #p-mon td:last-child { text-align: right; } #p-mon td .small { display: block; } #p-mon td:first-child > * { display: block; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #p-mon td .acts { flex-wrap: nowrap; justify-content: flex-end; gap: 6px; } #monedlg .two { display: flex; gap: 12px; } #monedlg .two > :first-child { flex: 1; } #moneportb { width: 120px; } #moneportb[hidden] { display: none; }
     /* remote terminal: always dark, as the colours of programs expect */
     #tdlg { width: min(1100px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 12px; box-sizing: border-box; }
     #tdlg.run { height: calc(100dvh - 32px); }
@@ -996,6 +996,7 @@
       <section id="p-inc" hidden></section>
       <section id="p-net" hidden></section>
       <section id="p-mon" hidden></section>
+      <section id="p-ai" hidden></section>
       <section id="p-time" hidden>
         <form class="tlbar" id="tform">
           <div><label for="tcat" id="tcatl"></label><select id="tcat"></select></div>
@@ -2184,7 +2185,7 @@
   }
   // simple stroke icons drawn for this page (24x24 grid)
   Object.assign(TXT.th, {
-    nav: { "": "ทั่วไป", room: "ห้องเรียน", manage: "การจัดการ", sys: "ระบบ", home: "ภาพรวม", pcs: "เครื่องคอมพิวเตอร์", class: "กิจกรรมในชั้นเรียน", inc: "เหตุการณ์", net: "แผนผังเครือข่าย", mon: "บริการภายนอก", inv: "ทะเบียนเครื่อง", soft: "โปรแกรม", limit: "การจำกัดการเข้าถึง", power: "การเปิดและปิดเครื่อง", time: "ไทม์ไลน์", set: "การตั้งค่า" },
+    nav: { "": "ทั่วไป", room: "ห้องเรียน", manage: "การจัดการ", sys: "ระบบ", home: "ภาพรวม", pcs: "เครื่องคอมพิวเตอร์", class: "กิจกรรมในชั้นเรียน", inc: "เหตุการณ์", net: "แผนผังเครือข่าย", mon: "บริการภายนอก", ai: "การใช้งาน AI", inv: "ทะเบียนเครื่อง", soft: "โปรแกรม", limit: "การจำกัดการเข้าถึง", power: "การเปิดและปิดเครื่อง", time: "ไทม์ไลน์", set: "การตั้งค่า" },
     navSub: { pcs: "เลือกเครื่องเพื่อดูรายละเอียดและคำสั่งทั้งหมด", class: "คาบเรียน งานที่มอบหมาย หน้าจอของท่าน ข้อความ โหมดโฟกัส และแบบสำรวจ", limit: "โปรแกรมและเว็บไซต์ที่นักเรียนไม่สามารถใช้งานได้", power: "ปิดเครื่อง รีสตาร์ต หรือเปิดเครื่อง ทันทีหรือตามกำหนดเวลา", inc: "ปัญหาที่ต้องมีผู้รับผิดชอบจนกว่าจะแก้ไขเสร็จ", net: "เครือข่ายที่แต่ละเครื่องใช้ และจุดที่อาจทำให้หลายเครื่องขัดข้องพร้อมกัน", inv: "ฮาร์ดแวร์และโปรแกรมของทุกเครื่อง", soft: "ติดตั้งและถอนการติดตั้งโปรแกรมบนเครื่องของนักเรียน", time: "เหตุการณ์ทั้งหมด เรียงจากล่าสุด", set: "บัญชี การแสดงผล และการดูแลระบบ" },
     navMenu: "เมนู", navLabel: "เมนูหลัก",
     hello: (h, n) => `${h < 12 ? "สวัสดีตอนเช้า" : h < 17 ? "สวัสดีตอนบ่าย" : "สวัสดีตอนเย็น"}${n ? ` ${n}` : ""}`,
@@ -2220,7 +2221,7 @@
     sortBy: n => `เรียงตาม${n}`,
   });
   Object.assign(TXT.en, {
-    nav: { "": "General", room: "Classroom", manage: "Management", sys: "System", home: "Overview", pcs: "Computers", class: "Class activities", inc: "Incidents", net: "Network map", mon: "External services", inv: "Inventory", soft: "Software", limit: "Access restrictions", power: "Power", time: "Timeline", set: "Settings" },
+    nav: { "": "General", room: "Classroom", manage: "Management", sys: "System", home: "Overview", pcs: "Computers", class: "Class activities", inc: "Incidents", net: "Network map", mon: "External services", ai: "AI usage", inv: "Inventory", soft: "Software", limit: "Access restrictions", power: "Power", time: "Timeline", set: "Settings" },
     navSub: { pcs: "Select a computer to see its details and everything that can be done with it", class: "Class sessions, assignments, your screen, messages, focus mode and polls", limit: "Programs and websites that students cannot use", power: "Shut down, restart or turn on computers, now or at a set time", inc: "Problems that somebody takes care of until they are solved", net: "Which network every computer is in, and what several computers depend on", inv: "The hardware and programs of every computer", soft: "Install and remove programs on the computers", time: "Everything that happened, newest first", set: "Account, appearance and administration" },
     navMenu: "Menu", navLabel: "Main menu",
     hello: (h, n) => `${h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"}${n ? `, ${n}` : ""}`,
@@ -2433,8 +2434,8 @@
   }
 
   // ---- which page. the address ends in #pcs and so on, so back and reload work
-  const STAFF_ONLY = ["inc", "net", "mon", "inv", "soft"], PAGES = ["home", "pcs", "class", "limit", "power", "inc", "net", "mon", "inv", "soft", "time", "set"], NAV = [["", ["home"]], ["room", ["pcs", "class"]], ["manage", ["limit", "power", "inc", "net", "mon", "inv", "soft", "time"]], ["sys", ["set"]]];
-  const NAV_ICON = { home: "home", pcs: "screen", class: "class", limit: "shield", power: "power", inc: "alert", net: "net", mon: "globe", inv: "list", soft: "apps", time: "time", set: "gear" };
+  const STAFF_ONLY = ["inc", "net", "mon", "ai", "inv", "soft"], PAGES = ["home", "pcs", "class", "limit", "power", "inc", "net", "mon", "ai", "inv", "soft", "time", "set"], NAV = [["", ["home"]], ["room", ["pcs", "class"]], ["manage", ["limit", "power", "inc", "net", "mon", "ai", "inv", "soft", "time"]], ["sys", ["set"]]];
+  const NAV_ICON = { home: "home", pcs: "screen", class: "class", limit: "shield", power: "power", inc: "alert", net: "net", mon: "globe", ai: "poll", inv: "list", soft: "apps", time: "time", set: "gear" };
   const hashPage = () => PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "";
   let page = hashPage() || "home";
   async function go(p, focus) {
@@ -3692,6 +3693,7 @@
     else if (page === "class") setHTML($("p-class"), lastDt ? lessonHTML() + workHTML() + shareHTML() + helpHTML() + chatHTML() + focusHTML() + pollHTML() : wait);
     else if (page === "inv") invShow();
     else if (page === "net") setHTML($("p-net"), lastDt ? netHTML() : wait);
+    else if (page === "ai") { if (!$("p-ai").querySelector("details[open]")) setHTML($("p-ai"), lastDt ? aiHTML() : wait); }
     else if (page === "mon") setHTML($("p-mon"), lastDt ? monHTML() : wait);
     else if (page === "inc") setHTML($("p-inc"), lastDt ? incHTML() : wait);
     else if (page === "soft") swShow();
@@ -3716,7 +3718,7 @@
     pick: id => { if (picked.has(id)) picked.delete(id); else picked.add(id); render(); },
     pickall: () => { const l = shownPcs(), all = l.every(m => picked.has(m.id)); for (const m of l) if (all) picked.delete(m.id); else picked.add(m.id); render(); },
     open: (id, key) => openPane(id, key), name: (id, key) => openPane(id, key), pclose: closePane,
-    edit: openEdit, msg: (id, key) => openMsg(key), lock: id => lockOne(id), chat: openChat, serv: openServ, dock: openDock, notes: openNo, trend: openTrend, monnew: () => openMonEd(""), moned: openMonEd, monsee: openMon, monnow: monNow, proc: openProc, netw: openNet, inve: openInv, ivcsv: invCsv, fman: openMan, apps: openApps, term: openTerm,
+    edit: openEdit, msg: (id, key) => openMsg(key), lock: id => lockOne(id), chat: openChat, serv: openServ, dock: openDock, notes: openNo, trend: openTrend, aiask: aiAsk, airange: v => { aiR = v; aiLoad(true); }, aitool: v => { aiT = v; render(); }, aicsv: aiCsv, monnew: () => openMonEd(""), moned: openMonEd, monsee: openMon, monnow: monNow, proc: openProc, netw: openNet, inve: openInv, ivcsv: invCsv, fman: openMan, apps: openApps, term: openTerm,
     watch: id => { const m = lastDt && lastDt.machines.find(x => x.id === id); return m && m.remote ? openHd(id) : openView(id); },
     ntask: () => ntAsk(), ntname: (id, key) => openNt(id, key), ntdev: id => { ntOpen.has(id) ? ntOpen.delete(id) : ntOpen.add(id); render(); }, file: (id, key) => openFiles(key, "pc:" + id), sch: (id, key) => openSched(key, "pc:" + id),
     pwoff: (id, key) => openPower(key, "pc", id, "shutdown"), pwre: (id, key) => openPower(key, "pc", id, "reboot"),
@@ -7115,6 +7117,7 @@ const at = ms => ms ? srvTime(ms) : "";
   });
   // ---- a line over time. o: {id, name, note, from, to, pts: [[ms, value or null, top?, text?]], fmt, max?}. a null is a gap; too long without a point too
   const charts = new Map();
+  const chAt = (o, ms) => new Date(ms).toLocaleString(lang === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", ...(o.days ? {} : { hour: "2-digit", minute: "2-digit" }) });
   const chWhen = (ms, len) => new Date(ms).toLocaleString(lang === "th" ? "th-TH" : "en-GB", len > 2 * 864e5 ? { day: "numeric", month: "short", ...(len < 10 * 864e5 ? { hour: "2-digit", minute: "2-digit" } : {}) } : { hour: "2-digit", minute: "2-digit" });
   function chartHTML(o) {
     charts.set(o.id, o); const len = o.to - o.from, vs = o.pts.filter(p => p[1] != null), top0 = o.max || Math.max(1, ...vs.map(p => Math.max(p[1], p[2] || 0)));
@@ -7125,7 +7128,7 @@ const at = ms => ms ? srvTime(ms) : "";
     const ln = runs.map(r => `<path class="ln" vector-effect="non-scaling-stroke" d="M${r.map(p => `${X(p[0])},${Y(p[1])}`).join("L")}${r.length === 1 ? "h1" : ""}"/>`).join(""), hi = runs.filter(r => r.length > 1 && r[0][2] != null).map(r => `<path class="hi" d="M${r.map(p => `${X(p[0])},${Y(p[2])}`).join("L")}L${[...r].reverse().map(p => `${X(p[0])},${Y(p[1])}`).join("L")}Z"/>`).join("");
     const outs = (o.outs || []).map(([a, b]) => `<rect class="out" x="${X(Math.max(a, o.from))}" y="0" width="${Math.max(2, (Math.min(b || o.to, o.to) - Math.max(a, o.from)) / len * 1000).toFixed(1)}" height="150"/>`).join("");
     return `<div class="chart" data-chart="${esc(o.id)}"><h3><span>${esc(o.name)}</span><span class="small">${esc(o.note || "")}</span></h3>${vs.length ? `<div class="plot"><svg viewBox="0 0 1000 150" preserveAspectRatio="none" aria-hidden="true">${[1, 2, 3, 4].map(i => `<line class="grid" vector-effect="non-scaling-stroke" x1="0" x2="1000" y1="${150 - i * 37.5}" y2="${150 - i * 37.5}"/>`).join("")}${outs}${hi}${ln}</svg>${[0, 2, 4].map(i => `<span class="y" style="top:${100 - i * 25}%">${esc(o.fmt(step * i))}</span>`).join("")}</div>
-      <div class="xs">${[0, 1, 2, 3, 4].map(i => `<span style="left:${i * 25}%">${esc(chWhen(o.from + len * i / 4, len))}</span>`).join("")}</div><details><summary>${esc(t().chTable)}</summary><div></div></details>` : noRow(t().chEmpty)}</div>`;
+      <div class="xs">${[0, 1, 2, 3, 4].map(i => `<span style="left:${i * 25}%">${esc(o.days ? chAt(o, o.from + len * i / 4) : chWhen(o.from + len * i / 4, len))}</span>`).join("")}</div><details><summary>${esc(t().chTable)}</summary><div></div></details>` : noRow(t().chEmpty)}</div>`;
   }
   document.addEventListener("pointermove", e => {
     const pl = e.target.closest && e.target.closest(".chart .plot"); for (const c of document.querySelectorAll(".chart .cur, .chart .tip")) if (!pl || !pl.contains(c)) c.remove();
@@ -7133,12 +7136,39 @@ const at = ms => ms ? srvTime(ms) : "";
     for (const q of o.pts) if (!p || Math.abs(q[0] - at) < Math.abs(p[0] - at)) p = q; if (!p) return;
     const x = (p[0] - o.from) / (o.to - o.from) * 100; let c = pl.querySelector(".cur"), tip = pl.querySelector(".tip"); if (!c) { c = document.createElement("div"); c.className = "cur"; tip = document.createElement("div"); tip.className = "tip"; pl.append(c, tip); }
     c.style.left = `${x}%`; c.innerHTML = p[1] == null ? "" : `<i style="top:${100 - Math.min(p[1], o.top) / o.top * 100}%"></i>`; tip.style.left = `${Math.min(88, Math.max(12, x))}%`;
-    tip.textContent = `${new Date(p[0]).toLocaleString(lang === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · ${p[1] == null ? p[3] || t().chNo : o.fmt(p[1])}${p[2] != null && p[1] != null ? ` (${t().chTop} ${o.fmt(p[2])})` : ""}${p[1] != null && p[3] ? ` · ${p[3]}` : ""}`;
+    tip.textContent = `${chAt(o, p[0])} · ${p[1] == null ? p[3] || t().chNo : o.fmt(p[1])}${p[2] != null && p[1] != null ? ` (${t().chTop} ${o.fmt(p[2])})` : ""}${p[1] != null && p[3] ? ` · ${p[3]}` : ""}`;
   });
   document.addEventListener("toggle", e => {
     const d = e.target, c = d.closest && d.closest(".chart"); if (!c || !d.open) return; const o = charts.get(c.dataset.chart), T = t();
-    d.querySelector("div").innerHTML = `<table><thead><tr><th>${esc(T.chAt)}</th><th>${esc(o.name)}</th></tr></thead><tbody>${[...o.pts].reverse().slice(0, 500).map(p => `<tr><td>${esc(new Date(p[0]).toLocaleString(lang === "th" ? "th-TH" : "en-GB"))}</td><td class="n">${esc(p[1] == null ? p[3] || T.chNo : o.fmt(p[1]))}</td></tr>`).join("")}</tbody></table>`;
+    d.querySelector("div").innerHTML = `<table><thead><tr><th>${esc(T.chAt)}</th><th>${esc(o.name)}</th></tr></thead><tbody>${[...o.pts].reverse().slice(0, 500).map(p => `<tr><td>${esc(chAt(o, p[0]))}</td><td class="n">${esc(p[1] == null ? p[3] || T.chNo : o.fmt(p[1]))}</td></tr>`).join("")}</tbody></table>`;
   }, true);
+  // ---- what AI coding tools used. counts only
+  Object.assign(TXT.th, { aiHint: "จำนวนโทเคนที่เครื่องมือเขียนโปรแกรมด้วย AI บันทึกไว้ในเครื่อง ระบบอ่านเฉพาะตัวเลข ชื่อโมเดล และวันที่ ไม่อ่านหรือส่งข้อความ โค้ด และชื่อไฟล์", aiTools: { claude: "Claude Code", codex: "Codex", opencode: "OpenCode", gemini: "Gemini CLI", qwen: "Qwen Code", copilot: "Copilot CLI" }, aiAll: "ทั้งหมด", aiR: { 1: "วันนี้", 7: "7 วัน", 30: "30 วัน", 90: "90 วัน" }, aiRange: "ช่วงเวลา", aiTool: "เครื่องมือ", aiCols: ["เครื่อง", "เครื่องมือ", "คำขอ", "อินพุต", "เอาต์พุต", "อ่านจากแคช", "เขียนแคช", "ใช้ล่าสุด"], aiChart: "อินพุตและเอาต์พุตต่อวัน (โทเคน ไม่รวมแคช)", aiSum: ["คำขอ", "อินพุต", "เอาต์พุต", "อ่านจากแคช", "เขียนแคช"], aiPcs: "เครื่องที่ใช้งาน", aiNone: "ไม่พบการใช้งานในช่วงเวลานี้", aiAsk: "ตรวจสอบอีกครั้ง", aiAsked: n => `กำลังสอบถาม ${n} เครื่อง`, aiCsv: "ดาวน์โหลด CSV", aiLim: (p, d) => `ใช้ไป ${p}% ของขีดจำกัด รีเซ็ต ${d}`, aiLims: "ขีดจำกัดของ Codex" });
+  Object.assign(TXT.en, { aiHint: "Tokens that AI coding tools recorded on the computers. Only counts, model names and days are read. Messages, code and file names are never read out or sent", aiTools: { claude: "Claude Code", codex: "Codex", opencode: "OpenCode", gemini: "Gemini CLI", qwen: "Qwen Code", copilot: "Copilot CLI" }, aiAll: "All", aiR: { 1: "Today", 7: "7 days", 30: "30 days", 90: "90 days" }, aiRange: "Time", aiTool: "Tool", aiCols: ["Computer", "Tool", "Requests", "Input", "Output", "Cache read", "Cache write", "Last used"], aiChart: "Input and output per day (tokens, without cache)", aiSum: ["Requests", "Input", "Output", "Cache read", "Cache write"], aiPcs: "Computers", aiNone: "No use found in this time", aiAsk: "Check again", aiAsked: n => `Asking ${n} computers`, aiCsv: "Download CSV", aiLim: (p, d) => `${p}% of the limit used, resets ${d}`, aiLims: "Codex limits" });
+  let ai = null, aiAt = 0, aiR = "30", aiT = "", aiFast = 0;
+  const aiN = v => v >= 1e9 ? `${(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `${(v / 1e6).toFixed(v >= 1e8 ? 0 : 1)}M` : v >= 1e4 ? `${Math.round(v / 1e3)}K` : Math.round(v).toLocaleString();
+  const aiDay = d => new Date(d + "T12:00:00").toLocaleDateString(lang === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short" });
+  async function aiLoad(now) {
+    if (!now && Date.now() - aiAt < (Date.now() < aiFast ? 2500 : 60000)) return; aiAt = Date.now(); const k = aiR;
+    try { const r = await fetch("/ai?days=" + k, { cache: "no-store" }); if (k !== aiR) return; ai = r.ok ? await r.json() : r.status === 404 ? false : ai; } catch (e) {} if (page === "ai") render();
+  }
+  async function aiAsk() { const r = await post("/ai/ask", {}); if (r.ok) { aiFast = Date.now() + 30000; say({ key: "aiAsked", id: r.j.n }); } else say({ key: "wkNo", id: "", bad: true }); }
+  const aiRows = () => ai.rows.filter(x => !aiT || x.tool === aiT);
+  function aiHTML() {
+    aiLoad(); const T = t(); if (ai === false) return noRow(T.tkOld); if (!ai) return noRow(T.waiting);
+    const seg = (key, label, now, list) => `<div class="seg" role="group" aria-label="${esc(label)}">${list.map(([v, s]) => `<button type="button" class="btn" data-key="${key}:${v}" aria-pressed="${v === now}">${esc(s)}</button>`).join("")}</div>`;
+    const rows = aiRows(), used = [...new Set(ai.rows.map(x => x.tool))], add = l => ["n", "in", "out", "read", "write"].map(k => l.reduce((a, x) => a + x[k], 0)), sum = add(rows), by = new Map();
+    for (const x of rows) { const k = [x.pc, x.who, x.tool].join("\n"); by.set(k, [...(by.get(k) || []), x]); }
+    const D = 864e5, noon = d => new Date(d + "T12:00:00").getTime(), day = new Map(); for (const [d, tool, , v] of ai.days) if (!aiT || tool === aiT) day.set(d, (day.get(d) || 0) + v);
+    const pts = []; for (let m = noon(ai.from); m <= noon(ai.to) + 1000; m += D) { const d = new Date(m), k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; pts.push([m, day.get(k) || 0]); }
+    const big = l => l.reduce((a, x) => a + x.in + x.out, 0), names = l => cutText([...l].sort((a, b) => b.in + b.out - a.in - a.out).map(x => x.model).join(", "), 90);
+    return `<section class="panel">${secHead(T.nav.ai, T.aiHint, `<div class="acts">${actBtn("aiask", "restart", T.aiAsk)}${rows.length ? actBtn("aicsv", "file", T.aiCsv) : ""}</div>`)}
+      <div class="bars">${seg("airange", T.aiRange, aiR, Object.entries(T.aiR))}${used.length > 1 ? seg("aitool", T.aiTool, aiT, [["", T.aiAll], ...Object.entries(T.aiTools).filter(([k]) => used.includes(k))]) : ""}</div>
+      ${rows.length ? `<div class="monsum"><div><b>${new Set(rows.map(x => x.pc)).size}</b><span class="small">${esc(T.aiPcs)}</span></div>${sum.map((v, i) => `<div><b>${aiN(v)}</b><span class="small">${esc(T.aiSum[i])}</span></div>`).join("")}</div>${pts.length > 1 ? chartHTML({ id: "ai", name: T.aiChart, from: pts[0][0], to: pts[pts.length - 1][0], pts, fmt: aiN, days: true }) : ""}` : noRow(T.aiNone)}</section>
+      ${rows.length ? `<section class="panel"><div class="rep"><table><thead><tr>${T.aiCols.map((c, i) => `<th${i > 1 && i < 7 ? ' class="n"' : ""}>${esc(c)}</th>`).join("")}</tr></thead><tbody>${[...by.values()].sort((a, b) => big(b) - big(a)).slice(0, 300).map(l => `<tr><td><b>${esc(labelOf(l[0].pc))}</b><span class="small">${esc(l[0].who)}</span></td><td>${esc(T.aiTools[l[0].tool])}<span class="small">${esc(names(l))}</span></td>${add(l).map(v => `<td class="n">${aiN(v)}</td>`).join("")}<td>${esc(aiDay(l.reduce((a, x) => x.last > a ? x.last : a, "")))}</td></tr>`).join("")}</tbody></table></div></section>` : ""}
+      ${ai.limits.length && (!aiT || aiT === "codex") ? `<section class="panel">${secHead(T.aiLims)}${ai.limits.map(l => `<div class="grow"><div class="who"><b>${esc(labelOf(l.pc))}</b><span class="small">${esc(l.who)}</span></div><span>${esc(T.aiLim(Math.round(l.used), tsAt(l.resets * 1000)))}</span></div>`).join("")}</section>` : ""}`;
+  }
+  function aiCsv() { const T = t(); csvSave(`${T.nav.ai} ${ai.from} ${ai.to}.csv`, [[T.aiCols[0], "", T.aiCols[1], "Model", ...T.aiCols.slice(2)], ...aiRows().map(x => [labelOf(x.pc), x.who, T.aiTools[x.tool], x.model, x.n, x.in, x.out, x.read, x.write, x.last])]); }
   // ---- what one computer did over up to 90 days
   Object.assign(TXT.th, { trBtn: "ประวัติระยะยาว", trTitle: n => `ประวัติการใช้งานของ ${n}`, trR: { "1h": "1 ชั่วโมง", "24h": "24 ชั่วโมง", "7d": "7 วัน", "30d": "30 วัน", "90d": "90 วัน" }, trOf: (p, s) => `เชื่อมต่ออยู่ ${p}% ของช่วงเวลานี้ แต่ละจุดคือค่าเฉลี่ยของ ${s} พื้นที่สีอ่อนคือค่าสูงสุด`, trRaw: p => `เชื่อมต่ออยู่ ${p}% ของช่วงเวลานี้`, trV: { cpu: "CPU", ram: "RAM", disk: "พื้นที่ดิสก์ที่ใช้", rx: "ดาวน์โหลด", tx: "อัปโหลด" }, trSum: (a, m) => `เฉลี่ย ${a} · สูงสุด ${m}`, trCsv: "ดาวน์โหลด CSV", trCols: ["เวลา", "เฉลี่ย", "สูงสุด"] });
   Object.assign(TXT.en, { trBtn: "Long-term history", trTitle: n => `History of ${n}`, trR: { "1h": "1 hour", "24h": "24 hours", "7d": "7 days", "30d": "30 days", "90d": "90 days" }, trOf: (p, s) => `Connected ${p}% of this time. Each point is the average of ${s}, the light area is the highest`, trRaw: p => `Connected ${p}% of this time`, trV: { cpu: "CPU", ram: "RAM", disk: "Disk space used", rx: "Download", tx: "Upload" }, trSum: (a, m) => `average ${a} · highest ${m}`, trCsv: "Download CSV", trCols: ["Time", "average", "highest"] });

@@ -61,6 +61,11 @@ std::atomic<bool> refused{false};   // the server said no for good: exit with an
 void hde(int) {r=0;}
 int main(int argc, char *argv[]) {
   if (argc==2&&std::string(argv[1])=="--build-info") {std::cout<<CI_MARK("agent")<<std::endl; return 0;}
+  // what "AI usage" would say about the person who runs this. with "again": once more for every line that is typed
+  if ((argc==2||argc==3)&&std::string(argv[1])=="--ai-usage") {
+    std::string l; do std::cout<<look_ai().dump(argc==3?-1:2)<<std::endl; while (argc==3&&std::getline(std::cin,l));
+    return 0;
+  }
 #ifdef __APPLE__
   if (argc==2&&std::string(argv[1])=="--banner-window") return banner_main();
   if (argc==2&&std::string(argv[1])=="--tray-window") return tray_main();
@@ -272,6 +277,7 @@ int main(int argc, char *argv[]) {
   // answers questions about this computer: programs, network, inventory (README "Looking closer")
   MicKeeper mics([&ws](const json&a){ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));});
   Looker looker([&ws](const json&a){ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));},host);
+  Looker ai_looker([&ws](const json&a){ws.send(a.dump(-1,' ',false,json::error_handler_t::replace));},host);      // reading many records may take seconds
   json health; std::mutex hm;               // temperature, battery and uptime, once a minute on its own thread
   std::atomic<bool> hend{false};
   std::thread hth([&]{for (int k=0;!hend;k++) {if (k%240==0) {json h; try {h=look_health();} catch (const std::exception&) {} std::lock_guard<std::mutex> l(hm); health=h;} std::this_thread::sleep_for(std::chrono::milliseconds(250));}});
@@ -285,6 +291,7 @@ int main(int argc, char *argv[]) {
     a["cpu_model"]=cp_ne();
     a["core"]=std::thread::hardware_concurrency();
     a["ram_tot_mb"]=tot/1024;
+    a["ai"]=!no_control;                    // counts what AI tools used
     a["topo"]=!no_control;                  // its place in the network
     a["periph"]=true;                       // sound and microphones
     a["shot"]=true;                         // takes screenshots, or says why not
@@ -453,7 +460,7 @@ int main(int argc, char *argv[]) {
         } else if (type=="look") {
           if (!authed||!m.contains("n")||!m["n"].is_number_unsigned()) break;
           if (no_control) ws.send(json{{"type","look_ack"},{"n",m["n"]},{"ok",false},{"why","no-control"}}.dump());
-          else looker.ask(m);
+          else (m.contains("what")&&m["what"]=="ai"?ai_looker:looker).ask(m);
         } else if (type=="control") {
           // host control from the teacher (README "Host control"); only after signing in
           if (!authed||!m.contains("n")||!m["n"].is_number_unsigned()) break;
