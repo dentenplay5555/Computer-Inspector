@@ -467,7 +467,12 @@ Done (2026-12-24): `tests/docker_test.py` on macOS and Linux with a stand-in for
 stand-in. `tests/docker_real.py` with Docker 29.10 on Arch: lists, states, logs, statistics, start, stop, restart, against what
 the `docker` command says; projects through Compose's labels.
 
-- [ ] The helper as an installed service with a real engine; a project started by `docker compose` itself
+Done (2026-12-24): `tests/docker_make_test.py` on macOS and Linux; `tests/docker_make_real.py` on Arch: a real download, containers with
+ports, volumes and limits, a Compose project started, changed and taken down, and everything deleted again.
+
+- [ ] The helper as an installed service (root) with a real engine, and Compose from its usual folder: there it also checks that only
+  administrators can change the program
+- [ ] Compose and new containers on Windows and macOS; many computers downloading at once
 - [ ] Docker Desktop on Windows (the VM has no virtualization inside it and too little space) and on macOS; Podman
 
 ## Terminals that keep running

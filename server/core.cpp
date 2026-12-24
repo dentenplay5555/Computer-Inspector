@@ -589,7 +589,7 @@ void core::loop() {
     int64_t n=now_ms();
     watch_pcs(snp,n);
     for (int k=0;k<4;k++) inv_tick();
-    trend_.flush(n); ai_tick(); ai_.flush(n); api_keys_.flush(n); mon_tick(); topo_tick(); topo_.flush(n); inv_.flush(n); sw_tick(); share_tick();
+    trend_.flush(n); ai_tick(); ai_.flush(n); api_keys_.flush(n); mon_tick(); topo_tick(); topo_.flush(n); inv_.flush(n); sw_tick(); dock_tick(); share_tick();
     if (tick%60==0) {
       for (const auto&m:snp) if (std::string(status_of(m,n))!="offline") {
         wear::now_of x; x.disk=m.disk; const json&h=m.health;
@@ -1942,6 +1942,16 @@ void core::sw_ended(const software::end&e) {
   }
   if (to) to->send(json{{"type","look"},{"n",0},{"what","inv"}}.dump());
 }
+void core::dock_ended(const dockjobs::end&e) {
+  std::string r; for (auto&x:e.risks) if (r.size()<300) r+=(r.empty()?" (allowed: ":", ")+x;
+  if (auth_) auth_->audit(e.by,e.what+" on "+e.pc+(r.empty()?"":r+")")+(e.why.empty()?"":" (did not work: "+e.why.substr(0,200)+")"));
+}
+void core::dock_tick() {
+  std::vector<dockjobs::end> ended; const auto v=dock_.next(now_ms(),ended); if (v.empty()&&ended.empty()) return;
+  auto hs=helpers();                         // one that has gone meanwhile: "docker_jobs" of its next connection ends it
+  for (auto&o:v) if (auto h=hs.find(o.pc);h!=hs.end()) h->second->send(o.msg.dump(-1,' ',false,json::error_handler_t::replace));
+  for (auto&e:ended) dock_ended(e);
+}
 void core::sw_tick() {
   std::map<std::string,std::pair<std::string,std::string>> here; std::map<std::string,std::shared_ptr<ix::WebSocket>> hs=helpers();
   {
@@ -3276,12 +3286,14 @@ void core::helper_msg(ix::WebSocket&ws,const std::string&,const std::string&id,c
   auto str=[&](const char*k){return j.contains(k)&&j[k].is_string()?j[k].get<std::string>():std::string();};
   const std::string pc=id.substr(0,id.size()-hp::key_id("").size());
   if (type=="can") {
-    {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()&&j.contains("files")&&j["files"]==true) {it->second.files=1; it->second.fs=true; it->second.svc=j.contains("services")&&j["services"]==true; it->second.docker=j.contains("docker")&&j["docker"]==true; it->second.terms=j.contains("terms")&&j["terms"]==true; it->second.sw=j.contains("install")&&j["install"]==true; it->second.periph=j.contains("periph")&&j["periph"]==true;}}
+    {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()&&j.contains("files")&&j["files"]==true) {it->second.files=1; it->second.fs=true; it->second.svc=j.contains("services")&&j["services"]==true; it->second.docker=j.contains("docker")&&j["docker"]==true; it->second.dmake=j.contains("docker_make")&&j["docker_make"]==true; it->second.terms=j.contains("terms")&&j["terms"]==true; it->second.sw=j.contains("install")&&j["install"]==true; it->second.periph=j.contains("periph")&&j["periph"]==true;}}
     upd_head(ws,j); dev_push(pc);
     return push_files({pc});
   }
   if (type=="update_get"||type=="update_done") return upd_msg(ws,type,j);
   if (type=="docker") {std::lock_guard<std::mutex> lock(mu_); if (auto it=conns_.find(&ws);it!=conns_.end()) it->second.docker=j.contains("on")&&j["on"]==true; return;}
+  if (type=="docker_job") {dockjobs::end e; if (dock_.said(pc,j,now_ms(),e)) dock_ended(e); if (str("st")!="run") dock_tick(); return;}
+  if (type=="docker_jobs") {std::vector<dockjobs::end> v; if (j.contains("list")) dock_.known(pc,j["list"],now_ms(),v); for (auto&e:v) dock_ended(e); return dock_tick();}
   if (type=="periph_state") return dev_said(pc,true,j);
   if (type=="fs_ack") {
     if (j.contains("n")&&j["n"].is_number_unsigned()) fs_came(ws,j["n"].get<uint64_t>(),{j.contains("ok")&&j["ok"]==true?200:502,str("why").substr(0,200),txt});
@@ -4670,6 +4682,34 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip,const 
     for (auto k:{"type","n","why"}) got.erase(k);
     return reply(200,"OK",got);
   }
+  if (post&&u=="/docker/jobs") return reply(200,"OK",{{"ok",true},{"jobs",dock_.say()},{"now",now}});
+  if (post&&u=="/docker/jobs/stop") {
+    std::string w; if (!dock_.stop(str("job"),w)) return reply(404,"Not Found",{{"error","unknown"}});
+    auth_->audit(by,"called off for the computers that still waited: "+w); return reply(200,"OK",{{"ok",true}});
+  }
+  if (post&&u=="/docker/make") {
+    // a container, an image or a compose project, on one or many computers. it goes on by itself: /docker/jobs
+    json spec; std::string what,to; if (const std::string w=dockjobs::spec(str("kind"),j,spec,what);!w.empty()) return reply(400,"Bad Request",{{"error","not valid: \""+w+"\""},{"what",w}});
+    std::vector<std::string> ids; if (int st=pick_some(j,ids,to)) return reply(st,"Error",{{"error","unknown"}});
+    std::map<std::string,std::string> no; const auto hs=helpers();
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      for (auto&i:ids) {
+        auto h=hs.find(i); auto c=h==hs.end()?conns_.end():conns_.find(h->second.get());
+        if (c==conns_.end()) no[i]="offline"; else if (!c->second.dmake) no[i]="too old"; else if (!c->second.docker) no[i]="no docker";
+      }
+    }
+    // a group or the whole room: only the ones with docker, unless there is none
+    if (!j.contains("ids")&&str("id").empty()&&str("pc").empty()&&no.size()<ids.size()) {ids.erase(std::remove_if(ids.begin(),ids.end(),[&](const std::string&i){return no.count(i)>0;}),ids.end()); no.clear();}
+    const std::string id=dock_.add(by,what,spec,ids,no,now); dock_tick();
+    return reply(200,"OK",{{"ok",true},{"job",id},{"computers",ids.size()-no.size()}});
+  }
+  if (post&&u=="/docker/image/delete") {
+    const std::string id=str("id"),i=str("image"); if (id.empty()||i.empty()||i.size()>255) return reply(400,"Bad Request",{{"error","needs \"id\" and \"image\""}});
+    fs_ans a=fs_ask(id,true,{{"op","docker_image"},{"image",i}},65000); if (a.why=="unknown container") a={501,"too old",""};
+    if (a.st==200||a.st==502) auth_->audit(by,"image "+i.substr(0,100)+" on "+id+" deleted"+(a.st==200?"":" (did not work: "+a.why+")"));
+    return a.st==200?reply(200,"OK",{{"ok",true}}):reply(a.st,"Error",{{"error","failed"},{"why",a.why}});
+  }
   if (post&&u.rfind("/docker",0)==0) {
     // containers of one computer, through its helper. administrators only (role_for)
     static const std::map<std::string,std::pair<const char*,int>> OPS={{"/docker",{"docker",45000}},{"/docker/stats",{"docker_stats",15000}},{"/docker/log",{"docker_log",25000}},{"/docker/do",{"docker_do",45000}}};
@@ -4677,20 +4717,23 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip,const 
     if (op==OPS.end()) return reply(404,"Not Found",{{"error","unknown"}});
     const std::string id=str("id"),c=str("container"),what=str("what");
     const bool act=u=="/docker/do",one=act||u=="/docker/log";
-    if (id.empty()||(one&&(c.size()<12||c.size()>64||c.find_first_not_of("0123456789abcdef")!=std::string::npos))||(act&&what!="start"&&what!="stop"&&what!="restart"))
+    if (id.empty()||(one&&(c.size()<12||c.size()>64||c.find_first_not_of("0123456789abcdef")!=std::string::npos))||(act&&what!="start"&&what!="stop"&&what!="restart"&&what!="remove"))
       return reply(400,"Bad Request",{{"error","needs \"id\", \"container\" and \"what\""}});
     json m={{"op",op->second.first}};
     if (one) m["c"]=c;
     if (act) m["what"]=what;
+    const bool vols=act&&what=="remove"&&j.contains("volumes")&&j["volumes"]==true,brief=u=="/docker"&&j.contains("brief")&&j["brief"]==true;
+    if (vols) m["volumes"]=true;
+    if (brief) m["brief"]=true;
     if (u=="/docker/log") m["lines"]=j.contains("lines")&&j["lines"].is_number_integer()?j["lines"].get<int>():500;
     fs_ans a=fs_ask(id,true,m,op->second.second);
     if (a.why=="unknown action") a={501,"too old",""};
     std::string note,nm=clean_message(str("name").substr(0,200),note); for (char&x:nm) if (x=='\n') x=' ';
     const std::string it="container "+(nm.empty()?"":"\""+nm+"\" ")+"("+c.substr(0,12)+") on "+id,end=a.st==200?"":" (did not work: "+(a.why.empty()?"failed":a.why)+")";
-    if (act) {if (a.st!=404) auth_->audit(by,it+(what=="stop"?" stopped":what=="start"?" started":" restarted")+end);}
+    if (act) {if (a.st!=404) auth_->audit(by,it+(what=="stop"?" stopped":what=="start"?" started":what=="remove"?vols?" deleted with its volumes":" deleted":" restarted")+end);}
     else if (a.st==200) {
-      bool first; {std::lock_guard<std::mutex> lock(mu_); if (looked_.size()>2000) looked_.clear(); int64_t&t=looked_[by+"\n"+id+"\n"+c]; first=!t||now-t>600000; t=now;}
-      if (first) auth_->audit(by,one?"log of "+it:"containers on "+id);
+      bool first; {std::lock_guard<std::mutex> lock(mu_); if (looked_.size()>2000) looked_.clear(); int64_t&t=looked_[by+"\n"+(brief?"*":id)+"\n"+c]; first=!t||now-t>600000; t=now;}
+      if (first) auth_->audit(by,one?"log of "+it:brief?"containers of all computers":"containers on "+id);
     }
     if (a.st!=200) return reply(a.st,"Error",{{"error","failed"},{"why",a.why}});
     json got=json::parse(a.data,nullptr,false);
