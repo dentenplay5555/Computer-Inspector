@@ -114,6 +114,14 @@ Done (2026-12-22): `tests/topo_test.py`; the real report of the Mac, the Linux c
 - [ ] The Wi-Fi point on a real Windows and a real Linux laptop
 - [ ] Switching a real switch or Wi-Fi point off: is it named on the page and in the timeline
 
+## External services
+
+Done (2026-12-24): `tests/monitor_test.py` on macOS and Arch; the server builds on Windows; the page in English.
+
+- [ ] A service of the school for several days, and an outage of it
+- [ ] The name check with a DNS server of your own
+- [ ] Ping from a server on Linux that is not allowed to: the page says so
+
 ## Sound and devices
 
 Done (2026-12-22): `tests/devices_test.py`; the Windows settings on the VM, set and put back; volume and microphone on the VM;

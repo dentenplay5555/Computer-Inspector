@@ -49,6 +49,7 @@ Status: `[x]` done, `[ ]` planned. [FEATURES.md](FEATURES.md) has every feature 
 - [x] Messages and files from students to the teacher, and raised hands
 - [x] Drawing on a student's screen
 - [x] Polls: a question to the students, with the answers counted live
+- [x] External services: websites, TCP ports, names and devices that the server checks, with uptime, response times and a health score
 - [x] Network map: networks, gateways, Wi-Fi points, other devices, and what several computers depend on
 - [x] Sound and devices: volume, mute and sound output; microphone, camera and USB storage on or off
 - [x] Required programs: from which version on, and which computers miss them or have an old one
@@ -790,6 +791,28 @@ devices. The timeline also says when all computers that went away share a networ
 
 Everything is in `topo.json`. The dashboard uses `GET /network`, `POST /network/ask` and `POST /network/name`. Test:
 `tests/topo_test.py`.
+
+### External services
+
+**External services** (IT staff look, administrators change): websites, ports and devices outside the classroom that the
+server checks now and then. **Nothing is searched for:** only the services in the list are asked, one address and one
+port each. This is not the network check of one computer, which asks from that computer.
+
+| Kind | Works when |
+|---|---|
+| Website | it answers, not with an error (400 and up; 401 and 403 count as an answer), with the text you ask for, and its certificate is in order |
+| TCP port | the connection is made |
+| Domain name | it has an address, or the one you ask for; from the system or from a DNS server you name |
+| Device | it answers a ping (IPv4). Some Linux systems do not let a program ping without `net.ipv4.ping_group_range` |
+
+- Every 1 minute to 24 hours, 5 minutes unless you choose; 100 services at most; at most 4 at the same time.
+- **One failure is no outage.** It is checked again after 20 seconds, and the second one starts an incident, which says when it works again.
+- **Health score:** the share of checks that worked in the last 24 hours, less 10 while it answers much slower than in the last week, and at most 50 while it is down. A group and the page show the average.
+- History: the last 360 checks, averages of half an hour for 7 days and of a day for 90 days, and the last 50 outages.
+- Certificates are checked with what this system trusts. For a service of your own, that check can be turned off.
+
+`monitors.json` and `monitors-past.json`. `GET /monitors`, `GET /monitor?id=`, `POST /monitor`, `/monitor/now` and
+`/monitor/delete`. Test: `tests/monitor_test.py`.
 
 ### Sound and devices
 

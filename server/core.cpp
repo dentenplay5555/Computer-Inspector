@@ -445,7 +445,7 @@ bool core::start(std::string&err) {
   help_.open(exe_dir()+"/help.json"); inc_.open(exe_dir()+"/incidents.json");
   for (auto&i:help_.list(false)) for (auto&p:i.pcs) chat_.hand(p,true,i.at);     // still waiting after a restart
   lessons_.open(exe_dir()+"/lessons.json");
-  inv_.open(exe_dir()+"/inventory.json"); comply_.open(exe_dir()+"/comply.json"); wear_.open(exe_dir()+"/wear.json"); topo_.open(exe_dir()+"/topo.json");
+  inv_.open(exe_dir()+"/inventory.json"); comply_.open(exe_dir()+"/comply.json"); wear_.open(exe_dir()+"/wear.json"); topo_.open(exe_dir()+"/topo.json"); mon_.open(exe_dir());
   sw_.open(std::filesystem::u8path(exe_dir()));
   load_crashes();
   // the report of a class session has what teachers did: "name (address)" in the log
@@ -589,7 +589,7 @@ void core::loop() {
     int64_t n=now_ms();
     watch_pcs(snp,n);
     for (int k=0;k<4;k++) inv_tick();
-    topo_tick(); topo_.flush(n); inv_.flush(n); sw_tick(); share_tick();
+    mon_tick(); topo_tick(); topo_.flush(n); inv_.flush(n); sw_tick(); share_tick();
     if (tick%60==0) {
       for (const auto&m:snp) if (status_of(m,n)!="offline") {
         wear::now_of x; x.disk=m.disk; const json&h=m.health;
@@ -748,7 +748,7 @@ void core::stop() {
   if (web_th_.joinable()) web_th_.join();
   {std::lock_guard<std::mutex> lock(web_mu_); web_.stop();}
   {std::lock_guard<std::mutex> lock(mu_); alerts_.clear();}
-  inv_.flush(now_ms(),true); wear_.save(true,now_ms()); topo_.flush(now_ms(),true);
+  inv_.flush(now_ms(),true); wear_.save(true,now_ms()); topo_.flush(now_ms(),true); mon_.flush(now_ms(),true);
   if (http_) {http_->stop(); http_.reset();}
   {std::lock_guard<std::mutex> lock(mu_); remote_.clear(); terms_.clear();}
   if (wsr_) {wsr_->stop(); wsr_.reset();}
@@ -1936,6 +1936,17 @@ void core::sw_tick() {
   std::vector<software::end> ended;
   for (auto&o:sw_.tick(now_ms(),here,ended)) hs[o.pc]->send(o.msg.dump(-1,' ',false,json::error_handler_t::replace));
   for (auto&e:ended) sw_ended(e);
+}
+// a service that stopped or works again: an incident, as with a group alert
+void core::mon_tick() {
+  const int64_t n=now_ms();
+  for (auto&e:mon_.tick(n)) {
+    const std::string k="service_down|"+e.d.id;
+    if (e.up) {inc_.over(k,n); log(lvl::info,"Service works again: "+e.d.name); continue;}
+    cases::item i,o; bool fresh; i.key=k; i.kind="service_down"; i.title=e.d.name; i.text=e.why; inc_.cause(i,n,o,fresh);
+    if (fresh&&auth_) auth_->audit("server","incident: service_down "+e.d.name);
+    log(lvl::warn,"Service does not work: "+e.d.name+" ("+e.why+")");
+  }
 }
 void core::topo_tick() {
   std::vector<std::shared_ptr<ix::WebSocket>> to,all; if (wsr_) for (const auto&c:wsr_->getClients()) all.push_back(c);
@@ -3329,14 +3340,14 @@ static bool soon(const std::string&date,const std::string&time) {
 // who may do what: the lowest role for a path. what is not here is for administrators, so
 // something new is never open by accident. the same table is in README "Accounts ..."
 static int role_for(bool post,const std::string&path) {
-  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/files",TEACHER},{"/inventory",STAFF},{"/network",STAFF},{"/software",STAFF},{"/polls",TEACHER},{"/works",TEACHER},{"/people",TEACHER},{"/comply",STAFF},{"/wear",STAFF},{"/help",TEACHER},{"/incidents",STAFF},{"/lessons",TEACHER},{"/layout.json",TEACHER}};
+  static const std::map<std::string,int> GET={{"/snapshot",TEACHER},{"/timeline",TEACHER},{"/history",TEACHER},{"/frame",TEACHER},{"/thumb",TEACHER},{"/files",TEACHER},{"/inventory",STAFF},{"/network",STAFF},{"/monitors",STAFF},{"/monitor",STAFF},{"/software",STAFF},{"/polls",TEACHER},{"/works",TEACHER},{"/people",TEACHER},{"/comply",STAFF},{"/wear",STAFF},{"/help",TEACHER},{"/incidents",STAFF},{"/lessons",TEACHER},{"/layout.json",TEACHER}};
   static const std::map<std::string,int> POST={
     {"/logout",TEACHER},{"/password",TEACHER},
     {"/watch",TEACHER},{"/unwatch",TEACHER},{"/thumbs",TEACHER},{"/control",TEACHER},{"/programs",TEACHER},
     {"/file",TEACHER},{"/file/data",TEACHER},{"/file/cancel",TEACHER},{"/wake",TEACHER},
     {"/chat/get",TEACHER},{"/chat/say",TEACHER},{"/chat/file",TEACHER},{"/chat/clear",TEACHER},{"/chat/on",TEACHER},{"/chat/hand",TEACHER},
     {"/look",STAFF},{"/software/item",ADMIN},{"/software/new",ADMIN},{"/software/data",ADMIN},{"/software/delete",ADMIN},{"/software/run",STAFF},{"/software/cancel",STAFF},{"/maint",STAFF},{"/bookmark",ADMIN},{"/bookmark/delete",ADMIN},{"/bookmark/run",TEACHER},{"/template",TEACHER},{"/template/delete",TEACHER},{"/inventory/get",STAFF},{"/inventory/find",STAFF},{"/lesson/start",TEACHER},{"/lesson/pause",TEACHER},{"/lesson/end",TEACHER},{"/lesson/get",TEACHER},{"/lesson/delete",TEACHER},
-    {"/network/ask",STAFF},{"/network/name",STAFF},{"/sound",TEACHER},{"/devices",TEACHER},{"/comply/rule",STAFF},{"/comply/delete",STAFF},{"/comply/ask",STAFF},{"/help/get",TEACHER},{"/help/set",TEACHER},{"/incident",STAFF},{"/incident/get",STAFF},{"/incident/set",STAFF},{"/shot",TEACHER},{"/shot/get",TEACHER},{"/shot/pic",TEACHER},{"/shot/end",TEACHER},{"/work",TEACHER},{"/work/get",TEACHER},{"/work/close",TEACHER},{"/work/remind",TEACHER},{"/work/file",TEACHER},{"/work/delete",TEACHER},
+    {"/network/ask",STAFF},{"/monitor/now",STAFF},{"/network/name",STAFF},{"/sound",TEACHER},{"/devices",TEACHER},{"/comply/rule",STAFF},{"/comply/delete",STAFF},{"/comply/ask",STAFF},{"/help/get",TEACHER},{"/help/set",TEACHER},{"/incident",STAFF},{"/incident/get",STAFF},{"/incident/set",STAFF},{"/shot",TEACHER},{"/shot/get",TEACHER},{"/shot/pic",TEACHER},{"/shot/end",TEACHER},{"/work",TEACHER},{"/work/get",TEACHER},{"/work/close",TEACHER},{"/work/remind",TEACHER},{"/work/file",TEACHER},{"/work/delete",TEACHER},
     {"/poll",TEACHER},{"/poll/end",TEACHER},{"/poll/delete",TEACHER},
     {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
     {"/focus",TEACHER},{"/focus/run",TEACHER},{"/focus/delete",TEACHER},
@@ -4229,6 +4240,28 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     json r=wear_.find(ids,bad,now); r["ok"]=true;
     return reply(200,"OK",r);
   }
+  if (!post&&u=="/monitors") {json o=mon_.list(now); o["ok"]=true; o["edit"]=who.role>=ADMIN; return reply(200,"OK",o);}
+  if (!post&&u.rfind("/monitor?id=",0)==0) {
+    json o=mon_.one(u.substr(12),now); if (o.is_null()) return reply(404,"Not Found",{{"error","unknown"}});
+    o["ok"]=true; return reply(200,"OK",o);
+  }
+  if (post&&u=="/monitor") {
+    monitor::def d; std::string why,id;
+    auto line=[&](const char*k,size_t most){std::string x=str(k); if (!x.empty()) x=clean_message(x,why,most); if (x.find('\n')!=std::string::npos) why="one line only"; return x;};
+    d.id=str("mid"); d.name=line("name",60); d.kind=str("kind"); d.target=str("target"); d.group=line("group",40); d.want=line("want",200); d.server=str("server");
+    auto num=[&](const char*k,int def){return j.contains(k)&&j[k].is_number_integer()?j[k].get<int>():def;};
+    d.port=num("port",0); d.every=num("every",300); d.own=j.contains("own")&&j["own"]==true; d.on=!j.contains("on")||j["on"]!=false;
+    const bool fresh=d.id.empty();
+    if (why.empty()) why=mon_.set(d,id);
+    if (!why.empty()) return reply(why=="unknown"?404:why=="full"?409:400,"Error",{{"error",why}});
+    auth_->audit(by,std::string("service \"")+d.name+"\" "+(fresh?"added":"changed")+": "+d.kind+" "+d.target.substr(0,200)+(d.port?":"+std::to_string(d.port):""));
+    return reply(200,"OK",{{"ok",true},{"mid",id}});
+  }
+  if (post&&u=="/monitor/delete") {
+    std::string name; if (!mon_.drop(str("mid"),name)) return reply(404,"Not Found",{{"error","unknown"}});
+    auth_->audit(by,"service \""+name+"\" removed"); return reply(200,"OK",{{"ok",true}});
+  }
+  if (post&&u=="/monitor/now") return mon_.now(str("mid"))?reply(200,"OK",{{"ok",true}}):reply(404,"Not Found",{{"error","unknown"}});
   if (!post&&u=="/network") {
     std::vector<topo::pc_of> v; for (auto&m:machines()) v.push_back({m.id,status_of(m,now)!="offline"});
     json r=topo_.map(v,now); r["ok"]=true; return reply(200,"OK",r);

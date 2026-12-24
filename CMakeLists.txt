@@ -306,6 +306,8 @@ add_executable(server
   server/comply.cpp
   server/wear.cpp
   server/topo.cpp
+  server/outnet.cpp
+  server/monitor.cpp
   server/inventory.cpp
   server/software.cpp
   server/share.cpp
@@ -322,7 +324,7 @@ target_link_libraries(server PRIVATE ixwebsocket ${MBEDTLS_LIBS})
 target_include_directories(server PRIVATE ${CMAKE_SOURCE_DIR})
 target_compile_options(server PRIVATE ${WARN_FLAGS})
 if(WIN32)
-  target_link_libraries(server PRIVATE iphlpapi ws2_32 advapi32)
+  target_link_libraries(server PRIVATE iphlpapi ws2_32 advapi32 crypt32)
 endif()
 if (MINGW)
   target_link_options(agent  PRIVATE -static)
@@ -404,6 +406,8 @@ if (SERVER_GUI)
     server/comply.cpp
     server/wear.cpp
   server/topo.cpp
+  server/outnet.cpp
+  server/monitor.cpp
   server/inventory.cpp
   server/software.cpp
   server/share.cpp
@@ -426,7 +430,7 @@ if (SERVER_GUI)
   target_include_directories(server_gui PRIVATE ${CMAKE_SOURCE_DIR} ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
   target_link_libraries(server_gui PRIVATE ixwebsocket glfw OpenGL::GL ${MBEDTLS_LIBS})
   if (WIN32)
-    target_link_libraries(server_gui PRIVATE iphlpapi ws2_32 shell32 advapi32)
+    target_link_libraries(server_gui PRIVATE iphlpapi ws2_32 shell32 advapi32 crypt32)
     if (MSVC)
       # no console window behind the GUI; keep main() as the entry point
       set_target_properties(server_gui PROPERTIES WIN32_EXECUTABLE ON)
