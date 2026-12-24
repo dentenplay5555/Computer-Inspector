@@ -4,7 +4,7 @@
 //   helper --host 192.168.1.20 --pin 3fa2-... [--id PC-1]      setup/helper.ps1, helper.sh
 // the first time it needs the join key, in a file beside it that it deletes: helper.join
 //   --foreground    on windows: not as a service, for trying things out
-#include "term.hpp"
+#include "shells.hpp"
 #include "service.hpp"
 #include "install.hpp"
 #include "docker.hpp"
@@ -25,14 +25,11 @@
 #include <ixwebsocket/IXWebSocket.h>
 #include <algorithm>
 #include <atomic>
-#include <condition_variable>
 #include <csignal>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <map>
-#include <mutex>
 #include <thread>
 #ifdef _WIN32
 #include <winsock2.h>
@@ -47,62 +44,13 @@ static std::string host="127.0.0.1",port="8080",pin,id,keyfile,joinfile;
 static int result=0;
 static std::atomic<bool> fresh{false};       // start again, as the new program (README "Updates")
 
-// the open terminals
-struct shell {
-  std::unique_ptr<Term> t;
-  std::mutex m; std::condition_variable cv;
-  uint64_t sent=0,seen=0;                    // guarded by m: what the browser has not shown yet stays small
-  bool over=false;                           // guarded by m
-};
-static std::mutex sm;
-static std::map<std::string,std::shared_ptr<shell>> shells;     // by its id from the server
-static std::atomic<int> alive{0};            // their threads
-
+static std::unique_ptr<Shells> shells;       // the open terminals
 static std::string dump(const json&j) {return j.dump(-1,' ',false,json::error_handler_t::replace);}
-static std::shared_ptr<shell> find(const std::string&t) {std::lock_guard<std::mutex> l(sm); auto i=shells.find(t); return i==shells.end()?nullptr:i->second;}
-static void stop(const std::shared_ptr<shell>&s) {
-  {std::lock_guard<std::mutex> l(s->m); s->over=true;}
-  s->cv.notify_all();
-  s->t->end();
-}
-static void stop_all() {
-  std::map<std::string,std::shared_ptr<shell>> v;
-  {std::lock_guard<std::mutex> l(sm); v=shells;}
-  for (auto&[k,s]:v) stop(s);
-}
-static void open(ix::WebSocket&ws,const std::string&t,const std::string&name,int cols,int rows) {
-  auto no=[&](const std::string&why){ws.send(dump({{"type","term_end"},{"t",t},{"why",why}}));};
-  if (t.size()!=hp::SID||find(t)) return;
-  if (alive>=hp::MAX_PC) return no("too many terminals on this computer");
-  std::string why;
-  auto s=std::make_shared<shell>();
-  s->t=term_open(name,std::min(std::max(cols,10),500),std::min(std::max(rows,4),200),why);
-  if (!s->t) return no(why);
-  {std::lock_guard<std::mutex> l(sm); shells[t]=s;}
-  ws.send(dump({{"type","term_on"},{"t",t}}));
-  alive++;
-  std::thread([&ws,s,t]{
-    std::vector<char> b(16384);
-    while (size_t n=s->t->read(b.data(),b.size())) {
-      std::unique_lock<std::mutex> l(s->m);
-      s->cv.wait(l,[&]{return s->over||s->sent-s->seen<hp::WINDOW;});
-      if (s->over) continue;                 // read on until it is gone
-      s->sent+=n;
-      l.unlock();
-      ws.sendBinary(hp::pack(t,b.data(),n));
-    }
-    bool told;
-    {std::lock_guard<std::mutex> l(s->m); told=s->over; s->over=true;}
-    {std::lock_guard<std::mutex> l(sm); shells.erase(t);}
-    if (!told) ws.send(dump({{"type","term_end"},{"t",t},{"why",""}}));
-    s->t->end();
-    alive--;
-  }).detach();
-}
 
 // the services and containers of this pc, through the same queue as the files
 static json services(const std::string&op,const json&m) {
   if (op.rfind("docker",0)==0) return docker_op(op,m);
+  if (op.rfind("term",0)==0) return shells->op(op,m);
   auto str=[&](const char*k){return m.contains(k)&&m[k].is_string()?m[k].get<std::string>():std::string();};
   std::string why;
   if (op=="services") {
@@ -163,6 +111,7 @@ static void work() {
   const std::string sid=hp::key_id(id);      // never the same as an agent's
   ix::SocketTLSOptions tl; tl.caFile=pem; tl.disable_hostname_validation=true;   // pinned
   ws.setTLSOptions(tl); ws.setUrl("wss://"+host+":"+port+"/agent"); ws.setPingInterval(10);
+  shells=std::make_unique<Shells>([&ws](const std::string&x){ws.send(x);},[&ws](const std::string&x){ws.sendBinary(x);});
   // files, with all rights: deleting is for good, and files only go where the dashboard says
   Filer filer([&ws](const std::string&s){ws.send(s);},[&ws](const std::string&s){ws.sendBinary(s);},nullptr,services);
   Receiver receiver([&ws](const std::string&f,uint64_t at){ws.send(dump({{"type","file_get"},{"f",f},{"at",at}}));},
@@ -173,7 +122,7 @@ static void work() {
   const auto on_msg=[&](const ix::WebSocketMessagePtr&msg){
     if (msg->type==ix::WebSocketMessageType::Close||msg->type==ix::WebSocketMessageType::Error) {
       if (authed) std::cout<<"Disconnected"<<std::endl;
-      authed=false; updater.lost(); stop_all(); // nobody is left who could see or end them
+      authed=false; updater.lost(); shells->lost();
       return;
     }
     if (msg->type!=ix::WebSocketMessageType::Message) return;
@@ -182,7 +131,7 @@ static void work() {
       if (authed&&!msg->str.empty()&&msg->str[0]=='U') updater.piece(msg->str);
       else if (authed&&!msg->str.empty()&&msg->str[0]=='F') receiver.piece(msg->str);
       else if (authed&&!msg->str.empty()&&msg->str[0]=='I') inst.piece(msg->str);
-      else if (authed&&hp::unpack(msg->str,t,d)) if (auto s=find(t)) s->t->write(d);
+      else if (authed&&hp::unpack(msg->str,t,d)) shells->type(t,d);
       return;
     }
     const json m=json::parse(msg->str,nullptr,false);
@@ -209,7 +158,7 @@ static void work() {
       std::error_code ec; std::filesystem::remove(joinfile,ec);
       authed=true;
       std::cout<<"Signed in as the helper of "<<id<<std::endl;
-      json can={{"type","can"},{"files",true},{"services",true},{"install",true},{"periph",true},{"docker",docked=docker_here()},{"build",{{"sha",updater.sha()},{"os",CI_OS},{"arch",CI_ARCH},{"why",updater.cannot()}}}};
+      json can={{"type","can"},{"files",true},{"services",true},{"install",true},{"periph",true},{"terms",true},{"docker",docked=docker_here()},{"build",{{"sha",updater.sha()},{"os",CI_OS},{"arch",CI_ARCH},{"why",updater.cannot()}}}};
       if (const std::string a=Updater::sha_of(agent_file());!a.empty()) can["agent"]=a;
       if (!updater.failed().empty()) {can["update_failed"]=updater.failed(); updater.told();}
       ws.send(dump(can));
@@ -252,12 +201,12 @@ static void work() {
       for (auto&x:term_accounts()) a.push_back({{"name",x.name},{"admin",x.admin},{"here",x.here}});
       ws.send(dump({{"type","accounts"},{"t",t},{"list",a}}));
     }
-    else if (type=="term_open") open(ws,t,str("account"),num("cols"),num("rows"));
-    else if (auto s=find(t)) {
-      if (type=="term_size") s->t->size(std::min(std::max(num("cols"),10),500),std::min(std::max(num("rows"),4),200));
-      else if (type=="term_ack") {{std::lock_guard<std::mutex> l(s->m); s->seen=std::min<uint64_t>(s->sent,s->seen+(uint64_t)std::max(num("n"),0));} s->cv.notify_all();}
-      else if (type=="term_close") stop(s);
-    }
+    else if (type=="term_open") shells->open(t,str("account"),num("cols"),num("rows"),str("by"),m.contains("keep")&&m["keep"]==true);
+    else if (type=="term_attach") shells->attach(t,str("s"),str("by"),num("cols"),num("rows"));
+    else if (type=="term_size") shells->size(t,num("cols"),num("rows"));
+    else if (type=="term_ack") shells->ack(t,(uint64_t)std::max(num("n"),0));
+    else if (type=="term_leave") shells->leave(t,false);
+    else if (type=="term_close") shells->leave(t,true);
   };
   ws.setOnMessageCallback([&](const ix::WebSocketMessagePtr&msg){safe("A message from the server",[&]{on_msg(msg);});});
   ws.start();
@@ -266,10 +215,10 @@ static void work() {
     if (i%5==0) safe("The update",[&]{if (updater.tick(authed)) fresh=true;});
     if (fresh) break;
     // docker may be started later, or installed
+    if (i%150==0) shells->tick();
     if (i%150==0&&authed) if (const bool d=docker_here();d!=docked) {docked=d; ws.send(dump({{"type","docker"},{"on",d}}));}
   }
-  stop_all();
-  for (int i=0;i<50&&alive;i++) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  shells->stop();
   ws.stop();
 }
 

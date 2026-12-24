@@ -422,3 +422,11 @@ Done (2026-12-24): `tests/docker_test.py` on macOS and Linux with a stand-in for
 stand-in. No computer here had Docker.
 
 - [ ] A real engine on Linux, with a Compose project; Docker Desktop on Windows and on macOS; Podman
+
+## Terminals that keep running
+
+Done (2026-12-24): `tests/terminals_test.py` on macOS and Linux; the real helper on Windows 10 (in the foreground): left and
+opened again, a running program, Ctrl+C, download, end.
+
+- [ ] Windows with the helper as a service, as SYSTEM and as the signed-in student
+- [ ] A terminal left for a day; `vim` or `htop` opened again on Linux

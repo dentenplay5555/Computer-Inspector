@@ -135,12 +135,12 @@ try:
     t = Term(adm); t.open(); mark = f"ci-mark-{os.getpid()}"
     t.run(f"sh -c 'echo up; sleep 300; : {mark}'", b"up\r")
     alive = lambda: subprocess.run(["pgrep", "-f", mark], capture_output=True).returncode == 0
-    check("(a program runs in it)", until(alive, 3)); t.ws.close()
-    check("closing the window ends what runs in it", until(lambda: not alive()))
+    check("(a program runs in it)", until(alive, 3)); s = t.msg("on")["s"]; t.ws.close(); time.sleep(1)
+    check("closing the window leaves it running, ending it does not", alive() and call(adm, "/terminals/end", {"id": "PC-1", "s": s})[0] == 200 and until(lambda: not alive()))
     two = login("test-password", "admin"); t = Term(two); t.open(); call(two, "/logout", {})
     check("logging out ends it", t.closed() == 4401, t.ws.code)
-    many = [Term(adm) for _ in range(5)]; codes = [x.got(lambda: x.msg("accounts"), 3) for x in many]
-    check("at most four on one computer", codes == [True] * 4 + [False] and many[4].ws.code == 4429, codes)
+    many = [Term(adm) for _ in range(9)]; codes = [x.got(lambda: x.msg("accounts"), 3) for x in many]
+    check("at most eight on one computer", codes == [True] * 8 + [False] and many[8].ws.code == 4429, codes)
     cpu = lambda: sum(float(x) * 60 ** i for i, x in enumerate(reversed(subprocess.run(["ps", "-o", "time=", "-p", str(srv.pid)], capture_output=True, text=True).stdout.strip().split(":"))))
     for x in many: x.ws.close()                  # gone without a goodbye, as after a crash
     time.sleep(1); t = Term(adm); check("browsers that vanish are noticed", t.got(lambda: t.msg("accounts"), 3), t.ws.code); t.ws.close()

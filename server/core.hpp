@@ -232,7 +232,7 @@ private:
   void send_stream(const std::string&id,bool on,int fps,int q,int w);  // call without mu_
   // tries: sign-in attempts on this connection; one that has not signed in after 10 s is closed
   struct prog {std::string sha,os,arch,why;};   // a program that can be updated. why: what is in the way
-  struct conn {bool show=false,look=false,sw=false; std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false,svc=false,docker=false; prog self; std::string side; bool desk=false,poll=false,work=false,shot=false,periph=false,topo=false,focus=false; int64_t ask_at=0; int asks=0; bool autostart=false;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager. svc: a helper that knows the services
+  struct conn {bool show=false,look=false,sw=false; std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false,svc=false,docker=false,terms=false; prog self; std::string side; bool desk=false,poll=false,work=false,shot=false,periph=false,topo=false,focus=false; int64_t ask_at=0; int asks=0; bool autostart=false;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager. svc: a helper that knows the services
   std::map<const void*,conn> conns_;  // agent connections, guarded by mu_
   std::unique_ptr<agent_keys> keys_;  // agents.json; has its own lock
   std::unique_ptr<auth> auth_;        // auth.json, sessions, audit.log; has its own lock
@@ -450,7 +450,7 @@ private:
   void remote_frame(ix::WebSocket&ws,const std::string&bin);
   // remote terminal (README): a websocket on the dashboard's port, passed on to the helper of
   // that computer. administrators only. what is typed and printed is never kept
-  struct rterm {std::shared_ptr<ix::WebSocket> view,helper; std::string pc,by,token,account; int64_t since=0; bool asked=false;};   // asked: an account was chosen
+  struct rterm {std::shared_ptr<ix::WebSocket> view,helper; std::string pc,by,token,account,user; int64_t since=0; bool asked=false,keep=false;};   // keep: its helper lets it go on without a browser.   // asked: an account was chosen
   std::map<std::string,rterm> terms_;        // by the terminal's id; guarded by mu_
   std::map<std::string,std::shared_ptr<ix::WebSocket>> helpers();   // computer id -> its helper. call without mu_
   void term_open(const std::shared_ptr<ix::WebSocket>&ws,const std::string&ip,const std::string&uri,const std::string&cookie,const std::string&origin,const std::string&host);

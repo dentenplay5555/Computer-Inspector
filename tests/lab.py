@@ -98,6 +98,8 @@ class Lab:
             try: threading.Thread(target=serve, args=(l.accept()[0],), daemon=True).start()
             except TimeoutError: pass
     def end(self):
+        e = sys.exc_info()
+        if e[0] and e[0] is not SystemExit: import traceback; traceback.print_exc(); self.bad += 1; print(self.log()[-600:])
         for p in self.pcs.values(): p.stop()
         for p in self.procs + [self.srv]:
             if p.poll() is None: p.terminate()

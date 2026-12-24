@@ -3148,7 +3148,7 @@ void core::term_open(const std::shared_ptr<ix::WebSocket>&ws,const std::string&i
     if (!mah_.count(id)||removed_.count(id)) bad=4404;
     else if (h==hs.end()||t.size()!=hp::SID) bad=4410;
     else if (here>=hp::MAX_PC||(int)terms_.size()>=hp::MAX_ALL) bad=4429;
-    else {rterm v; v.view=ws; v.helper=h->second; v.pc=id; v.by=me.name+" ("+ip+")"; v.token=token; terms_[t]=v;}
+    else {rterm v; v.view=ws; v.helper=h->second; v.pc=id; v.by=me.name+" ("+ip+")"; v.user=me.name; v.token=token; if (auto c=conns_.find(h->second.get());c!=conns_.end()) v.keep=c->second.terms; terms_[t]=v;}
   }
   if (bad) {ws->close((uint16_t)bad,bad==4429?"too many terminals":bad==4410?"computer disconnected":"unknown id"); return;}
   h->second->send(json{{"type","accounts"},{"t",t}}.dump());
@@ -3183,7 +3183,18 @@ void core::term_msg(const ix::WebSocket&ws,const std::string&data,bool binary) {
     // recorded before anything can be typed
     auth_->audit(v.by,"terminal start "+v.pc+" as "+who);
     log(lvl::info,"Terminal on "+v.pc+" as "+who+" opened by "+v.by);
-    o["type"]="term_open"; o["account"]=who; o["cols"]=num("cols",500); o["rows"]=num("rows",200);
+    o["type"]="term_open"; o["account"]=who; o["cols"]=num("cols",500); o["rows"]=num("rows",200); o["by"]=v.user; o["keep"]=v.keep;
+  }
+  // back to one that went on by itself. the helper knows whose it is
+  else if (type=="attach"&&!v.asked&&v.keep&&j.contains("s")&&j["s"].is_string()&&j["s"].get<std::string>().size()==hp::SID) {
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      auto it=terms_.find(t);
+      if (it==terms_.end()||it->second.asked) return;
+      it->second.asked=true; it->second.since=steady_ms(); it->second.account="terminal "+j["s"].get<std::string>().substr(0,6);
+    }
+    auth_->audit(v.by,"terminal start "+v.pc+", back to terminal "+j["s"].get<std::string>().substr(0,6));
+    o["type"]="term_attach"; o["s"]=j["s"]; o["by"]=v.user; o["cols"]=num("cols",500); o["rows"]=num("rows",200);
   }
   else if (type=="size"&&v.asked) {o["type"]="term_size"; o["cols"]=num("cols",500); o["rows"]=num("rows",200);}
   else if (type=="ack"&&v.asked) {o["type"]="term_ack"; o["n"]=num("n",1<<30);}
@@ -3200,10 +3211,10 @@ void core::term_end(const std::string&t,int code,const std::string&why) {
     v=it->second;
     terms_.erase(it);
   }
-  if (code!=4410) v.helper->send(json{{"type","term_close"},{"t",t}}.dump());
+  if (code!=4410) v.helper->send(json{{"type",v.keep?"term_leave":"term_close"},{"t",t}}.dump());
   if (v.asked) {
-    auth_->audit(v.by,"terminal stop "+v.pc+" as "+v.account+" ("+std::to_string((steady_ms()-v.since)/1000)+" s"+(why.empty()?"":", "+why)+")");
-    log(lvl::info,"Terminal on "+v.pc+" ended");
+    auth_->audit(v.by,"terminal stop "+v.pc+" as "+v.account+" ("+std::to_string((steady_ms()-v.since)/1000)+" s"+(why.empty()?"":", "+why)+(v.keep&&code!=4000?", it keeps running":"")+")");
+    log(lvl::info,"Terminal on "+v.pc+(v.keep&&code!=4000?" left":" ended"));
   }
   if (code) v.view->close((uint16_t)code,why.substr(0,100));
 }
@@ -3213,7 +3224,7 @@ void core::helper_msg(ix::WebSocket&ws,const std::string&,const std::string&id,c
   auto str=[&](const char*k){return j.contains(k)&&j[k].is_string()?j[k].get<std::string>():std::string();};
   const std::string pc=id.substr(0,id.size()-hp::key_id("").size());
   if (type=="can") {
-    {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()&&j.contains("files")&&j["files"]==true) {it->second.files=1; it->second.fs=true; it->second.svc=j.contains("services")&&j["services"]==true; it->second.docker=j.contains("docker")&&j["docker"]==true; it->second.sw=j.contains("install")&&j["install"]==true; it->second.periph=j.contains("periph")&&j["periph"]==true;}}
+    {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()&&j.contains("files")&&j["files"]==true) {it->second.files=1; it->second.fs=true; it->second.svc=j.contains("services")&&j["services"]==true; it->second.docker=j.contains("docker")&&j["docker"]==true; it->second.terms=j.contains("terms")&&j["terms"]==true; it->second.sw=j.contains("install")&&j["install"]==true; it->second.periph=j.contains("periph")&&j["periph"]==true;}}
     upd_head(ws,j); dev_push(pc);
     return push_files({pc});
   }
@@ -3257,9 +3268,16 @@ void core::helper_msg(ix::WebSocket&ws,const std::string&,const std::string&id,c
     for (const auto&x:j["list"])
       if (a.size()<200&&x.is_object()&&x.contains("name")&&x["name"].is_string())
         a.push_back({{"name",x["name"]},{"admin",x.contains("admin")&&x["admin"]==true},{"here",x.contains("here")&&x["here"]==true}});
-    say({{"type","accounts"},{"list",a}});
+    bool keep; {std::lock_guard<std::mutex> lock(mu_); auto it=terms_.find(t); keep=it!=terms_.end()&&it->second.keep;}
+    say({{"type","accounts"},{"list",a},{"keep",keep}});
   }
-  else if (type=="term_on") say({{"type","on"}});
+  else if (type=="term_on") {
+    json o={{"type","on"}};
+    if (j.contains("s")&&j["s"].is_string()) o["s"]=j["s"].get<std::string>().substr(0,hp::SID);
+    if (j.contains("replay")&&j["replay"].is_number_unsigned()) o["replay"]=j["replay"];
+    for (auto k:{"alt","over"}) if (j.contains(k)&&j[k]==true) o[k]=true;
+    say(o);
+  }
   else if (type=="term_end") {
     std::string note,why=j.contains("why")&&j["why"].is_string()?clean_message(j["why"].get<std::string>(),note):std::string();
     for (char&c:why) if (c=='\n') c=' ';
@@ -4466,6 +4484,29 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     if (a.st!=200) return reply(a.st,"Error",{{"error","failed"},{"why",a.why}});
     json got=json::parse(a.data,nullptr,false);
     return reply(200,"OK",{{"ok",true},{"list",got.is_object()&&got.contains("list")&&got["list"].is_array()?got["list"]:json::array()}});
+  }
+  if (post&&u.rfind("/terminals",0)==0) {
+    // the terminals of one computer that go on by themselves. administrators only (role_for); to read or
+    // name one it has to be one's own, to end it not
+    static const std::map<std::string,const char*> OPS={{"/terminals","terms"},{"/terminals/name","term_name"},{"/terminals/end","term_kill"},{"/terminals/output","term_log"}};
+    const auto op=OPS.find(u); const std::string id=str("id"),t=str("s");
+    if (op==OPS.end()) return reply(404,"Not Found",{{"error","unknown"}});
+    if (id.empty()||(u!="/terminals"&&(t.size()!=hp::SID||t.find_first_not_of("0123456789abcdef")!=std::string::npos))) return reply(400,"Bad Request",{{"error","needs \"id\" and \"s\""}});
+    json m={{"op",op->second},{"s",t},{"by",who.name}};
+    if (u=="/terminals/name") {
+      std::string why,nm=str("name"); if (!nm.empty()) nm=clean_message(nm,why,40);
+      if (!why.empty()||nm.find('\n')!=std::string::npos) return reply(400,"Bad Request",{{"error",why.empty()?"one line only":why}});
+      m["name"]=nm;
+    }
+    fs_ans a=fs_ask(id,true,m,20000);
+    if (a.why=="unknown action") a={501,"too old",""};
+    if (a.st==200&&u=="/terminals/end") auth_->audit(by,"terminal "+t.substr(0,6)+" on "+id+" ended");
+    if (a.st==200&&u=="/terminals/output") auth_->audit(by,"output of terminal "+t.substr(0,6)+" on "+id+" downloaded");
+    if (a.st!=200) return reply(a.st,"Error",{{"error","failed"},{"why",a.why}});
+    json got=json::parse(a.data,nullptr,false);
+    if (!got.is_object()) return reply(502,"Error",{{"error","failed"}});
+    for (auto k:{"type","n","why"}) got.erase(k);
+    return reply(200,"OK",got);
   }
   if (post&&u.rfind("/docker",0)==0) {
     // containers of one computer, through its helper. administrators only (role_for)
