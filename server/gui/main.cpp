@@ -254,7 +254,7 @@ static void draw_connect(app&a,const pal&p) {
     std::string dash="https://"+ip+":"+std::to_string(a.srv.http_port);
     float avail=ImGui::GetContentRegionAvail().x;
     bool two=avail>760*a.scale;
-    // the administrator password, until it is set (it can also be set in the dashboard on this pc,
+    // the teacher password, until it is set (it can also be set in the dashboard on this pc,
     // or with server --set-password)
     static char pw1[257],pw2[257];
     static int pw_msg=-1;                      // string id of the last message, or -1

@@ -2,8 +2,6 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
-#include <mutex>
-#include <vector>
 #include <string>
 #include <thread>
 #include <utility>
@@ -32,21 +30,12 @@ public:
     void start();
     void stop();                              // call before ws.stop()
     void handle(const nlohmann::json& j);     // only after signing in
-    void thumb(bool fresh);                   // one picture for the card preview
-    void shot(uint64_t n, bool tell);         // one picture in full size, {"type":"shot"}
     void off();                               // also on Close
     std::atomic<bool> disabled{false};        // --no-view
     std::atomic<double> cpu_pct{0.0};
 
 private:
     void loop();
-    void send_thumb(bool fresh);
-    void send_shots();
-    std::mutex shot_mu_; std::vector<std::pair<uint64_t, bool>> shots_;
-    std::atomic<int> thumb_{0};               // asked for: 1, 2 = even if unchanged
-    uint64_t thumb_hash_ = 0;                 // of the last one sent
-    uint16_t thumb_seq_ = 0;
-    std::atomic<int64_t> thumb_at_{0};        // when last asked
     SendFn send_bin_, send_text_;
     BacklogFn backlog_;
     std::thread th_;

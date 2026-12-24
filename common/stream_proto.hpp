@@ -21,15 +21,6 @@ constexpr int64_t LEASE_MS = 10000;              // lease ends after 10 s -> sto
 constexpr size_t PER_VIEWER_KBPS = 150;          // cap per viewer (5.4)
 constexpr size_t TOTAL_KBPS = 400;               // cap in total (5.4)
 
-// card previews: one small picture on request, {"type":"thumb","fresh":bool} from the server.
-// the agent answers with an ordinary frame (below), with nothing if the screen is the same as
-// in the last one (unless fresh), or with {"type":"thumb_none"} if it cannot be read
-constexpr int THUMB_W = 640, THUMB_Q = 55;
-constexpr int64_t THUMB_LEASE_MS = 10000;        // asked for until 10 s after the last dashboard
-constexpr int THUMB_MANY = 15;                   // up to this many computers every 2 s, else every 5 s
-constexpr int THUMB_S = 2, THUMB_MANY_S = 5;
-constexpr int64_t THUMB_NOTICE_MS = 60000;       // the student is told again after a pause this long
-
 // quality controller (5.3-5.4)
 constexpr size_t BACKLOG_BAD = 100 * 1024;
 constexpr double ENC_BAD_RATIO = 0.5;

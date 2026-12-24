@@ -7,12 +7,3 @@ compile_commands.json
 history/
 .DS_Store
 __pycache__/
-shared-files/
-updates/
-student-messages/
-assignments/
-polls.json
-lessons.json
-inventory.json
-seen.json
-webca.pem

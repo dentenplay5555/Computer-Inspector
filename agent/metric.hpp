@@ -1,5 +1,4 @@
 #pragma once
-#include <chrono>
 #include <cstdint>
 #include <string>
 #include "agent/json.hpp"
@@ -23,5 +22,5 @@ class col {
     col();
     stats st();
   private:
-    uint64_t p_ie=0,p_tt=0,p_rx=0,p_tx=0; std::chrono::steady_clock::time_point at=std::chrono::steady_clock::now();
+    uint64_t p_ie=0,p_tt=0,p_rx=0,p_tx=0;
 };

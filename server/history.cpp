@@ -99,18 +99,8 @@ void history::add(const std::string&id,int64_t now,double cpu,double rx,double t
     std::error_code ec;
     fs::create_directories(cfg_.dir,ec);
     std::ofstream f(fs::path(cfg_.dir)/(id+".jsonl"),std::ios::app);
-    f<<line<<'\n'; f.flush();
-    // keep the last day: a server that runs for months must not fill the disk. not all computers at the same moment
-    const auto at=f.tellp(); f.close();
-    if (at>(std::streamoff)(4000000+std::hash<std::string>{}(id)%1000000)) trim(fs::path(cfg_.dir)/(id+".jsonl"));
+    f<<line<<'\n';
   }
-}
-void history::trim(const fs::path&p) {
-  std::deque<std::string> lines;
-  {std::ifstream f(p); for (std::string s;std::getline(f,s);) {lines.push_back(std::move(s)); if (lines.size()>KEEP_LINES) lines.pop_front();}}
-  fs::path tmp=p; tmp+=".tmp";
-  {std::ofstream f(tmp,std::ios::trunc); for (auto&s:lines) f<<s<<'\n'; if (!f.flush()) return;}
-  std::error_code e; fs::rename(tmp,p,e);
 }
 
 size_t history::load() {

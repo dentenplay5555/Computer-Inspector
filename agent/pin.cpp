@@ -1,6 +1,5 @@
 #include "pin.hpp"
 #include "common/tlspin.hpp"
-#include <cstdlib>
 #include <cstring>
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/entropy.h>
@@ -22,8 +21,8 @@ struct tls {
 std::string why(int rc) {char b[160]; mbedtls_strerror(rc,b,sizeof b); return b;}
 }  // namespace
 
-// connected, and the certificate is the one of the pin
-static pin_result dial(tls& t,const std::string& host,int port,const std::string& pin,std::string& info) {
+pin_result fetch_pinned_cert(const std::string& host,int port,const std::string& pin,std::string& pem,std::string& info) {
+  tls t;
   const char* pers="computer-inspector-pin";
   if (mbedtls_ctr_drbg_seed(&t.rng,mbedtls_entropy_func,&t.ent,(const unsigned char*)pers,std::strlen(pers))!=0) {info="random number setup failed"; return pin_result::unreachable;}
   std::string p=std::to_string(port);
@@ -47,14 +46,6 @@ static pin_result dial(tls& t,const std::string& host,int port,const std::string
     mbedtls_ssl_close_notify(&t.ssl);
     return pin_result::mismatch;
   }
-  return pin_result::ok;
-}
-
-pin_result fetch_pinned_cert(const std::string& host,int port,const std::string& pin,std::string& pem,std::string& info) {
-  tls t;
-  const pin_result r=dial(t,host,port,pin,info);
-  if (r!=pin_result::ok) return r;
-  const mbedtls_x509_crt* c=mbedtls_ssl_get_peer_cert(&t.ssl);
   unsigned char buf[8192];
   size_t olen=0;
   if (mbedtls_pem_write_buffer("-----BEGIN CERTIFICATE-----\n","-----END CERTIFICATE-----\n",
@@ -62,48 +53,6 @@ pin_result fetch_pinned_cert(const std::string& host,int port,const std::string&
   pem.assign((const char*)buf);
   mbedtls_ssl_close_notify(&t.ssl);
   return pin_result::ok;
-}
-
-pin_result pinned_get(const std::string& host,int port,const std::string& pin,const std::string& path,std::string& body,std::string& info) {
-  tls t;
-  const pin_result r=dial(t,host,port,pin,info);
-  if (r!=pin_result::ok) return r;
-  const std::string rq="GET "+path+" HTTP/1.1\r\nHost: "+host+"\r\nConnection: close\r\n\r\n";
-  info="no answer to "+path;
-  for (size_t at=0;at<rq.size();) {
-    const int n=mbedtls_ssl_write(&t.ssl,(const unsigned char*)rq.data()+at,rq.size()-at);
-    if (n==MBEDTLS_ERR_SSL_WANT_READ||n==MBEDTLS_ERR_SSL_WANT_WRITE) continue;
-    if (n<=0) return pin_result::unreachable;
-    at+=(size_t)n;
-  }
-  std::string in;
-  size_t head=std::string::npos,len=0;
-  while (in.size()<(1u<<20)) {
-    unsigned char b[4096];
-    const int n=mbedtls_ssl_read(&t.ssl,b,sizeof b);
-    if (n==MBEDTLS_ERR_SSL_WANT_READ||n==MBEDTLS_ERR_SSL_WANT_WRITE) continue;
-#ifdef MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET
-    if (n==MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) continue;
-#endif
-    if (n<=0) return pin_result::unreachable;                    // cut off: half a list is no list
-    in.append((const char*)b,(size_t)n);
-    if (head==std::string::npos) {
-      head=in.find("\r\n\r\n");
-      if (head==std::string::npos) continue;
-      std::string h=in.substr(0,head);
-      for (char& c:h) if (c>='A'&&c<='Z') c=(char)(c+32);
-      const size_t l=h.find("\r\ncontent-length:");
-      if (h.compare(0,5,"http/")!=0||h.find(" 200")!=8||l==std::string::npos) {info="the server does not know "+path+" (older server?)"; return pin_result::unreachable;}
-      len=(size_t)std::strtoul(h.c_str()+l+17,nullptr,10);
-    }
-    if (in.size()>=head+4+len) {
-      body=in.substr(head+4,len);
-      mbedtls_ssl_close_notify(&t.ssl);
-      info.clear();
-      return pin_result::ok;
-    }
-  }
-  return pin_result::unreachable;
 }
 
 bool pin_from_cert_file(const std::string& path,std::string& pin,std::string& err) {

@@ -1,3 +1,0 @@
-#pragma once
-// setup/web-filter.ps1, compiled in: a file beside the agent could be changed by someone else
-static const char WEB_FILTER_PS1[]=R"ps1(@WEB_FILTER_PS1@)ps1";

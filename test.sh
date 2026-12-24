@@ -1,11 +1,9 @@
 #!/bin/sh
 # start virtual agents that send test metrics to a running server, so the dashboard
-# has computers to show without real student pcs. they answer like current agents: made-up
-# screens, messages, the lock, polls, files, programs, shutdown. nothing here really changes
+# has computers to show without real student pcs
 #
 #   ./test.sh                 12 agents (A-01..B-06) + LAB-X, with warning, critical,
-#                             offline and download-jump cases mixed in,
-#                             a raised hand and a message
+#                             offline and download-jump cases mixed in
 #   ./test.sh -n 30           30 agents
 #   ./test.sh --all-normal    only normal agents
 #   ./test.sh --host 192.168.1.20   send to a server on another computer

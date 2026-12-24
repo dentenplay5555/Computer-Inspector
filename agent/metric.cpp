@@ -1,5 +1,4 @@
 #include "metric.hpp"
-#include <algorithm>
 #include <iostream>
 #include <cmath>
 #if defined(_MSC_VER)
@@ -31,10 +30,9 @@ stats col::st() {
   if (rtnev_t)std::cerr<<"Error: Cannot read network stat\n";
   if (rememv)std::cerr<<"Error: Cannot read memory stat\n";
   if (redsv)std::cerr<<"Error: Cannot read disk stat\n";
-  const auto now=std::chrono::steady_clock::now(); const double s=std::max(.2,std::chrono::duration<double>(now-at).count()); at=now;      // per second, however long ago the last one was
   if (!rtnev_t) {
-    if(rx >= p_rx) stt.ne_rx=(rx-p_rx)/1024.0/s;
-    if(tx >= p_tx) stt.ne_tx=(tx-p_tx)/1024.0/s;
+    if(rx >= p_rx) stt.ne_rx=(rx-p_rx)/1024.0;
+    if(tx >= p_tx) stt.ne_tx=(tx-p_tx)/1024.0;
   }
   if (!rememv&&t>0&&av<=t) {
     stt.ra_t=t;

@@ -10,16 +10,6 @@ Mbed TLS 3.6 (https://github.com/Mbed-TLS/mbedtls)
 nlohmann/json (agent/json.hpp, https://github.com/nlohmann/json)
   License: MIT.
 
-stb_image_write 1.19 (third_party/stb_image_write.h, https://github.com/nothings/stb)
-  License: public domain or MIT, at your choice. Used by agent (JPEG frames for screen viewing).
-
-FFmpeg libavcodec / libavutil (https://ffmpeg.org)
-  License: LGPL 2.1 or later; GPL if your system's copy was built with x264. Not included:
-  the Linux agent links to the copy installed on the system (full-resolution view).
-
-libwayland, libxkbcommon, libX11, libXext, libXfixes, libXrandr, libXtst
-  License: MIT / X11. Not included: the Linux agent links to the system's copies.
-
 Dear ImGui (https://github.com/ocornut/imgui)
   License: MIT. Used by server_gui.
 
@@ -30,11 +20,6 @@ Noto Sans and Noto Sans Thai (https://github.com/notofonts)
   Copyright 2022 The Noto Project Authors.
   License: SIL Open Font License 1.1 (https://openfontlicense.org).
   Embedded in the server_gui binary.
-
-IBM Plex Sans 2.0.0 and IBM Plex Sans Thai 1.1.0 (https://github.com/IBM/plex)
-  Copyright 2017 IBM Corp. with Reserved Font Name "Plex".
-  License: SIL Open Font License 1.1 (dashboard/fonts/LICENSE.txt).
-  Unmodified, in dashboard/fonts; the server gives them to browsers for the dashboard.
 
 The full license texts ship with each project's source; the fonts' license is at the
 URL above and must accompany any redistributed server_gui binary.

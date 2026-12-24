@@ -97,8 +97,7 @@ bool write_secret_file(const std::string& path,const std::string& data) {
   if (!got_user) return false;
   LPWSTR sid_text=nullptr;
   if (!ConvertSidToStringSidW(reinterpret_cast<TOKEN_USER*>(user_data.data())->User.Sid,&sid_text)) return false;
-  // and administrators: an agent that joined as the student is started with their rights at times
-  std::wstring sddl=L"D:P(A;;FA;;;"+std::wstring(sid_text)+L")(A;;FA;;;BA)";
+  std::wstring sddl=L"D:P(A;;FA;;;"+std::wstring(sid_text)+L")";
   LocalFree(sid_text);
   PSECURITY_DESCRIPTOR descriptor=nullptr;
   if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(),SDDL_REVISION_1,&descriptor,nullptr)) return false;

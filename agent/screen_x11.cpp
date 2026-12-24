@@ -1,14 +1,9 @@
 #include "screen.hpp"
-#include "screen_wayland.hpp"
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 
-// xlib's own handler ends the whole program; a failed capture must only lose the frame
-static int ignore_error(Display*, XErrorEvent*) { return 0; }
-
 bool grab(std::vector<uint8_t>& rgb, int& w, int& h) {
-    if (on_wayland()) return grab_wayland(rgb, w, h);   // xwayland's root window cannot be read
-    static Display* d = (XSetErrorHandler(ignore_error), XOpenDisplay(nullptr));   // used from the stream thread only
+    static Display* d = XOpenDisplay(nullptr);   // used from the stream thread only
     if (!d) return false;
     Window root = DefaultRootWindow(d);
     XWindowAttributes a;

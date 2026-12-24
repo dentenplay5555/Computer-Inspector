@@ -5,7 +5,7 @@
 #   ./run.sh --agent      also start an agent on this computer (to test without other pcs)
 #   ./run.sh --no-build   skip building (use what is already in build/)
 #   ./run.sh --no-browser do not open the browser
-#   ./run.sh --set-password  set a new administrator password before starting (asked first time anyway)
+#   ./run.sh --set-password  set a new teacher password before starting (asked first time anyway)
 #
 # ctrl+c stops everything this script started
 # if ./layout.json exists (seat map) and is newer, it is copied next to the server first
@@ -30,11 +30,11 @@ if [ "$BUILD" = 1 ]; then
   cmake --build build --target server agent
 fi
 [ -x build/server ] || { echo "build/server not found. Run without --no-build first."; exit 1; }
-# the administrator password: asked the first time (or with --set-password), typing is hidden.
+# the teacher password: asked the first time (or with --set-password), typing is hidden.
 # without a terminal to ask in, the dashboard on this computer asks instead.
 if [ "$SETPW" = 1 ] || [ ! -f build/auth.json ]; then
   if [ -t 0 ]; then
-    [ -f build/auth.json ] || echo "No administrator password yet. It protects the dashboard; set it now."
+    [ -f build/auth.json ] || echo "No teacher password yet. It protects the dashboard; set it now."
     tries=0
     until ./build/server --set-password; do
       tries=$((tries + 1))
@@ -80,6 +80,6 @@ if [ "$BROWSER" = 1 ]; then
 fi
 echo "Running. Dashboard on this computer: $URL (other PCs: see the address the server printed)."
 echo "The browser warns about the certificate the first time: it is this server's own, accept it once."
-[ -f build/auth.json ] || echo "No administrator password yet: set it in the dashboard on this computer (or: ./run.sh --set-password)."
+[ -f build/auth.json ] || echo "No teacher password yet: set it in the dashboard on this computer (or: ./run.sh --set-password)."
 echo "Ctrl+C to stop."
 wait
