@@ -464,9 +464,11 @@ on Linux (Hyprland, XWayland) and on macOS (there the question was seen, but its
 ## Docker
 
 Done (2026-12-24): `tests/docker_test.py` on macOS and Linux with a stand-in for the engine; the named pipe on Windows with another
-stand-in. No computer here had Docker.
+stand-in. `tests/docker_real.py` with Docker 29.10 on Arch: lists, states, logs, statistics, start, stop, restart, against what
+the `docker` command says; projects through Compose's labels.
 
-- [ ] A real engine on Linux, with a Compose project; Docker Desktop on Windows and on macOS; Podman
+- [ ] The helper as an installed service with a real engine; a project started by `docker compose` itself
+- [ ] Docker Desktop on Windows (the VM has no virtualization inside it and too little space) and on macOS; Podman
 
 ## Terminals that keep running
 
