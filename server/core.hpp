@@ -65,6 +65,7 @@ struct mah {
   bool wake=false;         // its hardware address is known (Wake on LAN)
   bool sw=false;           // its helper can install software
   bool svc=false;          // its helper can manage services
+  bool docker=false;       // and has found docker there
   bool fs=false,hfs=false; // the file manager works there, through the agent and through the helper
   double cpu=0,ram=0,disk=0,rx=0,tx=0;
   nlohmann::json dev;                        // microphone, camera and usb storage that are off, and whether that worked; null: all are on
@@ -231,7 +232,7 @@ private:
   void send_stream(const std::string&id,bool on,int fps,int q,int w);  // call without mu_
   // tries: sign-in attempts on this connection; one that has not signed in after 10 s is closed
   struct prog {std::string sha,os,arch,why;};   // a program that can be updated. why: what is in the way
-  struct conn {bool show=false,look=false,sw=false; std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false,svc=false; prog self; std::string side; bool desk=false,poll=false,work=false,shot=false,periph=false,topo=false,focus=false; int64_t ask_at=0; int asks=0; bool autostart=false;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager. svc: a helper that knows the services
+  struct conn {bool show=false,look=false,sw=false; std::string nonce,id,ip; bool authed=false,rekeying=false; int64_t opened=0; int tries=0; bool old=false,locks=false,blocks=false,helper=false; int files=0; bool fs=false,svc=false,docker=false; prog self; std::string side; bool desk=false,poll=false,work=false,shot=false,periph=false,topo=false,focus=false; int64_t ask_at=0; int asks=0; bool autostart=false;};   // locks: knows the classroom lock. helper: id is hp::key_id() of the computer's. files: 1 takes files, 2 too old for it. fs: has the file manager. svc: a helper that knows the services
   std::map<const void*,conn> conns_;  // agent connections, guarded by mu_
   std::unique_ptr<agent_keys> keys_;  // agents.json; has its own lock
   std::unique_ptr<auth> auth_;        // auth.json, sessions, audit.log; has its own lock
@@ -361,6 +362,7 @@ private:
   fs_ans fs_ask(const std::string&id,bool full,nlohmann::json m,int wait_ms);
   void fs_came(const ix::WebSocket&ws,uint64_t n,fs_ans a);
   struct fs_wait {const void*ws=nullptr; bool done=false; fs_ans a;};
+  std::map<std::string,int64_t> looked_;    // guarded by mu_: who looked at what of docker, for one line in the log and not one for each refresh
   std::map<uint64_t,fs_wait> fs_wait_;       // guarded by mu_; numbers from ctl_n_
   std::condition_variable fs_cv_;
   std::deque<notice> notes_;                 // guarded by mu_, the newest 50

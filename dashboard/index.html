@@ -810,6 +810,10 @@
     #ivres h3 { margin: 16px 0 4px; font-size: 15px; } #ivres p { margin: 0; overflow-wrap: anywhere; }
     #ivbody dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0; } #ivbody dt { color: var(--muted); } #ivbody dd { margin: 0; overflow-wrap: anywhere; }
     #svdlg { width: min(760px, calc(100vw - 32px)); }
+    #dkdlg { width: min(1100px, calc(100vw - 32px)); } #dkbody { max-height: 62vh; overflow: auto; margin-top: 12px; }
+    #dkbody .grp th { padding-top: 20px; font-size: 15px; color: inherit; } #dkbody tr:first-child.grp th { padding-top: 10px; } #dkbody .acts { margin: 0; justify-content: flex-end; } #dklogs .mbar { align-items: end; } #dklines { width: auto; min-width: 110px; } #dkbody td { vertical-align: middle; } #dkbody td:first-child { min-width: 170px; overflow-wrap: anywhere; } #dkbody td .small { display: block; }
+    #dkbody .st.on { color: var(--ok); font-weight: 600; } #dkbody .st.bad { color: var(--crit); font-weight: 600; } #dkbody .acts { flex-wrap: nowrap; }
+    #dklog { margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; max-height: 56vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; }
     #svlist { margin: 12px 0 0; border: 1px solid var(--line); border-radius: 8px; height: min(46vh, 440px); overflow: auto; }
     #svlist label { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 0 8px; min-height: 44px; margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--line); font-weight: 400; cursor: pointer; }
     #svlist label.on { box-shadow: inset 3px 0 0 var(--accent); }
@@ -1527,6 +1531,16 @@
       <div class="mbar" id="svtools"></div>
       <p class="small" id="svstat" role="status"></p>
     </dialog>
+    <dialog class="ask" id="dkdlg" aria-labelledby="dkq">
+      <div class="rbar"><h2 id="dkq"></h2><button type="button" class="btn" id="dkfresh"></button><button type="button" class="btn" id="dkclose"></button></div>
+      <div class="tabs" id="dktabs" role="group" aria-labelledby="dkq"></div>
+      <div id="dkbody" class="rep" tabindex="0" role="group" aria-labelledby="dkq"></div>
+      <div id="dklogs" hidden>
+        <div class="mbar"><button type="button" class="btn" id="dkback"></button><div><label for="dklines" id="dklinesl"></label><select id="dklines"></select></div><label class="chk"><input type="checkbox" id="dkfollow"> <span id="dkfollowl"></span></label><button type="button" class="btn" id="dksave"></button></div>
+        <pre id="dklog" tabindex="0"></pre>
+      </div>
+      <p class="small" id="dkstat" role="status"></p>
+    </dialog>
     <dialog class="ask" id="pdlg" aria-labelledby="pq">
       <div class="rbar">
         <h2 id="pq"></h2>
@@ -2215,6 +2229,7 @@
     folder: svg(`<path d="M3 6h6l2 2.500h10V19H3z"/>`),
     apps: svg(`<rect x="4" y="4" width="6.500" height="6.500" rx="1"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1"/>`),
     term: svg(`<rect x="3" y="4.500" width="18" height="15" rx="1.500"/><path d="M7 9.500l3 2.500-3 2.500M12.500 15H17"/>`),
+    box: svg(`<path d="M12 3.500l8 4v9l-8 4-8-4v-9z"/><path d="M4 7.500l8 4 8-4M12 11.500v9"/>`),
     serv: svg(`<rect x="4" y="4" width="16" height="7" rx="1.500"/><rect x="4" y="13" width="16" height="7" rx="1.500"/><path d="M8 7.500v.01M8 16.500v.01"/>`),
     focus: svg(`<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="4"/><path d="M12 12v.01"/>`),
     poll: svg(`<path d="M4 20h16M6.500 20v-6M12 20V6M17.500 20v-9.500"/>`),
@@ -2544,7 +2559,7 @@
       ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ""}${m.maint ? `<p class="desc">${esc(`${T.mtTag}: ${m.maint}`)}</p>` : ""}${off ? "" : picBtn(m)}${hitHTML(m)}
       ${!can ? "" : `<h3>${esc(T.pnClass)}</h3><div class="acts">${off ? "" : b("msg", "message", T.msgBtn) + b("file", "file", T.fiBtn) + b("shot", "camera", T.ssBtn)}${b("dev", "sound", T.dvBtn)}${chats() && (c.all || (chats().on && !off)) ? b("chat", "class", c.fresh ? `${T.chBtn} (${c.fresh})` : T.chBtn) : ""}${off && !m.locked ? "" : b("lock", m.locked ? "unlock" : "lock", m.locked ? T.unlockBtn : T.lockBtn, W.has("lock:" + id))}${c.hand && !off ? b("hlow", "hand", T.chLow) : ""}</div>
       ${off || !can || !marks().length ? "" : `<h3>${esc(T.bkBtn)}</h3><div class="acts">${marks().map(k => actBtn(`mark:${k.id}:${id}`, MARK_ICON[k.kind], k.name, W.has("mark"), n)).join("")}</div>`}
-      ${!staff || (off && !("maint" in m)) ? "" : `<h3>${esc(T.pnTech)}</h3><div class="acts">${"maint" in m ? b("maint", "gear", T.mtBtn) : ""}${off ? "</div>" : `${staff && m.look ? b("proc", "poll", T.prBtn) + b("netw", "wake", T.nwBtn) + b("inve", "list", T.ivBtn) : ""}${staff && (m.fs || (admin && m.hfs)) ? b("fman", "folder", T.fmBtn) : ""}${admin ? b("apps", "apps", T.paBtn) + b("term", "term", T.tmBtn) + (m.svc ? b("serv", "serv", T.svBtn) : "") : ""}</div>`}`}
+      ${!staff || (off && !("maint" in m)) ? "" : `<h3>${esc(T.pnTech)}</h3><div class="acts">${"maint" in m ? b("maint", "gear", T.mtBtn) : ""}${off ? "</div>" : `${staff && m.look ? b("proc", "poll", T.prBtn) + b("netw", "wake", T.nwBtn) + b("inve", "list", T.ivBtn) : ""}${staff && (m.fs || (admin && m.hfs)) ? b("fman", "folder", T.fmBtn) : ""}${admin ? b("apps", "apps", T.paBtn) + b("term", "term", T.tmBtn) + (m.svc ? b("serv", "serv", T.svBtn) : "") + (m.docker ? b("dock", "box", T.dkBtn) : "") : ""}</div>`}`}
       ${off && !m.wake ? "" : `<h3>${esc(T.pnPower)}</h3><div class="acts">${off ? b("wake", "wake", T.wkBtn, W.has("wake:" + id)) : b("pwoff", "power", T.pwOff) + b("pwre", "restart", T.pwRe) + (schedules() && staff ? b("sch", "clock", T.schBtn) : "")}</div>`}`}
       ${off ? "" : `<h3>${esc(T.pnLoad)}</h3>${meter("CPU", m.cpu, 80, 90)}${meter("RAM", m.ram, 80, 90)}${meter(T.thDisk, m.disk, 85, 95)}<p class="small">${esc(T.down)} ${Number(m.rx).toFixed(1)} KB/s · ${esc(T.up)} ${Number(m.tx).toFixed(1)} KB/s</p>
       <h3>${esc(T.pnHist)}</h3>${histBlock(m)}`}
@@ -3638,7 +3653,7 @@
     pick: id => { if (picked.has(id)) picked.delete(id); else picked.add(id); render(); },
     pickall: () => { const l = shownPcs(), all = l.every(m => picked.has(m.id)); for (const m of l) if (all) picked.delete(m.id); else picked.add(m.id); render(); },
     open: (id, key) => openPane(id, key), name: (id, key) => openPane(id, key), pclose: closePane,
-    edit: openEdit, msg: (id, key) => openMsg(key), lock: id => lockOne(id), chat: openChat, serv: openServ, proc: openProc, netw: openNet, inve: openInv, ivcsv: invCsv, fman: openMan, apps: openApps, term: openTerm,
+    edit: openEdit, msg: (id, key) => openMsg(key), lock: id => lockOne(id), chat: openChat, serv: openServ, dock: openDock, proc: openProc, netw: openNet, inve: openInv, ivcsv: invCsv, fman: openMan, apps: openApps, term: openTerm,
     watch: id => { const m = lastDt && lastDt.machines.find(x => x.id === id); return m && m.remote ? openHd(id) : openView(id); },
     ntask: () => ntAsk(), ntname: (id, key) => openNt(id, key), ntdev: id => { ntOpen.has(id) ? ntOpen.delete(id) : ntOpen.add(id); render(); }, file: (id, key) => openFiles(key, "pc:" + id), sch: (id, key) => openSched(key, "pc:" + id),
     pwoff: (id, key) => openPower(key, "pc", id, "shutdown"), pwre: (id, key) => openPower(key, "pc", id, "reboot"),
@@ -5553,6 +5568,109 @@
   $("svfresh").addEventListener("click", () => { if (sv && !sv.busy) svLoad(); });
   $("svclose").addEventListener("click", () => { $("svdlg").close(); closeServ(); });
   $("svdlg").addEventListener("close", () => { if (!$("svdlg").open) closeServ(); });
+  // ---- docker: containers, images, volumes and networks of one computer
+  Object.assign(TXT.th, {
+    dkBtn: "Docker", dkTitle: n => `Docker ใน ${n}`, dkTabs: { containers: "คอนเทนเนอร์", images: "อิมเมจ", volumes: "โวลุม", networks: "เครือข่าย" }, dkNone: "ไม่มีข้อมูล", dkAlone: "ไม่อยู่ในโปรเจกต์ Compose", dkProj: p => `โปรเจกต์ ${p}`,
+    dkState: { running: "กำลังทำงาน", exited: "หยุดแล้ว", paused: "หยุดชั่วคราว", restarting: "กำลังเริ่มใหม่", created: "ยังไม่เคยเริ่ม", dead: "ล้มเหลว", removing: "กำลังลบ" },
+    dkCol: { name: "ชื่อ", state: "สถานะ", cpu: "CPU", mem: "หน่วยความจำ", net: "รับ / ส่ง", ports: "พอร์ต", size: "ขนาด", at: "สร้างเมื่อ", used: "คอนเทนเนอร์ที่ใช้", driver: "ไดรเวอร์", subnets: "ช่วงที่อยู่", acts: "การดำเนินการ" },
+    dkDo: { start: "เริ่ม", stop: "หยุด", restart: "เริ่มใหม่" }, dkDone: { start: n => `เริ่ม ${n} แล้ว`, stop: n => `หยุด ${n} แล้ว`, restart: n => `เริ่ม ${n} ใหม่แล้ว` }, dkAsk: { stop: n => `ยืนยันการหยุด ${n}`, restart: n => `ยืนยันการเริ่ม ${n} ใหม่` }, dkAskBody: "ระบบที่ใช้คอนเทนเนอร์นี้จะใช้งานไม่ได้จนกว่าจะเริ่มทำงานอีกครั้ง", dkBusy: n => `${n}: กำลังดำเนินการ`,
+    dkLog: "บันทึก", dkLogOf: n => `บันทึกของ ${n}`, dkBack: "กลับ", dkLines: "จำนวนบรรทัด", dkFollow: "อัปเดตต่อเนื่อง", dkSave: "ดาวน์โหลด", dkCut: "แสดงเฉพาะส่วนท้าย เนื่องจากบันทึกมีขนาดใหญ่", dkNoLog: "ยังไม่มีบันทึก", dkSum: (n, on, v) => `${n} คอนเทนเนอร์ กำลังทำงาน ${on}${v ? ` · Docker ${v}` : ""}`,
+    dkWhy: { "no docker": "ไม่พบ Docker ในเครื่องนี้", "it is not running": "Docker ไม่ได้ทำงานอยู่", "no permission": "ไม่มีสิทธิเข้าถึง Docker", "it does not answer": "Docker ไม่ตอบสนอง", "unknown container": "ไม่พบคอนเทนเนอร์ดังกล่าว กรุณาโหลดใหม่", "still working": "ยังดำเนินการไม่เสร็จ กรุณาโหลดใหม่ภายหลัง", "too old": "กรุณาอัปเดต helper ในเครื่องนี้", "offline": "helper ไม่ได้เชื่อมต่อ" },
+  });
+  Object.assign(TXT.en, {
+    dkBtn: "Docker", dkTitle: n => `Docker on ${n}`, dkTabs: { containers: "Containers", images: "Images", volumes: "Volumes", networks: "Networks" }, dkNone: "Nothing here", dkAlone: "Not in a Compose project", dkProj: p => `Project ${p}`,
+    dkState: { running: "Running", exited: "Stopped", paused: "Paused", restarting: "Restarting", created: "Never started", dead: "Failed", removing: "Being removed" },
+    dkCol: { name: "Name", state: "Status", cpu: "CPU", mem: "Memory", net: "In / out", ports: "Ports", size: "Size", at: "Created", used: "Used by containers", driver: "Driver", subnets: "Addresses", acts: "Actions" },
+    dkDo: { start: "Start", stop: "Stop", restart: "Restart" }, dkDone: { start: n => `${n} started`, stop: n => `${n} stopped`, restart: n => `${n} restarted` }, dkAsk: { stop: n => `Stop ${n}?`, restart: n => `Restart ${n}?` }, dkAskBody: "What uses this container does not work until it runs again.", dkBusy: n => `${n}: working`,
+    dkLog: "Log", dkLogOf: n => `Log of ${n}`, dkBack: "Back", dkLines: "Lines", dkFollow: "Keep updating", dkSave: "Download", dkCut: "Only the end is shown, the log is large", dkNoLog: "The log is empty", dkSum: (n, on, v) => `${n} ${n === 1 ? "container" : "containers"}, ${on} running${v ? ` · Docker ${v}` : ""}`,
+    dkWhy: { "no docker": "Docker was not found on this computer", "it is not running": "Docker is not running", "no permission": "no permission to use Docker", "it does not answer": "Docker does not answer", "unknown container": "this container is gone, please refresh", "still working": "still working on it, refresh later", "too old": "the helper is an older version, please update it", "offline": "the helper is not connected" },
+  });
+  // dk: {id, d: the lists, use: Map id -> stats, tab, busy, log: the container whose log is open}. timers stop with the window
+  let dk = null;
+  const dkErr = r => { const w = r.j && r.j.why; return !w ? t().schFail[r.status] || t().blErr[""] : t().dkWhy[w] || w; };
+  const dkSize = n => { let k = 0; n = Number(n) || 0; while (n >= 1024 && k < 4) { n /= 1024; k++; } return `${n.toFixed(k && n < 100 ? 1 : 0)} ${["B", "KB", "MB", "GB", "TB"][k]}`; };
+  const dkDate = s => s ? new Date(s * 1000).toLocaleDateString(lang === "th" ? "th-TH" : "en-GB", { year: "numeric", month: "short", day: "numeric" }) : "";
+  function dkShow() {
+    const s = dk, T = t(); if (!s) return;
+    $("dktabs").innerHTML = Object.entries(T.dkTabs).map(([k, v]) => `<button type="button" data-v="${k}" aria-pressed="${s.tab === k}">${esc(v)}<span class="small">${s.d ? s.d[k].length : ""}</span></button>`).join("");
+    $("dktabs").hidden = $("dkbody").hidden = !!s.log; $("dklogs").hidden = !s.log; $("dkfresh").disabled = s.busy;
+    $("dkq").textContent = s.log ? T.dkLogOf(s.log.name) : T.dkTitle(labelOf(s.id));
+    if (!s.d || s.log) return;
+    const C = T.dkCol, tab = (cols, rows) => `<table><thead><tr>${cols.map(c => `<th>${esc(C[c])}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`, td = (v, cls = "") => `<td${cls ? ` class="${cls}"` : ""}>${v}</td>`, two = (a, b) => `${esc(a)}${b ? `<span class="small">${esc(b)}</span>` : ""}`;
+    let h = "";
+    if (s.tab === "containers") {
+      const by = new Map(); for (const c of [...s.d.containers].sort((a, b) => a.name.localeCompare(b.name))) by.set(c.project, [...(by.get(c.project) || []), c]);
+      const names = [...by.keys()].sort((a, b) => !a - !b || a.localeCompare(b));
+      h = tab(["name", "state", "cpu", "mem", "net", "ports", "acts"], names.map(p => (names.length > 1 || p ? `<tr class="grp"><th colspan="7" scope="rowgroup">${esc(p ? T.dkProj(p) : T.dkAlone)}</th></tr>` : "") + by.get(p).map(c => {
+        const on = c.state === "running", u = on && s.use.get(c.id), off = s.busy ? " disabled" : "", b = (k, text) => `<button type="button" class="btn" data-v="${k}" data-c="${esc(c.id)}" aria-label="${esc(`${text}: ${c.name}`)}"${off}>${esc(text)}</button>`;
+        return `<tr>${td(two(c.name, c.image))}${td(`<span class="st ${on ? "on" : c.state === "dead" || c.state === "restarting" || /unhealthy/.test(c.status) ? "bad" : ""}">${esc(T.dkState[c.state] || c.state)}</span><span class="small">${esc(c.status)}</span>`)}${td(u && u.cpu != null ? `${u.cpu.toFixed(1)}%` : on ? "…" : "", "n")}${td(u ? two(dkSize(u.mem), u.limit ? `/ ${dkSize(u.limit)}` : "") : "", "n")}${td(u && u.rx != null ? `${dkSize(u.rx)}/s<br>${dkSize(u.tx)}/s` : "", "n")}${td(c.ports.map(esc).join("<br>"), "n")}${td(`<div class="acts">${on || c.state === "paused" || c.state === "restarting" ? b("stop", T.dkDo.stop) + b("restart", T.dkDo.restart) : b("start", T.dkDo.start)}${b("log", T.dkLog)}</div>`)}</tr>`;
+      }).join("")));
+    } else if (s.tab === "images") h = tab(["name", "size", "at", "used"], s.d.images.map(x => `<tr>${td(two(x.tags.join(", ") || x.id, x.tags.length ? x.id : ""))}${td(dkSize(x.size), "n")}${td(esc(dkDate(x.at)))}${td(x.used, "n")}</tr>`));
+    else if (s.tab === "volumes") h = tab(["name", "driver", "used"], s.d.volumes.map(x => `<tr>${td(two(x.name, x.path))}${td(esc(x.driver))}${td(x.used, "n")}</tr>`));
+    else h = tab(["name", "driver", "subnets", "used"], s.d.networks.map(x => `<tr>${td(esc(x.name))}${td(esc(x.driver))}${td(x.subnets.map(esc).join("<br>"), "n")}${td(x.used, "n")}</tr>`));
+    setHTML($("dkbody"), s.d[s.tab].length ? h : noRow(T.dkNone));
+  }
+  const dkSay = text => { $("dkstat").textContent = text; };
+  const dkSum = () => { const c = dk.d.containers; dkSay(t().dkSum(c.length, c.filter(x => x.state === "running").length, dk.d.version)); };
+  async function dkLoad(quiet) {
+    const s = dk; if (!quiet) { s.busy = true; dkSay(t().paWait); dkShow(); }
+    const r = await post("/docker", { id: s.id }); if (dk !== s) return false;
+    s.busy = false; if (r.ok) s.d = r.j; dkShow();
+    if (!r.ok) { dkSay(dkErr(r)); return false; }
+    if (!s.log && !quiet) dkSum();
+    return true;
+  }
+  // every 5 seconds while someone looks: the use, or the log that is followed. the lists every 15
+  async function dkTick(s) {
+    let k = 0;
+    while (dk === s) {
+      if (!document.hidden && s.d && !s.busy) {
+        if (s.log) { if ($("dkfollow").checked) await dkLogs(true); }
+        else if (s.tab === "containers") {
+          if (++k % 3 === 0) await dkLoad(true);
+          if (dk !== s) return;
+          const r = await post("/docker/stats", { id: s.id }); if (dk !== s) return;
+          if (r.ok) { s.use = new Map(r.j.list.map(x => [x.id, x])); if (!s.busy) dkShow(); }
+        }
+      }
+      await new Promise(r => setTimeout(r, s.use.size ? 5000 : 1500));
+    }
+  }
+  async function dkLogs(quiet) {
+    const s = dk, c = s.log; if (!quiet) { $("dklog").textContent = ""; dkSay(t().paWait); }
+    const r = await post("/docker/log", { id: s.id, container: c.id, name: c.name, lines: Number($("dklines").value) }); if (dk !== s || s.log !== c) return;
+    if (!r.ok) { dkSay(dkErr(r)); return; }
+    const e = $("dklog"), end = e.scrollTop + e.clientHeight >= e.scrollHeight - 30;
+    // colours and other terminal codes are left out
+    const text = r.j.log.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "").replace(/\r\n?/g, "\n");
+    if (e.textContent !== text) { e.textContent = text; if (end || !quiet) e.scrollTop = e.scrollHeight; }
+    dkSay(!text ? t().dkNoLog : r.j.cut ? t().dkCut : "");
+  }
+  async function dkDo(what, cid) {
+    const s = dk, T = t(), c = s && s.d.containers.find(x => x.id === cid); if (!c || s.busy) return;
+    const back = () => $("dkbody").querySelector(`[data-c="${cid}"]`);
+    if (what === "log") { s.log = c; dkShow(); $("dkback").focus(); return dkLogs(); }
+    if (T.dkAsk[what] && !await ask({ title: T.dkAsk[what](c.name), body: T.dkAskBody, yes: T.dkDo[what], no: T.mCancel, back })) return;
+    if (dk !== s) return;
+    s.busy = true; dkShow(); dkSay(T.dkBusy(c.name));
+    const r = await post("/docker/do", { id: s.id, container: cid, name: c.name, what }); if (dk !== s) return;
+    await dkLoad(true); if (dk !== s) return;
+    dkSay(r.ok ? T.dkDone[what](c.name) : `${c.name}: ${dkErr(r)}`); const b = back(); if (b) b.focus(NS);
+  }
+  function openDock(id) {
+    const T = t(); if (!lastDt || !lastDt.machines.some(x => x.id === id)) return;
+    const s = dk = { id, d: null, use: new Map(), tab: "containers", busy: false, log: null };
+    $("dkfresh").textContent = T.paFresh; $("dkclose").textContent = T.paClose; $("dkback").textContent = T.dkBack; $("dklinesl").textContent = T.dkLines; $("dkfollowl").textContent = T.dkFollow; $("dksave").textContent = T.dkSave;
+    $("dklines").innerHTML = [200, 500, 2000, 5000].map(n => opt(n, n.toLocaleString())).join(""); $("dklines").value = "500"; $("dkfollow").checked = true; $("dkbody").innerHTML = "";
+    dkShow(); $("dkdlg").showModal(); $("dkclose").focus(); dkLoad().then(() => dkTick(s));
+  }
+  function closeDock() { const s = dk; dk = null; const b = s && keyBtn("dock:" + s.id); if (b) b.focus(); }
+  $("dktabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b && dk) { dk.tab = b.dataset.v; dkShow(); $("dktabs").querySelector(`[data-v="${dk.tab}"]`).focus(NS); } });
+  $("dkbody").addEventListener("click", e => { const b = e.target.closest("button[data-c]"); if (b) dkDo(b.dataset.v, b.dataset.c); });
+  $("dkback").addEventListener("click", () => { const c = dk.log; dk.log = null; dkShow(); dkSum(); const b = $("dkbody").querySelector(`[data-v="log"][data-c="${c.id}"]`); if (b) b.focus(NS); });
+  $("dklines").addEventListener("change", () => dkLogs()); $("dkfresh").addEventListener("click", () => { if (dk && !dk.busy) dk.log ? dkLogs() : dkLoad(); });
+  $("dksave").addEventListener("click", () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([$("dklog").textContent], { type: "text/plain" })); a.download = `${labelOf(dk.id)}-${dk.log.name}.log`.replace(/[^\p{L}\p{M}\p{N} _.()-]/gu, "_"); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); });
+  $("dkclose").addEventListener("click", () => { $("dkdlg").close(); closeDock(); }); $("dkdlg").addEventListener("close", () => { if (!$("dkdlg").open) closeDock(); });
   // the programs pop-up. pa: the computer it shows, null: closed. still: asked to quit, but open
   let pa = null;
   const paErr = r => `${t().schFail[r.status] || t().blErr[""]}${r.j && r.j.why ? ` (${r.j.why})` : ""}`;

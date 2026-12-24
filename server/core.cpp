@@ -203,7 +203,7 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
       {"id",m.id},{"ip",m.ip},{"os",m.os},
       {"status",status_of(m,n)},
       {"cpu",m.cpu},{"ram",m.ram},{"disk",m.disk},
-      {"rx",m.rx},{"tx",m.tx},{"maint",m.maint?json(m.maint_text):json()},{"dev",m.dev},{"look",m.look},{"sw",m.sw},{"health",m.health},{"crashes",m.crashes},{"hangs",m.hangs},{"crash_at",m.crash_at},
+      {"rx",m.rx},{"tx",m.tx},{"maint",m.maint?json(m.maint_text):json()},{"dev",m.dev},{"look",m.look},{"sw",m.sw},{"docker",m.docker},{"health",m.health},{"crashes",m.crashes},{"hangs",m.hangs},{"crash_at",m.crash_at},
       {"age",n-m.l_s},
       {"abn",h.abnormal(m.id,n)},
       {"learn",h.learning(m.id,n)},
@@ -582,9 +582,9 @@ void core::loop() {
     std::vector<mah> snp=machines();
     {
       const auto hs=helpers();
-      std::set<std::string> si,fs,sv,ma,lo;
-      {std::lock_guard<std::mutex> lock(mu_); for (auto&[k,c]:conns_) if (c.authed) {if (c.fs) fs.insert(c.id); if (c.svc) sv.insert(c.id); if (c.sw) si.insert(c.id); if (c.look) lo.insert(c.id);} for (auto&[k,v]:macs_) ma.insert(k);}
-      for (auto&m:snp) {m.helper=hs.count(m.id)>0; m.fs=fs.count(m.id)>0; m.hfs=fs.count(hp::key_id(m.id))>0; m.svc=sv.count(hp::key_id(m.id))>0; m.sw=si.count(hp::key_id(m.id))>0; m.wake=ma.count(m.id)>0; m.look=lo.count(m.id)>0;}
+      std::set<std::string> dk,si,fs,sv,ma,lo;
+      {std::lock_guard<std::mutex> lock(mu_); for (auto&[k,c]:conns_) if (c.authed) {if (c.fs) fs.insert(c.id); if (c.svc) sv.insert(c.id); if (c.docker) dk.insert(c.id); if (c.sw) si.insert(c.id); if (c.look) lo.insert(c.id);} for (auto&[k,v]:macs_) ma.insert(k);}
+      for (auto&m:snp) {m.helper=hs.count(m.id)>0; m.fs=fs.count(m.id)>0; m.hfs=fs.count(hp::key_id(m.id))>0; m.svc=sv.count(hp::key_id(m.id))>0; m.docker=dk.count(hp::key_id(m.id))>0; m.sw=si.count(hp::key_id(m.id))>0; m.wake=ma.count(m.id)>0; m.look=lo.count(m.id)>0;}
     }
     int64_t n=now_ms();
     watch_pcs(snp,n);
@@ -3213,11 +3213,12 @@ void core::helper_msg(ix::WebSocket&ws,const std::string&,const std::string&id,c
   auto str=[&](const char*k){return j.contains(k)&&j[k].is_string()?j[k].get<std::string>():std::string();};
   const std::string pc=id.substr(0,id.size()-hp::key_id("").size());
   if (type=="can") {
-    {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()&&j.contains("files")&&j["files"]==true) {it->second.files=1; it->second.fs=true; it->second.svc=j.contains("services")&&j["services"]==true; it->second.sw=j.contains("install")&&j["install"]==true; it->second.periph=j.contains("periph")&&j["periph"]==true;}}
+    {std::lock_guard<std::mutex> lock(mu_); auto it=conns_.find(&ws); if (it!=conns_.end()&&j.contains("files")&&j["files"]==true) {it->second.files=1; it->second.fs=true; it->second.svc=j.contains("services")&&j["services"]==true; it->second.docker=j.contains("docker")&&j["docker"]==true; it->second.sw=j.contains("install")&&j["install"]==true; it->second.periph=j.contains("periph")&&j["periph"]==true;}}
     upd_head(ws,j); dev_push(pc);
     return push_files({pc});
   }
   if (type=="update_get"||type=="update_done") return upd_msg(ws,type,j);
+  if (type=="docker") {std::lock_guard<std::mutex> lock(mu_); if (auto it=conns_.find(&ws);it!=conns_.end()) it->second.docker=j.contains("on")&&j["on"]==true; return;}
   if (type=="periph_state") return dev_said(pc,true,j);
   if (type=="fs_ack") {
     if (j.contains("n")&&j["n"].is_number_unsigned()) fs_came(ws,j["n"].get<uint64_t>(),{j.contains("ok")&&j["ok"]==true?200:502,str("why").substr(0,200),txt});
@@ -4465,6 +4466,34 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip) {
     if (a.st!=200) return reply(a.st,"Error",{{"error","failed"},{"why",a.why}});
     json got=json::parse(a.data,nullptr,false);
     return reply(200,"OK",{{"ok",true},{"list",got.is_object()&&got.contains("list")&&got["list"].is_array()?got["list"]:json::array()}});
+  }
+  if (post&&u.rfind("/docker",0)==0) {
+    // containers of one computer, through its helper. administrators only (role_for)
+    static const std::map<std::string,std::pair<const char*,int>> OPS={{"/docker",{"docker",45000}},{"/docker/stats",{"docker_stats",15000}},{"/docker/log",{"docker_log",25000}},{"/docker/do",{"docker_do",45000}}};
+    const auto op=OPS.find(u);
+    if (op==OPS.end()) return reply(404,"Not Found",{{"error","unknown"}});
+    const std::string id=str("id"),c=str("container"),what=str("what");
+    const bool act=u=="/docker/do",one=act||u=="/docker/log";
+    if (id.empty()||(one&&(c.size()<12||c.size()>64||c.find_first_not_of("0123456789abcdef")!=std::string::npos))||(act&&what!="start"&&what!="stop"&&what!="restart"))
+      return reply(400,"Bad Request",{{"error","needs \"id\", \"container\" and \"what\""}});
+    json m={{"op",op->second.first}};
+    if (one) m["c"]=c;
+    if (act) m["what"]=what;
+    if (u=="/docker/log") m["lines"]=j.contains("lines")&&j["lines"].is_number_integer()?j["lines"].get<int>():500;
+    fs_ans a=fs_ask(id,true,m,op->second.second);
+    if (a.why=="unknown action") a={501,"too old",""};
+    std::string note,nm=clean_message(str("name").substr(0,200),note); for (char&x:nm) if (x=='\n') x=' ';
+    const std::string it="container "+(nm.empty()?"":"\""+nm+"\" ")+"("+c.substr(0,12)+") on "+id,end=a.st==200?"":" (did not work: "+(a.why.empty()?"failed":a.why)+")";
+    if (act) {if (a.st!=404) auth_->audit(by,it+(what=="stop"?" stopped":what=="start"?" started":" restarted")+end);}
+    else if (a.st==200) {
+      bool first; {std::lock_guard<std::mutex> lock(mu_); if (looked_.size()>2000) looked_.clear(); int64_t&t=looked_[by+"\n"+id+"\n"+c]; first=!t||now-t>600000; t=now;}
+      if (first) auth_->audit(by,one?"log of "+it:"containers on "+id);
+    }
+    if (a.st!=200) return reply(a.st,"Error",{{"error","failed"},{"why",a.why}});
+    json got=json::parse(a.data,nullptr,false);
+    if (!got.is_object()) return reply(502,"Error",{{"error","failed"}});
+    for (auto k:{"type","n","why"}) got.erase(k);
+    return reply(200,"OK",got);
   }
   if (post&&(u=="/apps"||u=="/app")) {
     // the programs installed on one computer, to start from; and starting or quitting one
