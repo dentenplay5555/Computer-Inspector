@@ -15,6 +15,7 @@ Roles: **T** teacher, **S** IT staff, **A** administrator. Systems: Windows, Lin
 | List, screens, room map | three views of the same computers; a search box and a state filter | Computers | T S A | all |
 | Seat map | the room as it is, edited in the dashboard or as a file | Computers > Room map | T S A | all |
 | Groups | computers in groups (a room, a row, a class); every action works on a group | Computers | T S A | all |
+| Removed computers | add back, remove permanently, or ban by ID, IP and MAC address until the ban is lifted on the dashboard | Removed computers | S, A (bans: A) | all |
 | Names and descriptions | own names for computers | a computer's details | T S A | all |
 | History and normal behaviour | an hour of history; each computer is compared with its own normal use | a computer's details | T S A | all |
 | Grouped alerts | several computers lost at about the same time are shown as one problem (a switch, a power strip) | Overview, Computers | T S A | all |

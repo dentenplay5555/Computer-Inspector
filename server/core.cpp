@@ -214,7 +214,7 @@ static json b_snp(const std::vector<mah>&snp,const std::vector<core::removed_pc>
     });
   }
   json ra=json::array();
-  for (auto&r:rm) ra.push_back({{"id",r.id},{"name",r.name}});
+  for (auto&r:rm) ra.push_back({{"id",r.id},{"name",r.name},{"at",r.at}});
 
   json aa=json::array();                                   
   for (auto&a:al) {                                        
@@ -447,7 +447,7 @@ bool core::start(std::string&err) {
   lessons_.open(exe_dir()+"/lessons.json");
   inv_.open(exe_dir()+"/inventory.json"); comply_.open(exe_dir()+"/comply.json"); wear_.open(exe_dir()+"/wear.json"); topo_.open(exe_dir()+"/topo.json"); mon_.open(exe_dir()); api_keys_.open(exe_dir()+"/api.json"); ai_.open(exe_dir()+"/aiuse.json"); note_.open(exe_dir());
   sw_.open(std::filesystem::u8path(exe_dir()));
-  load_crashes();
+  load_crashes(); started_=now_ms(); seen_load();
   // the report of a class session has what teachers did: "name (address)" in the log
   auth_->heard=[this](const std::string&by,const std::string&what){
     const size_t k=by.find(" (");
@@ -590,6 +590,7 @@ void core::loop() {
     watch_pcs(snp,n);
     for (int k=0;k<4;k++) inv_tick();
     trend_.flush(n); ai_tick(); ai_.flush(n); api_keys_.flush(n); mon_tick(); topo_tick(); topo_.flush(n); inv_.flush(n); sw_tick(); dock_tick(); share_tick();
+    {size_t k; {std::lock_guard<std::mutex> lock(mu_); k=mah_.size();} if (k!=seen_n_||tick%300==299) {seen_n_=k; seen_save();}}
     if (tick%60==0) {
       for (const auto&m:snp) if (std::string(status_of(m,n))!="offline") {
         wear::now_of x; x.disk=m.disk; const json&h=m.health;
@@ -605,7 +606,7 @@ void core::loop() {
     std::vector<mrow> rows;
     rows.reserve(snp.size());
     for (const auto&m:snp) {
-      if (m.maint) continue;                 // no group alerts because of it
+      if (m.maint||m.l_s<started_) continue; // no group alerts because of it, or of one that was off before the server started
       mrow r;
       r.id=m.id;
       r.status=status_of(m,n);
@@ -763,18 +764,25 @@ void core::stop() {
   if (web_th_.joinable()) web_th_.join();
   {std::lock_guard<std::mutex> lock(web_mu_); web_.stop();}
   {std::lock_guard<std::mutex> lock(mu_); alerts_.clear();}
-  inv_.flush(now_ms(),true); wear_.save(true,now_ms()); topo_.flush(now_ms(),true); mon_.flush(now_ms(),true); note_.flush(); ai_.flush(now_ms(),true); api_keys_.flush(now_ms(),true); trend_.flush(now_ms(),true);
+  seen_save(); inv_.flush(now_ms(),true); wear_.save(true,now_ms()); topo_.flush(now_ms(),true); mon_.flush(now_ms(),true); note_.flush(); ai_.flush(now_ms(),true); api_keys_.flush(now_ms(),true); trend_.flush(now_ms(),true);
   if (http_) {http_->stop(); http_.reset();}
   {std::lock_guard<std::mutex> lock(mu_); remote_.clear(); terms_.clear();}
   if (wsr_) {wsr_->stop(); wsr_.reset();}
   log(lvl::info,"Server stopped");
 }
 
+static std::string pc_name(const std::string&id,bool helper);
 std::string core::forget(const std::string&id) {
   bool locked=false;
+  // all its network cards, for a ban later: the inventory is dropped below. "Ethernet0 00:0c:29:89:5c:34"
+  std::set<std::string> hw;
+  if (const json o=inv_.one(id);o.is_object()&&o["hw"].is_object()&&o["hw"].contains("macs")&&o["hw"]["macs"].is_array())
+    for (auto&x:o["hw"]["macs"]) if (x.is_string()) {const std::string t=x.get<std::string>(); if (t.size()>=17&&hw.size()<8) if (const std::string m=topo::mac_of(t.substr(t.size()-17));mac_ok(m)) hw.insert(m);}
   {
     std::lock_guard<std::mutex> lock(mu_);
     if (!mah_.count(id)&&!meta_.count(id)&&!specs_.count(id)) return "unknown";
+    gone_pc&g=gone_[id]; if (auto m=mah_.find(id);m!=mah_.end()) g.m=m->second;
+    g.m.id=id; g.macs=hw; for (auto&x:macs_[id]) g.macs.insert(x); if (macs_[id].empty()) macs_.erase(id);
     mah_.erase(id);
     removed_.insert(id);
     auto l=lock_.find(id);                   // off the dashboard nobody could unlock it
@@ -783,7 +791,7 @@ std::string core::forget(const std::string&id) {
   if (locked) send_to(id,json{{"type","control"},{"n",0},{"action","lock_off"}}.dump());
   inv_.drop(id); wear_.drop(id); topo_.drop(id); trend_.drop(id); ai_.drop(id);
   {std::lock_guard<std::mutex> lock(mu_); maint_.erase(id);}
-  save_meta();
+  save_meta(); seen_save();
   push_blocks(id);
   log(lvl::info,"Removed "+id+" from the list. Its data is ignored until it is added back on the dashboard.");
   return "";
@@ -793,11 +801,115 @@ std::string core::restore(const std::string&id) {
   {
     std::lock_guard<std::mutex> lock(mu_);
     if (!removed_.erase(id)) return "unknown";
+    if (auto g=gone_.find(id);g!=gone_.end()) {if (g->second.m.l_s) mah_.emplace(id,g->second.m); gone_.erase(g);}
+  }
+  save_meta(); seen_save();
+  push_blocks(id);
+  log(lvl::info,"Added "+id+" back.");
+  return "";
+}
+// call with mu_. what the server knows of a computer by its id; its key stays, so that it can come back
+void core::wipe(const std::string&id) {
+  removed_.erase(id); gone_.erase(id); mah_.erase(id); meta_.erase(id); specs_.erase(id); macs_.erase(id); addr_.erase(id); hits_.erase(id); pcs_.erase(id);
+  for (auto&g:groups_) g.ids.erase(std::remove(g.ids.begin(),g.ids.end(),id),g.ids.end());
+}
+std::string core::forget_forever(const std::string&id) {
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (!removed_.count(id)) return "unknown";
+    wipe(id);
+  }
+  save_meta(); seen_save(); push_blocks(id);
+  log(lvl::info,"Removed "+id+" for good. It shows again if its agent connects.");
+  return "";
+}
+std::string core::ban_pc(const std::string&id,const std::string&by,ban&b) {
+  std::vector<const void*> off;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (!removed_.count(id)) return "unknown";
+    if (bans_.size()>=1000) return "too many";
+    const gone_pc g=gone_.count(id)?gone_[id]:gone_pc{};
+    b={rand_hex(8),id,meta_.count(id)?meta_[id].name:"","",{g.macs.begin(),g.macs.end()},by,now_ms(),0};
+    if (b.key.empty()) return "random";
+    for (auto&x:macs_[id]) if (!std::count(b.macs.begin(),b.macs.end(),x)) b.macs.push_back(x);
+    // its address, unless that would shut out the server itself or another computer that is connected from there
+    const std::string ip=addr_.count(id)?addr_[id]:""; bool other=ip.empty()||is_loopback(ip)||ip==net_.net_ip;
+    for (auto&[k,c]:conns_) if (c.authed&&pc_name(c.id,c.helper)!=id&&(c.ip==ip||c.ip=="::ffff:"+ip)) other=true;
+    if (!other) b.ip=ip;
+    wipe(id); bans_.push_back(b);
+    for (auto&[k,c]:conns_) if (c.authed?pc_name(c.id,c.helper)==id:!b.ip.empty()&&(c.ip==b.ip||c.ip=="::ffff:"+b.ip)) off.push_back(k);
+  }
+  save_meta(); seen_save();
+  if (wsr_) for (auto&c:wsr_->getClients()) if (std::count(off.begin(),off.end(),(const void*)c.get())) c->close();
+  log(lvl::warn,"Banned "+id+": its agent and helper are refused until the ban is lifted on the dashboard");
+  return "";
+}
+std::string core::unban(const std::string&key,ban&b) {
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto i=std::find_if(bans_.begin(),bans_.end(),[&](const ban&x){return x.key==key;});
+    if (key.empty()||i==bans_.end()) return "unknown";
+    b=*i; bans_.erase(i);
   }
   save_meta();
-  push_blocks(id);
-  log(lvl::info,"Added "+id+" back. It shows again when its agent sends data.");
+  log(lvl::info,"The ban of "+b.id+" was lifted");
   return "";
+}
+std::vector<core::ban> core::bans() const {std::lock_guard<std::mutex> lock(mu_); return bans_;}
+// an empty value is not looked at. notes the try, and tells the log once an hour
+bool core::banned(const std::string&ip,const std::string&id,const std::string&mac) {
+  const std::string v4=ip.rfind("::ffff:",0)==0?ip.substr(7):ip; std::string who;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto i=std::find_if(bans_.begin(),bans_.end(),[&](const ban&b){return (!v4.empty()&&b.ip==v4)||(!id.empty()&&b.id==id)||(!mac.empty()&&std::count(b.macs.begin(),b.macs.end(),mac));});
+    if (i==bans_.end()) return false;
+    const int64_t n=now_ms(); if (n-i->tried>3600000) who=i->id;
+    i->tried=n;
+  }
+  if (!who.empty()&&auth_) auth_->audit(ip,"banned computer refused: "+who+(id.empty()||id==who?"":" (as "+id+")"));
+  return true;
+}
+// ---------- the computers of before the last start (seen.json) ----------
+// so that those that are off are still there after the server was restarted. {"pcs":{"<id>":{...}},"gone":{"<id>":{...,"macs":[]}}}
+void core::seen_save() {
+  const auto one=[](const mah&m,const spec&s){return json{{"ip",m.ip},{"os",m.os},{"cpu",m.cpu},{"ram",m.ram},{"disk",m.disk},{"at",m.l_s},{"model",s.cpu_model},{"cores",s.cores},{"ram_mb",s.ram_tot_mb},
+    {"can",{s.remote,s.input,s.block,s.draw}},{"focus",s.focus}};};
+  json j={{"pcs",json::object()},{"gone",json::object()}};
+  std::lock_guard<std::mutex> file(seen_mu_);
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    const auto sp=[&](const std::string&id){auto i=specs_.find(id); return i==specs_.end()?spec{}:i->second;};
+    for (auto&[id,m]:mah_) j["pcs"][id]=one(m,sp(id));
+    for (auto&[id,g]:gone_) {j["gone"][id]=one(g.m,sp(id)); j["gone"][id]["macs"]=g.macs;}
+  }
+  const std::string p=exe_dir()+"/seen.json",tmp=p+".tmp";
+  {std::ofstream f(tmp,std::ios::binary|std::ios::trunc); f<<j.dump(-1,' ',false,json::error_handler_t::replace); f.close(); if (!f) {log(lvl::err,"Cannot write "+tmp); return;}}
+  if (!replace_file(tmp,p)) log(lvl::err,"Cannot replace "+p);
+}
+void core::seen_load() {
+  const std::string p=exe_dir()+"/seen.json"; std::error_code ec; const int64_t most=now_ms()-31000;      // offline until it reports
+  if (!std::filesystem::exists(p,ec)) {
+    // from before there was this file: those whose network card is known
+    std::vector<std::string> v; {std::lock_guard<std::mutex> lock(mu_); for (auto&[id,a]:macs_) if (!a.empty()&&!removed_.count(id)&&!mah_.count(id)) v.push_back(id);}
+    for (auto&id:v) {
+      const int64_t at=topo_.at(id); std::lock_guard<std::mutex> lock(mu_); mah&m=mah_[id]; m.id=id; if (auto a=addr_.find(id);a!=addr_.end()) m.ip=a->second; m.l_s=at?std::min(at,most):most;
+    }
+    return;
+  }
+  const json j=json::parse(read_f(p),nullptr,false);
+  if (!j.is_object()) {log(lvl::warn,"seen.json is not valid JSON, ignoring it"); return;}
+  std::lock_guard<std::mutex> lock(mu_);
+  for (const char*k:{"pcs","gone"}) if (j.contains(k)&&j[k].is_object()) for (auto&[id,x]:j[k].items()) {
+    try {
+      const bool gone=k[0]=='g'; if (!history::safe_id(id)||gone!=(removed_.count(id)>0)||mah_.count(id)) continue;
+      mah m; m.id=id; m.ip=x.at("ip"); m.os=x.at("os"); m.cpu=x.at("cpu"); m.ram=x.at("ram"); m.disk=x.at("disk"); m.l_s=std::min(x.at("at").get<int64_t>(),most);
+      const json&c=x.at("can"); spec s{x.at("model"),x.at("cores"),x.at("ram_mb"),c.at(0),c.at(1),c.at(2),c.at(3),x.at("focus")};
+      if (gone) {gone_pc g; g.m=m; for (auto&y:x.at("macs")) if (mac_ok(y.get<std::string>())) g.macs.insert(y.get<std::string>()); gone_[id]=g;}
+      else mah_[id]=m;
+      if (!s.cpu_model.empty()) specs_.emplace(id,s);
+    } catch (const json::exception&) {}      // a damaged one is left out
+  }
 }
 
 std::string core::set_meta(const std::string&id,const std::string&name,const std::string&desc) {
@@ -818,7 +930,8 @@ std::vector<core::removed_pc> core::removed() const {
   std::vector<removed_pc> v;
   for (auto&id:removed_) {
     auto it=meta_.find(id);
-    v.push_back({id,it==meta_.end()?std::string():it->second.name});
+    auto g=gone_.find(id);
+    v.push_back({id,it==meta_.end()?std::string():it->second.name,g==gone_.end()?0:g->second.m.l_s});
   }
   return v;
 }
@@ -2124,6 +2237,7 @@ void core::watch_pcs(const std::vector<mah>&now,int64_t n) {
   {
     std::lock_guard<std::mutex> lock(mu_);
     for (auto&m:now) {
+      if (m.l_s<started_) continue;          // from before the server started
       pc_state&p=pcs_[m.id];
       const int is=n-m.l_s<20000?1:2;
       if (p.seen==1&&is==2&&n-p.ending>120000) v.push_back({"offline",m.id,m.ip,"connection lost"});
@@ -2408,6 +2522,14 @@ void core::load_meta() {
     for (auto&[id,at]:j["crash"].items()) if (at.is_number_integer()) crash_[id]=at.get<int64_t>();
   if (j.contains("addr")&&j["addr"].is_object())
     for (auto&[id,a]:j["addr"].items()) if (a.is_string()&&is_ip(a.get<std::string>())) addr_[id]=a.get<std::string>();
+  if (j.contains("bans")&&j["bans"].is_array()&&bans_.empty())
+    for (auto&x:j["bans"]) {
+      try {
+        ban b{x.at("key"),x.at("id"),x.at("name"),x.at("ip"),{},x.at("by"),x.at("at"),x.at("tried")};
+        for (auto&m:x.at("macs")) if (mac_ok(m.get<std::string>())) b.macs.push_back(m.get<std::string>());
+        if (!b.key.empty()&&!b.id.empty()) bans_.push_back(std::move(b));
+      } catch (const json::exception&) {log(lvl::warn,"A ban in machines.json is damaged and does not count");}
+    }
   chat_on_=j.contains("chat")&&j["chat"]==true;
   autostart_=!(j.contains("autostart")&&j["autostart"]==false);   // on unless it was turned off
   if (j.contains("macs")&&j["macs"].is_object())
@@ -2434,6 +2556,7 @@ void core::save_meta() {
     std::lock_guard<std::mutex> lock(mu_);
     for (auto&[id,m]:meta_) j["machines"][id]={{"name",m.name},{"desc",m.desc}};
     for (auto&id:removed_) j["removed"].push_back(id);
+    j["bans"]=json::array(); for (auto&b:bans_) j["bans"].push_back({{"key",b.key},{"id",b.id},{"name",b.name},{"ip",b.ip},{"macs",b.macs},{"by",b.by},{"at",b.at},{"tried",b.tried}});
     j["web"]={{"on",web_on_},{"dns",web_dns_}};
     j["chat"]=chat_on_; j["autostart"]=autostart_.load(); j["addr"]=addr_; j["macs"]=macs_;
     j["notify"]=notify_; j["crash"]=crash_;
@@ -2462,6 +2585,7 @@ void core::save_meta() {
 
 // ---------- agent sign-in (see README "Joining and keys") ----------
 void core::agent_open(ix::WebSocket&ws,const std::string&ip) {
+  if (banned(ip,"","")) {ws.close(); return;}
   std::string nonce=rand_hex(16);
   if (nonce.empty()) {
     log(lvl::err,"Cannot create agent challenge: secure random generation failed");
@@ -2513,6 +2637,10 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
       if (!removed_.count(c.id)) specs_[c.id]={model,static_cast<int16_t>(core_count),ram_mb,j.contains("remote")&&j["remote"]==true,j.contains("input")&&j["input"]==true,j.contains("block")&&j["block"]==true,j.contains("draw")&&j["draw"]==true,j.contains("focus")&&j["focus"].is_string()?str("focus").substr(0,200):"old"};
       }
       if (const std::string mac=str("mac");mac_ok(mac)) {
+        if (banned("",c.id,mac)) {
+          {std::lock_guard<std::mutex> lock(mu_); auto i=conns_.find(&ws); if (i!=conns_.end()) i->second.authed=false; if (!mah_.count(c.id)) specs_.erase(c.id);}
+          ws.close(); return;
+        }
         std::lock_guard<std::mutex> lock(mu_);
         if (!removed_.count(c.id)) {
           auto&v=macs_[c.id];
@@ -2759,6 +2887,7 @@ void core::agent_msg(ix::WebSocket&ws,const std::string&ip,const std::string&txt
   // the helper has its own key: the agent's, which the student could get at, opens nothing here
   const std::string pc=id;
   const bool helper=str("role")=="helper";
+  if (banned("",pc,"")) {ws.close(); return;}      // no word about why: the agent goes on trying, and comes back when the ban is lifted
   if (helper) id=hp::key_id(id);
   std::string key;
   if (type=="join") {
@@ -3405,7 +3534,7 @@ static int role_for(bool post,const std::string&path) {
     {"/group",TEACHER},{"/group/delete",TEACHER},{"/schedule",TEACHER},{"/schedule/delete",TEACHER},
     {"/focus",TEACHER},{"/focus/run",TEACHER},{"/focus/delete",TEACHER},
     {"/blocklist",STAFF},{"/blocklist/delete",STAFF},{"/blocklist/run",TEACHER},{"/meta",TEACHER},{"/layout.json",TEACHER},
-    {"/forget",STAFF},{"/restore",STAFF},{"/revoke",STAFF},{"/fs",STAFF},{"/fs/read",STAFF},{"/webfilter",STAFF},{"/autostart",STAFF},{"/websetup",STAFF}};
+    {"/forget",STAFF},{"/forget/forever",STAFF},{"/restore",STAFF},{"/revoke",STAFF},{"/fs",STAFF},{"/fs/read",STAFF},{"/webfilter",STAFF},{"/autostart",STAFF},{"/websetup",STAFF}};
   const auto&m=post?POST:GET;
   auto it=m.find(path);
   return it==m.end()?ADMIN:it->second;
@@ -3666,6 +3795,22 @@ ix::HttpResponsePtr core::http(ix::HttpRequestPtr rq,const std::string&ip,const 
     if (!why.empty()) return reply(400,"Bad Request",{{"error",why}});
     log(lvl::info,"Account "+name+(u=="/users/add"?" made":u=="/users/delete"?" deleted":" changed"));
     return reply(200,"OK",{{"ok",true}});
+  }
+  // bans: administrators only (role_for), and not among the operations for keys: lifted on the dashboard only
+  if (!post&&u=="/bans") {
+    json a=json::array(); for (auto&b:bans()) a.push_back({{"key",b.key},{"id",b.id},{"name",b.name},{"ip",b.ip},{"macs",b.macs},{"by",b.by},{"at",b.at},{"tried",b.tried}});
+    return reply(200,"OK",{{"ok",true},{"bans",a}});
+  }
+  if (post&&(u=="/ban"||u=="/unban")) {
+    ban b; const std::string why=u=="/ban"?ban_pc(str("id"),who.name,b):unban(str("key"),b);
+    if (!why.empty()) return reply(why=="unknown"?404:409,"Error",{{"error",why}});
+    std::string macs; for (auto&m:b.macs) macs+=(macs.empty()?"":", ")+m;
+    auth_->audit(by,u=="/ban"?"banned "+b.id+" (IP "+(b.ip.empty()?"none":b.ip)+", MAC "+(macs.empty()?"none":macs)+")":"ban of "+b.id+" lifted");
+    return reply(200,"OK",{{"ok",true},{"id",b.id},{"ip",b.ip},{"macs",b.macs}});
+  }
+  if (post&&u=="/forget/forever") {
+    const std::string id=str("id"); if (!forget_forever(id).empty()) return reply(404,"Not Found",{{"error","unknown id"}});
+    auth_->audit(by,"removed "+id+" for good"); return reply(200,"OK",{{"ok",true}});
   }
   if (post&&(u=="/forget"||u=="/restore"||u=="/meta"||u=="/revoke")) {
     std::string id=str("id"), why;
@@ -4990,7 +5135,7 @@ std::vector<mah> core::machines() const {
     auto w=a==addr_.end()?web_seen_.end():web_seen_.find(a->second);
     v.back().web=w!=web_seen_.end()&&now_ms()-w->second<3600000;
     if (auto s=starts_.find(id);s!=starts_.end()) {v.back().as=s->second.old?"old":s->second.why=="own"?"own":s->second.on?"on":"off"; v.back().as_why=s->second.why;}
-    if (m.os=="windows") {
+    if (m.os=="windows"&&m.l_s>=started_) {
       auto s=websets_.find(id); auto&x=v.back();
       const bool own=a!=addr_.end()&&(is_loopback(a->second)||(!net_.net_ip.empty()&&a->second==net_.net_ip));
       if (own||s==websets_.end()) x.ws=own?"own":"old";

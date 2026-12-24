@@ -274,7 +274,8 @@ accounts**. As long as there is only one account, logging in asks for the passwo
 | Plan shutdowns and restarts ahead; change or delete weekly ones | no | yes | yes |
 | Timeline | without logins, agents, terminals, settings and addresses | all | all |
 | Technical details (address, system, hardware) of a computer | no | yes | yes |
-| Add a computer (pin and join key), remove, add back, revoke a key | no | yes | yes |
+| Add a computer (pin and join key), remove (also permanently), add back, revoke a key | no | yes | yes |
+| Ban a computer, lift a ban | no | no | yes |
 | Processes, network check and inventory | no | yes | yes |
 | Install and uninstall programs from the list | no | yes | yes |
 | Change that list | no | no | yes |
@@ -436,8 +437,27 @@ The details of a computer have an edit button (pencil) that opens:
 - **Description:** a note under the name, such as "screen flickers".
 - **Remove from dashboard:** for an online or offline computer. It disappears from the
   dashboards and the server window, and the server ignores its data, until you press
-  **Add back** (in the notice shown after removing, or under **Show removed computers** at the
-  bottom of the page). Its history and baseline are kept. If it was locked, it is unlocked.
+  **Add back** (in the notice shown after removing, or on the page **Removed computers**).
+  Its history and baseline are kept. If it was locked, it is unlocked.
+
+### Removed computers
+
+The page **Removed computers** (menu, IT staff and administrators) lists them with the time they were last seen. **Add back** shows
+one on the dashboard again, also while it is off. **Remove permanently** asks how:
+
+- **Only remove it from the dashboard:** its name, its place in groups and its entry are deleted, its key is not. If its agent
+  connects again, it reappears.
+- **Ban its IP and MAC address** (administrators): the server ends its connection and refuses its agent and helper by the
+  computer's ID, its last IP address and the MAC addresses known for it. Only the dashboard lifts a ban, on the same page, not a key
+  of the API. The agent goes on trying, so the computer is back by itself after that, with the same key.
+
+About bans:
+
+- The IP address is left out when it is the server's own, or when another computer is connected from the same one.
+- Routers give addresses to other computers later. A computer that gets a banned one is refused too: the page shows when
+  something last tried to connect.
+- Somebody with administrator rights on the computer can change its ID, IP and MAC address. Replace the join key as well if that matters.
+- It is about the agents' port (8080) only. The dashboard can still be opened from that computer.
 
 ### Groups
 
@@ -451,7 +471,9 @@ The dashboard's own alerts ("Group A: offline together") have nothing to do with
 go by the first part of the IDs (`A-01`, `A-02`).
 
 Names, descriptions, groups, schedules, block lists and removed computers are saved in `machines.json` next to the server
-executable, so they survive a restart.
+executable, so they survive a restart. So do bans. The computers themselves, with their last values, are in `seen.json`: those that are
+off stay on the dashboard after the server was restarted. It is written every five minutes, when a computer is added or removed,
+and when the server ends. `tests/keep_test.py` tests this.
 
 All of this needs the teacher login (see below). The dashboard uses `GET /me` and
 `POST /meta`, `/forget`, `/restore`, `/revoke` with `{"id": "..."}`, `POST /group` with
