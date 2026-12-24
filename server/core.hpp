@@ -120,11 +120,18 @@ public:
   // takes a computer off the list (dashboards, the window), online or not. its data is then
   // ignored until restore(); its history and baseline are kept. "" when done, else "unknown"
   std::string forget(const std::string&id);
-  // puts a removed computer back; it shows again when its agent next sends data
+  // puts a removed computer back
   std::string restore(const std::string&id);
+  // removed ones only: takes it off that list too. it shows again when its agent connects
+  std::string forget_forever(const std::string&id);
+  // removed ones only: refuses its id, address and network cards on the agents' port until unban()
+  struct ban {std::string key,id,name,ip; std::vector<std::string> macs; std::string by; int64_t at=0,tried=0;};
+  std::string ban_pc(const std::string&id,const std::string&by,ban&b);
+  std::string unban(const std::string&key,ban&b);
+  std::vector<ban> bans() const;
   // display name and description (empty clears). "" when done, else "unknown" or "too long"
   std::string set_meta(const std::string&id,const std::string&name,const std::string&desc);
-  struct removed_pc {std::string id,name;};
+  struct removed_pc {std::string id,name; int64_t at=0;};   // at: last seen
   std::vector<removed_pc> removed() const;
   // the browser is on this computer (loopback, or this computer's own lan address)
   bool is_local(const std::string&ip) const;
@@ -262,6 +269,12 @@ private:
   std::map<std::string,meta> meta_;  // guarded by mu_
   std::map<std::string,spec> specs_; // hardware identity; kept when a machine is forgotten
   std::set<std::string> removed_;    // guarded by mu_
+  struct gone_pc {mah m; std::set<std::string> macs;};
+  std::map<std::string,gone_pc> gone_;   // what was known of the removed ones; guarded by mu_
+  std::vector<ban> bans_;                // guarded by mu_
+  bool banned(const std::string&ip,const std::string&id,const std::string&mac);
+  void wipe(const std::string&id);       // with mu_
+  void seen_load(); void seen_save(); std::mutex seen_mu_; size_t seen_n_=0; int64_t started_=0;
   // newest screen frame per computer (memory only, never on disk), and who is being watched
   struct frame_t {std::string jpg; int64_t ts=0; uint16_t seq=0,w=0,h=0;};
   std::map<std::string,frame_t> frames_;

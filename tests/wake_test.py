@@ -92,7 +92,7 @@ try:
     check("unknown ones", call(adm, "/wake", {"group": "g99"})[0] == 404 and call(adm, "/wake", {"id": "nobody"})[0] == 409 and call(adm, "/wake", {})[0] == 400)
     r = call(adm, "/wake", {"ids": ["PC-A", "nobody"]}); check("some of them", r[0] == 200 and r[1]["ids"] == ["PC-A"], r)
     srv.send_signal(signal.SIGINT); srv.wait(10); srv = serve(); check("after a new start of the server", until(up)); adm = login("test-password", "admin")
-    check("they can still be woken, though not seen yet", until(lambda: asleep() == ["PC-A", "PC-B"]) and machine("PC-A") == {}, asleep())
+    check("they are still there, off, and can be woken", until(lambda: asleep() == ["PC-A", "PC-B"]) and machine("PC-A").get("status") == "offline" and machine("PC-A").get("wake") is True, (asleep(), machine("PC-A")))
     r = call(adm, "/wake", {"all": True}); check("all of them", r[0] == 200 and r[1]["ids"] == ["PC-A", "PC-B"] and seen({A, B, B2}), r)
     a = on("PC-A", A); check("one that came back is not woken", until(lambda: asleep() == ["PC-B"]), asleep()); a.close()
     check("audit log", all(x in audit() for x in ("wake-up signal to PC-A (1 computer)", 'wake-up signal to group "g" (1 computer)', "wake-up signal to all computers (2 computers)")))

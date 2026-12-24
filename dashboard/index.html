@@ -490,8 +490,6 @@
     #ledlg h3 { margin: 18px 0 6px; font-size: 15px; } #ledlg ul { margin: 0; padding-left: 18px; font-size: 14px; overflow-wrap: anywhere; } #lebody { max-height: 55vh; overflow-y: auto; }
     .ask .cmdh { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 16px; color: var(--text); }
     .ask .cmdh + code { margin-top: 6px; }
-    /* computers removed on the dashboard*/
-    #removed { margin-top: 14px; }
     /* "show removed computers": reads as text, still a 44 px target*/
     .linkbtn {
       min-height: 44px;
@@ -511,10 +509,6 @@
     .linkbtn:hover { color: var(--text); }
     .linkbtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
     .linkbtn[aria-expanded="true"] svg { transform: rotate(180deg); }
-    #removed .panel { margin-top: 6px; }
-    #removed ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-    #removed li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-    #removed li .meta { margin-right: auto; }
     /* computer details pop-up*/
     .ask label { display: block; font-size: 14px; font-weight: 600; margin: 14px 0 4px; }
     .ask input[type="text"], .ask input[type="number"], .ask textarea {
@@ -794,6 +788,8 @@
     .nttree ul > li { position: relative; padding: 12px 0 0 22px; } .nttree ul > li::before { content: ""; position: absolute; left: 0; top: 25px; width: 16px; border-top: 2px solid var(--line); }
     .nttree ul > li:last-child::after { content: ""; position: absolute; left: -2px; top: 27px; bottom: 0; width: 2px; background: var(--panel); }
     .ntn { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 28px; } .ntn > svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } .ntn .small { margin: 0; }
+    .gnmean { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; } .gnmean p { flex: 1 1 200px; margin: 0; }
+    #gnopts { margin-top: 8px; max-height: none; } #gndlg label .small { display: block; margin-top: 2px; } #gndlg fieldset label.off { cursor: default; opacity: .65; }
     .ntpcs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .ntpcs .btn .state { margin-right: 6px; } .ntpcs .btn { min-height: 32px; padding: 2px 10px; font-size: 14px; }
     .ntrisk { margin: 0 0 14px; padding: 0; list-style: none; } .ntrisk li { padding: 8px 0; border-bottom: 1px solid var(--line); } .ntrisk .state { white-space: normal; align-items: baseline; } .ntrisk .small { display: block; margin: 2px 0 0 18px; }
     #dvdlg { width: min(620px, calc(100vw - 32px)); } #dvdlg h3 { margin: 18px 0 6px; font-size: 16px; } #dvvol { width: 100%; accent-color: var(--accent); min-height: 32px; } #dvsnd { border: 0; padding: 0; margin: 6px 0 0; justify-content: flex-start; } #dvrows .grow { align-items: flex-start; }
@@ -907,12 +903,12 @@
 
     /* shut down or restart now */
     #pwdlg { width: min(500px, calc(100vw - 32px)); }
-    #pwdlg fieldset { margin: 16px 0 0; padding: 0; border: 0; }
+    #pwdlg fieldset, #gndlg fieldset { margin: 16px 0 0; padding: 0; border: 0; }
     #pwdlg legend { padding: 0; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
-    #pwdlg fieldset label { display: flex; align-items: flex-start; gap: 10px; min-height: var(--tap); margin: 0 0 6px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; font-weight: 400; cursor: pointer; }
-    #pwdlg fieldset label:hover { background: var(--hover); }
-    #pwdlg fieldset label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
-    #pwdlg fieldset input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; accent-color: var(--accent); }
+    #pwdlg fieldset label, #gndlg fieldset label { display: flex; align-items: flex-start; gap: 10px; min-height: var(--tap); margin: 0 0 6px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; font-weight: 400; cursor: pointer; }
+    #pwdlg fieldset label:hover, #gndlg fieldset label:hover { background: var(--hover); }
+    #pwdlg fieldset label:has(input:checked), #gndlg fieldset label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+    #pwdlg fieldset input, #gndlg fieldset input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; accent-color: var(--accent); }
     #pwdlg label b { font-weight: 600; } #pwdlg label .small { display: block; margin: 0; }
     #pwdlg label:has(input:checked) .small { color: var(--text); }
     #pwacts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
@@ -983,7 +979,6 @@
         </div>
         <div id="grid"></div>
         <div id="map" hidden></div>
-        <div id="removed" hidden></div>
         <div id="ed" hidden></div>
       </section>
       <section id="p-class" hidden></section>
@@ -1016,6 +1011,7 @@
         </form>
         <div class="panel" id="tlist"></div>
       </section>
+      <section id="p-gone" hidden></section>
       <section id="p-set" hidden></section>
     </div>
     <aside class="panel" id="pane" hidden></aside>
@@ -1502,6 +1498,15 @@
         </div>
       </form>
     </dialog>
+    <dialog class="ask" id="gndlg" aria-labelledby="gnq">
+      <form id="gnform" novalidate>
+        <h2 id="gnq"></h2>
+        <div class="gnmean"><p id="gnmean"></p><button type="button" class="btn" id="gnback"></button></div>
+        <fieldset><legend id="gnh"></legend><div id="gnopts"></div></fieldset>
+        <p class="err" id="gnerr" role="alert"></p>
+        <div class="acts"><span class="grow"></span><button type="button" class="btn" id="gncancel"></button><button type="submit" class="btn danger" id="gnsave"></button></div>
+      </form>
+    </dialog>
     <dialog class="ask" id="askdlg" aria-labelledby="askq" aria-describedby="askp">
       <h2 id="askq"></h2>
       <p id="askp"></p>
@@ -1831,12 +1836,15 @@
       pwOld: "รหัสผ่านปัจจุบัน", pwNew: "รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)",
       chgBtn: "เปลี่ยนรหัสผ่าน", chgDone: "เปลี่ยนรหัสผ่านเรียบร้อยแล้ว เบราว์เซอร์อื่นที่เข้าสู่ระบบไว้จะต้องเข้าสู่ระบบใหม่",
       errOld: "รหัสผ่านปัจจุบันไม่ถูกต้อง", logout: "ออกจากระบบ",
-      rmBody: "เครื่องนี้จะถูกซ่อน และเซิร์ฟเวอร์จะไม่รับข้อมูลจากเครื่องนี้จนกว่าจะเลือก เพิ่มกลับ ใน แสดงเครื่องที่นำออก ด้านล่างของหน้านี้ ทั้งนี้ประวัติของเครื่องจะยังคงถูกเก็บรักษาไว้",
+      rmBody: "เครื่องนี้จะถูกซ่อน และเซิร์ฟเวอร์จะไม่รับข้อมูลจากเครื่องนี้จนกว่าจะเลือก เพิ่มกลับ ในเมนู เครื่องที่นำออก ทั้งนี้ประวัติของเครื่องจะยังคงถูกเก็บรักษาไว้",
       rmYes: "นำออก", rmNo: "ยกเลิก",
-      rmDone: id => `นำ ${id} ออกเรียบร้อยแล้ว สามารถเพิ่มกลับได้ด้วยปุ่ม เพิ่มกลับ ที่นี่ หรือใน แสดงเครื่องที่นำออก ด้านล่างของหน้า`,
+      rmDone: id => `นำ ${id} ออกเรียบร้อยแล้ว สามารถเพิ่มกลับได้ด้วยปุ่ม เพิ่มกลับ ที่นี่ หรือในเมนู เครื่องที่นำออก`,
       rmFail: id => `ไม่สามารถนำ ${id} ออกได้`, close: "ปิด",
-      showRemoved: n => `แสดงเครื่องที่นำออก (${n})`, hideRemoved: n => `ซ่อนเครื่องที่นำออก (${n})`, removedHint: "เซิร์ฟเวอร์จะไม่รับข้อมูลจากเครื่องเหล่านี้จนกว่าจะเพิ่มกลับ",
-      addBack: "เพิ่มกลับ", backDone: id => `เพิ่ม ${id} กลับเรียบร้อยแล้ว และจะแสดงอีกครั้งเมื่อ agent ของเครื่องส่งข้อมูล`,
+      gnList: "เครื่องที่นำออก", gnNone: "ไม่มีเครื่องที่นำออก", gnSeen: w => `พบล่าสุด ${w}`, gnForever: "นำออกอย่างถาวร", gnBans: "เครื่องที่ถูกระงับการเชื่อมต่อ", gnBansSub: "เซิร์ฟเวอร์ปฏิเสธการเชื่อมต่อจากเครื่องเหล่านี้ ยกเลิกได้จากแดชบอร์ดนี้เท่านั้น", gnNoBan: "ไม่มีเครื่องที่ถูกระงับ", gnBy: (n, w) => `ระงับโดย ${n} เมื่อ ${w}`, gnTried: w => `พยายามเชื่อมต่อล่าสุด ${w}`, gnLift: "ยกเลิกการระงับ",
+      gnQ: id => `นำ ${id} ออกอย่างถาวรหรือไม่`, gnMean: "หรือต้องการย้ายเครื่องนี้ออกจากรายการเครื่องที่นำออก และแสดงบนแดชบอร์ดอีกครั้ง", gnHow: "วิธีนำออกอย่างถาวร", gnDrop: "นำออกจากแดชบอร์ดเท่านั้น", gnDropSub: "ชื่อที่ตั้งไว้และการอยู่ในกลุ่มของเครื่องจะถูกลบ หาก agent เชื่อมต่ออีกครั้ง เครื่องจะกลับมาแสดง", gnBan: "ระงับการเชื่อมต่อด้วย IP และ MAC address", gnBanSub: "เซิร์ฟเวอร์จะปฏิเสธเครื่องนี้จนกว่าจะยกเลิกการระงับในหน้านี้ หากเราเตอร์ให้ IP เดิมแก่เครื่องอื่นในภายหลัง เครื่องนั้นจะถูกปฏิเสธด้วย", gnBanNo: "ต้องใช้บัญชีผู้ดูแลระบบ", gnBanYes: "ระงับเครื่องนี้", gnFail: "ไม่สามารถดำเนินการได้ โปรดลองอีกครั้ง",
+      gnDropped: id => `นำ ${id} ออกอย่างถาวรเรียบร้อยแล้ว`, gnBanned: id => `ระงับการเชื่อมต่อของ ${id} เรียบร้อยแล้ว`, gnBannedNoIp: id => `ระงับ ${id} ด้วยชื่อเครื่องและ MAC address แล้ว แต่ไม่รวม IP เนื่องจากไม่ทราบ IP หรือเครื่องอื่นใช้ IP เดียวกัน`, gnLiftQ: id => `ยกเลิกการระงับ ${id} หรือไม่`, gnLiftP: "เครื่องจะเชื่อมต่อได้อีกครั้ง และแสดงบนแดชบอร์ดเมื่อ agent เชื่อมต่อ", gnLifted: id => `ยกเลิกการระงับ ${id} เรียบร้อยแล้ว`,
+      removedHint: "เซิร์ฟเวอร์จะไม่รับข้อมูลจากเครื่องเหล่านี้จนกว่าจะเพิ่มกลับ",
+      addBack: "เพิ่มกลับ", backDone: id => `เพิ่ม ${id} กลับเรียบร้อยแล้ว`,
       backFail: id => `ไม่สามารถเพิ่ม ${id} กลับได้`, localOnly: id => `ดำเนินการได้เฉพาะบนเครื่องเซิร์ฟเวอร์เท่านั้น`,
       editBtn: id => `แก้ไข ${id}`, mName: "ชื่อที่แสดง", mNameHint: "เว้นว่างไว้เพื่อแสดงรหัสเครื่อง",
       mDesc: "คำอธิบาย", mIdNote: id => `รหัสเครื่อง: ${id} (ใช้ในผังที่นั่งและคำสั่ง agent ไม่สามารถเปลี่ยนจากหน้านี้ได้)`,
@@ -1901,12 +1909,15 @@
       pwOld: "Current password", pwNew: "New password (at least 8 characters)",
       chgBtn: "Change password", chgDone: "The password has been changed. Other logged-in browsers must log in again.",
       errOld: "The current password is incorrect", logout: "Log out",
-      rmBody: "The computer is hidden and the server ignores its data until you select Add back under Show removed computers at the bottom of this page. Its history is retained.",
+      rmBody: "The computer is hidden and the server ignores its data until you select Add back under Removed computers in the menu. Its history is retained.",
       rmYes: "Remove", rmNo: "Cancel",
-      rmDone: id => `${id} has been removed. To restore it, select Add back here, or under Show removed computers at the bottom of the page.`,
+      rmDone: id => `${id} has been removed. To restore it, select Add back here, or under Removed computers in the menu.`,
       rmFail: id => `${id} could not be removed`, close: "Close",
-      showRemoved: n => `Show removed computers (${n})`, hideRemoved: n => `Hide removed computers (${n})`, removedHint: "The server ignores these computers' data until you add them back.",
-      addBack: "Add back", backDone: id => `${id} has been added back. It will appear again when its agent sends data.`,
+      gnList: "Removed computers", gnNone: "No computers have been removed", gnSeen: w => `last seen ${w}`, gnForever: "Remove permanently", gnBans: "Banned computers", gnBansSub: "The server refuses connections from these computers. A ban can only be lifted on this dashboard", gnNoBan: "No computers are banned", gnBy: (n, w) => `banned by ${n}, ${w}`, gnTried: w => `last tried to connect ${w}`, gnLift: "Lift ban",
+      gnQ: id => `Remove ${id} permanently?`, gnMean: "Did you mean to move this computer out of the removed list and show it on the dashboard again?", gnHow: "How to remove it permanently", gnDrop: "Only remove it from the dashboard", gnDropSub: "Its display name and its place in groups are deleted. If its agent connects again, the computer reappears.", gnBan: "Ban its IP and MAC address", gnBanSub: "The server refuses this computer until the ban is lifted on this page. If the router later gives the same IP address to another computer, that one is refused too.", gnBanNo: "Requires an administrator account", gnBanYes: "Ban this computer", gnFail: "This could not be done. Please try again.",
+      gnDropped: id => `${id} has been removed permanently`, gnBanned: id => `${id} has been banned`, gnBannedNoIp: id => `${id} has been banned by its ID and MAC address, but not by IP: its address is unknown, or another computer uses the same one`, gnLiftQ: id => `Lift the ban of ${id}?`, gnLiftP: "The computer can connect again, and appears on the dashboard when its agent does.", gnLifted: id => `The ban of ${id} has been lifted`,
+      removedHint: "The server ignores these computers' data until you add them back.",
+      addBack: "Add back", backDone: id => `${id} has been added back.`,
       backFail: id => `${id} could not be added back`, localOnly: id => `Available only on the server computer`,
       editBtn: id => `Edit ${id}`, mName: "Display name", mNameHint: "Leave empty to show the computer ID",
       mDesc: "Description", mIdNote: id => `Computer ID: ${id} (used by the seat map and the agent command; it cannot be changed here)`,
@@ -2233,8 +2244,8 @@
   }
   // simple stroke icons drawn for this page (24x24 grid)
   Object.assign(TXT.th, {
-    nav: { "": "ทั่วไป", room: "ห้องเรียน", manage: "การจัดการ", sys: "ระบบ", home: "ภาพรวม", pcs: "เครื่องคอมพิวเตอร์", class: "กิจกรรมในชั้นเรียน", inc: "เหตุการณ์", net: "แผนผังเครือข่าย", mon: "บริการภายนอก", ai: "การใช้งาน AI", dock: "Docker", inv: "ทะเบียนเครื่อง", soft: "โปรแกรม", limit: "การจำกัดการเข้าถึง", power: "การเปิดและปิดเครื่อง", time: "ไทม์ไลน์", set: "การตั้งค่า" },
-    navSub: { dock: "คอนเทนเนอร์ อิมเมจ และโปรเจกต์ Compose ของทุกเครื่อง", pcs: "เลือกเครื่องเพื่อดูรายละเอียดและคำสั่งทั้งหมด", class: "คาบเรียน งานที่มอบหมาย หน้าจอของท่าน ข้อความ โหมดโฟกัส และแบบสำรวจ", limit: "โปรแกรมและเว็บไซต์ที่นักเรียนไม่สามารถใช้งานได้", power: "ปิดเครื่อง รีสตาร์ต หรือเปิดเครื่อง ทันทีหรือตามกำหนดเวลา", inc: "ปัญหาที่ต้องมีผู้รับผิดชอบจนกว่าจะแก้ไขเสร็จ", net: "เครือข่ายที่แต่ละเครื่องใช้ และจุดที่อาจทำให้หลายเครื่องขัดข้องพร้อมกัน", inv: "ฮาร์ดแวร์และโปรแกรมของทุกเครื่อง", soft: "ติดตั้งและถอนการติดตั้งโปรแกรมบนเครื่องของนักเรียน", time: "เหตุการณ์ทั้งหมด เรียงจากล่าสุด", set: "บัญชี การแสดงผล และการดูแลระบบ" },
+    nav: { "": "ทั่วไป", room: "ห้องเรียน", manage: "การจัดการ", sys: "ระบบ", home: "ภาพรวม", pcs: "เครื่องคอมพิวเตอร์", class: "กิจกรรมในชั้นเรียน", inc: "เหตุการณ์", net: "แผนผังเครือข่าย", mon: "บริการภายนอก", ai: "การใช้งาน AI", dock: "Docker", inv: "ทะเบียนเครื่อง", soft: "โปรแกรม", limit: "การจำกัดการเข้าถึง", power: "การเปิดและปิดเครื่อง", time: "ไทม์ไลน์", gone: "เครื่องที่นำออก", set: "การตั้งค่า" },
+    navSub: { gone: "เพิ่มเครื่องกลับ นำออกอย่างถาวร หรือระงับการเชื่อมต่อ", dock: "คอนเทนเนอร์ อิมเมจ และโปรเจกต์ Compose ของทุกเครื่อง", pcs: "เลือกเครื่องเพื่อดูรายละเอียดและคำสั่งทั้งหมด", class: "คาบเรียน งานที่มอบหมาย หน้าจอของท่าน ข้อความ โหมดโฟกัส และแบบสำรวจ", limit: "โปรแกรมและเว็บไซต์ที่นักเรียนไม่สามารถใช้งานได้", power: "ปิดเครื่อง รีสตาร์ต หรือเปิดเครื่อง ทันทีหรือตามกำหนดเวลา", inc: "ปัญหาที่ต้องมีผู้รับผิดชอบจนกว่าจะแก้ไขเสร็จ", net: "เครือข่ายที่แต่ละเครื่องใช้ และจุดที่อาจทำให้หลายเครื่องขัดข้องพร้อมกัน", inv: "ฮาร์ดแวร์และโปรแกรมของทุกเครื่อง", soft: "ติดตั้งและถอนการติดตั้งโปรแกรมบนเครื่องของนักเรียน", time: "เหตุการณ์ทั้งหมด เรียงจากล่าสุด", set: "บัญชี การแสดงผล และการดูแลระบบ" },
     navMenu: "เมนู", navLabel: "เมนูหลัก",
     hello: (h, n) => `${h < 12 ? "สวัสดีตอนเช้า" : h < 17 ? "สวัสดีตอนบ่าย" : "สวัสดีตอนเย็น"}${n ? ` ${n}` : ""}`,
     hmOn: (a, b) => [`<b>${a}</b> จาก ${b} เครื่องเชื่อมต่ออยู่`], hmNow: "ขณะนี้ในชั้นเรียน", hmQuiet: "ยังไม่มีกิจกรรมในชั้นเรียนขณะนี้",
@@ -2269,8 +2280,8 @@
     sortBy: n => `เรียงตาม${n}`,
   });
   Object.assign(TXT.en, {
-    nav: { "": "General", room: "Classroom", manage: "Management", sys: "System", home: "Overview", pcs: "Computers", class: "Class activities", inc: "Incidents", net: "Network map", mon: "External services", ai: "AI usage", dock: "Docker", inv: "Inventory", soft: "Software", limit: "Access restrictions", power: "Power", time: "Timeline", set: "Settings" },
-    navSub: { dock: "Containers, images and Compose projects on every computer", pcs: "Select a computer to see its details and everything that can be done with it", class: "Class sessions, assignments, your screen, messages, focus mode and polls", limit: "Programs and websites that students cannot use", power: "Shut down, restart or turn on computers, now or at a set time", inc: "Problems that somebody takes care of until they are solved", net: "Which network every computer is in, and what several computers depend on", inv: "The hardware and programs of every computer", soft: "Install and remove programs on the computers", time: "Everything that happened, newest first", set: "Account, appearance and administration" },
+    nav: { "": "General", room: "Classroom", manage: "Management", sys: "System", home: "Overview", pcs: "Computers", class: "Class activities", inc: "Incidents", net: "Network map", mon: "External services", ai: "AI usage", dock: "Docker", inv: "Inventory", soft: "Software", limit: "Access restrictions", power: "Power", time: "Timeline", gone: "Removed computers", set: "Settings" },
+    navSub: { gone: "Add computers back, remove them permanently, or ban them", dock: "Containers, images and Compose projects on every computer", pcs: "Select a computer to see its details and everything that can be done with it", class: "Class sessions, assignments, your screen, messages, focus mode and polls", limit: "Programs and websites that students cannot use", power: "Shut down, restart or turn on computers, now or at a set time", inc: "Problems that somebody takes care of until they are solved", net: "Which network every computer is in, and what several computers depend on", inv: "The hardware and programs of every computer", soft: "Install and remove programs on the computers", time: "Everything that happened, newest first", set: "Account, appearance and administration" },
     navMenu: "Menu", navLabel: "Main menu",
     hello: (h, n) => `${h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"}${n ? `, ${n}` : ""}`,
     hmOn: (a, b) => [`<b>${a}</b> of ${b} computer${b === 1 ? "" : "s"} connected`], hmNow: "In class now", hmQuiet: "No class activity at the moment",
@@ -2347,6 +2358,7 @@
     list: svg(`<path d="M4 6h.01M4 12h.01M4 18h.01M8.500 6H20M8.500 12H20M8.500 18H20"/>`),
     map: svg(`<path d="M4 4h16"/><rect x="4" y="8.500" width="6" height="4.500" rx="1"/><rect x="14" y="8.500" width="6" height="4.500" rx="1"/><rect x="4" y="16" width="6" height="4.500" rx="1"/><rect x="14" y="16" width="6" height="4.500" rx="1"/>`),
     close: svg(`<path d="M6 6l12 12M18 6L6 18"/>`),
+    gone: svg(`<rect x="3" y="4" width="18" height="12" rx="1.500"/><path d="M8 20h8M12 16v4M9.500 7.500l5 5M14.500 7.500l-5 5"/>`),
     menu: svg(`<path d="M4 7h16M4 12h16M4 17h16"/>`),
     box: svg(`<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z"/><path d="M4 7.500l8 4.500 8-4.500M12 12v9"/>`),
     plus: svg(`<path d="M12 5v14M5 12h14"/>`),
@@ -2483,8 +2495,8 @@
   }
 
   // ---- which page. the address ends in #pcs and so on, so back and reload work
-  const STAFF_ONLY = ["inc", "net", "mon", "ai", "inv", "soft"], ADMIN_ONLY = ["dock"], maySee = p => ADMIN_ONLY.includes(p) ? admin : staff || !STAFF_ONLY.includes(p), PAGES = ["home", "pcs", "class", "limit", "power", "inc", "net", "mon", "ai", "inv", "soft", "dock", "time", "set"], NAV = [["", ["home"]], ["room", ["pcs", "class"]], ["manage", ["limit", "power", "inc", "net", "mon", "ai", "inv", "soft", "dock", "time"]], ["sys", ["set"]]];
-  const NAV_ICON = { home: "home", pcs: "screen", class: "class", limit: "shield", power: "power", inc: "alert", net: "net", mon: "globe", ai: "poll", inv: "list", soft: "apps", dock: "box", time: "time", set: "gear" };
+  const STAFF_ONLY = ["inc", "net", "mon", "ai", "inv", "soft", "gone"], ADMIN_ONLY = ["dock"], maySee = p => ADMIN_ONLY.includes(p) ? admin : staff || !STAFF_ONLY.includes(p), PAGES = ["home", "pcs", "class", "limit", "power", "inc", "net", "mon", "ai", "inv", "soft", "dock", "time", "gone", "set"], NAV = [["", ["home"]], ["room", ["pcs", "class"]], ["manage", ["limit", "power", "inc", "net", "mon", "ai", "inv", "soft", "dock", "time"]], ["sys", ["gone", "set"]]];
+  const NAV_ICON = { home: "home", pcs: "screen", class: "class", limit: "shield", power: "power", inc: "alert", net: "net", mon: "globe", ai: "poll", inv: "list", soft: "apps", dock: "box", time: "time", gone: "gone", set: "gear" };
   const hashPage = () => PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "";
   let page = hashPage() || "home";
   async function go(p, focus) {
@@ -2641,7 +2653,6 @@
     $("mapbar").hidden = !!ed || view !== "map";
     setHTML($("edopen"), ICON.pencil + `<span>${esc(layout ? T.edit : T.create)}</span>`); $("edopen").classList.toggle("primary", !layout);
     $("mapmsg").textContent = mapMsg ? T[mapMsg] : "";
-    const rh = ed ? "" : removedHTML(); $("removed").hidden = !rh; setHTML($("removed"), rh);
     $("ed").hidden = !ed;
     const mapOn = !ed && view === "map" && ms.length > 0;
     $("grid").hidden = !!ed || mapOn; $("map").hidden = !mapOn;
@@ -3597,15 +3608,43 @@
     if (r.ok) settle("gone:" + id, dt => { dt.removed = (dt.removed || []).filter(y => y.id !== id); });
     say(r.ok ? { key: "backDone", id: label } : { key: "backFail", id: label, bad: true });
   }
-  let showRemoved = false;      // the removed list stays folded until asked for
-  function removedHTML() {
-    const T = t(), list = lastDt && Array.isArray(lastDt.removed) ? lastDt.removed : [];
-    if (!list.length || !staff) return "";
-    const btn = `<button type="button" class="linkbtn" data-key="toggle-removed" aria-expanded="${showRemoved}">${esc((showRemoved ? T.hideRemoved : T.showRemoved)(list.length))}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>`;
-    if (!showRemoved) return btn;
-    return btn + `<div class="panel"><p class="small">${esc(T.removedHint)}</p><ul>${list.map(x =>
-      `<li><b>${esc(x.name || x.id)}</b><span class="meta">${x.name ? esc(x.id) : ""}</span>${can
-        ? `<button type="button" class="btn" data-key="back:${esc(x.id)}">${esc(T.addBack)}</button>` : ""}</li>`).join("")}</ul></div>`;
+  // the page "Removed computers": adding back, removing for good, and bans
+  let gnBans = null, gnAt = 0, gn = null;
+  async function gnLoad(now) {
+    if (!admin || (!now && Date.now() - gnAt < 5000)) return; gnAt = Date.now();
+    try { const r = await fetch("/bans", { cache: "no-store" }); if (r.ok) gnBans = (await r.json()).bans; } catch (e) { return; }
+    if (page === "gone") render();
+  }
+  function goneHTML() {
+    gnLoad();
+    const T = t(), list = Array.isArray(lastDt.removed) ? lastDt.removed : [], label = x => x.name || x.id;
+    const row = (x, small, acts) => `<div class="grow"><div class="who"><b>${esc(label(x))}</b><span class="small">${esc(small.filter(Boolean).join(" · "))}</span></div><div class="acts">${acts}</div></div>`;
+    return `<section class="panel">${secHead(T.gnList, T.removedHint)}${list.map(x => row(x, [x.name ? x.id : "", x.at ? T.gnSeen(srvTime(x.at)) : ""],
+        actBtn("back:" + x.id, "restart", T.addBack, false, label(x)) + actBtn("goneask:" + x.id, "close", T.gnForever, false, label(x), "danger"))).join("") || noRow(T.gnNone)}</section>`
+      + (admin ? `<section class="panel">${secHead(T.gnBans, T.gnBansSub)}${gnBans ? gnBans.map(b => row(b, [b.name ? b.id : "", b.ip ? `IP ${b.ip}` : "", b.macs.length ? `MAC ${b.macs.join(", ")}` : "", T.gnBy(b.by, srvTime(b.at)), b.tried ? T.gnTried(srvTime(b.tried)) : ""],
+        actBtn("unban:" + b.key, "restart", T.gnLift, false, label(b)))).join("") || noRow(T.gnNoBan) : ""}</section>` : "");
+  }
+  function openGone(id) {
+    const T = t(), x = (lastDt.removed || []).find(y => y.id === id); if (!x) return;
+    gn = { id, label: x.name || id }; $("gnq").textContent = T.gnQ(gn.label); $("gnmean").textContent = T.gnMean; $("gnback").textContent = T.addBack; $("gnh").textContent = T.gnHow; $("gncancel").textContent = T.cancel; $("gnerr").textContent = "";
+    const pick = (v, name, more, on, off) => `<label${off ? ' class="off"' : ""}><input type="radio" name="gnpick" value="${v}"${on ? " checked" : ""}${off ? " disabled" : ""}><span><b>${esc(name)}</b><span class="small">${esc(more)}</span></span></label>`;
+    $("gnopts").innerHTML = pick("drop", T.gnDrop, T.gnDropSub, true) + pick("ban", T.gnBan, admin ? T.gnBanSub : T.gnBanNo, false, !admin);
+    gnPick(); $("gndlg").showModal(); $("gnback").focus();
+  }
+  const gnWay = () => ($("gnopts").querySelector("input:checked") || {}).value;
+  function gnPick() { $("gnsave").textContent = gnWay() === "ban" ? t().gnBanYes : t().gnForever; }
+  function closeGone() { const g = gn; gn = null; if ($("gndlg").open) $("gndlg").close(); const b = g && keyBtn("goneask:" + g.id); if (b) b.focus(); }
+  async function saveGone() {
+    const g = gn, ban = gnWay() === "ban"; if (!g) return; $("gnsave").disabled = true;
+    const r = await post(ban ? "/ban" : "/forget/forever", { id: g.id }); $("gnsave").disabled = false; if (gn !== g) return;
+    if (!r.ok) { $("gnerr").textContent = t().gnFail; return; }
+    settle("gone:" + g.id, dt => { dt.removed = (dt.removed || []).filter(y => y.id !== g.id); }); closeGone(); render();
+    say({ key: !ban ? "gnDropped" : r.j && r.j.ip ? "gnBanned" : "gnBannedNoIp", id: g.label }); if (ban) gnLoad(true);
+  }
+  async function liftBan(key) {
+    const T = t(), b = (gnBans || []).find(x => x.key === key); if (!b) return;
+    if (!await ask({ title: T.gnLiftQ(b.name || b.id), body: T.gnLiftP, yes: T.gnLift, no: T.cancel, back: () => keyBtn("unban:" + key) })) return;
+    const r = await post("/unban", { key }); say(r.ok ? { key: "gnLifted", id: b.name || b.id } : { key: "gnFail", id: "", bad: true }); gnLoad(true);
   }
 
   // the page is redrawn every second. skip a redraw that changes nothing, never redraw under a
@@ -3747,6 +3786,7 @@
     else if (page === "inc") setHTML($("p-inc"), lastDt ? incHTML() : wait);
     else if (page === "soft") swShow();
     else if (page === "dock") dpShow();
+    else if (page === "gone") setHTML($("p-gone"), lastDt ? goneHTML() : wait);
     else if (page === "limit") setHTML($("p-limit"), lastDt ? blockHTML() : wait);
     else if (page === "power") { $("pnow").hidden = !lastDt; if (lastDt) powerShow(); }
     placePrev();
@@ -3788,7 +3828,7 @@
     bnew: () => openBlock(""), bflip: flipBlock, bedit: openBlock, wflip: flipWeb, asflip: flipStart, wedit: openWeb, caon: () => openCa("caon"), canew: () => openCa("canew"), caoff: () => openCa("caoff"),
     wset: () => { $("wserr").textContent = ""; $("wslist")._html = null; $("wsdlg").showModal(); wsShow(); $("wsclose").focus(); },
     snew: () => openSched("snew", "all:"), sdrop: id => dropSched(id), sedit: (id, key) => openSched(key, "", id),
-    "alert-map": () => { setView("map"); go("pcs", true); }, "toggle-removed": () => { showRemoved = !showRemoved; render(); }, back: restoreMachine,
+    "alert-map": () => { setView("map"); go("pcs", true); }, back: restoreMachine, goneask: openGone, unban: liftBan,
     theme: v => { theme = v; store.set("ci-theme", v); render(); }, lang: v => { lang = v; store.set("ci-lang", v); render(); },
     set: k => ({ pw: openAcct, notes: openNotes, users: openUsers, upd: openUpdates, add: openAdd, out: logout, win: () => { winKey = !winKey; store.set("ci-winkey", winKey ? "1" : "0"); render(); } })[k](),
   };
@@ -3959,6 +3999,8 @@
     const r = $("askdlg").getBoundingClientRect();     // a click on the dialog's own padding also targets it
     if (e.target === $("askdlg") && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) answer(false);
   });
+  $("gndlg").addEventListener("cancel", e => { e.preventDefault(); closeGone(); }); $("gncancel").addEventListener("click", closeGone); $("gnopts").addEventListener("change", gnPick);
+  $("gnform").addEventListener("submit", e => { e.preventDefault(); saveGone(); }); $("gnback").addEventListener("click", () => { const g = gn; closeGone(); if (g) restoreMachine(g.id); });
   $("askdlg").addEventListener("cancel", e => { e.preventDefault(); answer(false); });   // esc
   $("askdlg").addEventListener("close", () => { if (askDone) answer(false); });
 

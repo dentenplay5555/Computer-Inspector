@@ -482,3 +482,7 @@ opened again, a running program, Ctrl+C, download, end.
 
 - [ ] Windows with the helper as a service, as SYSTEM and as the signed-in student
 - [ ] A terminal left for a day; `vim` or `htop` opened again on Linux
+
+## Removed and banned computers
+
+- [ ] A ban of a real computer by its IP and MAC address, with cable and with Wi-Fi, and lifting it (tested with made-up computers on the server itself)
