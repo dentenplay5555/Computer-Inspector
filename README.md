@@ -451,6 +451,9 @@ one on the dashboard again, also while it is off. **Remove permanently** asks ho
   computer's ID, its last IP address and the MAC addresses known for it. Only the dashboard lifts a ban, on the same page, not a key
   of the API. The agent goes on trying, so the computer is back by itself after that, with the same key.
 
+**Revoke the key of a computer that is not listed** is for a computer that is refused with "tried to join again" but is not on the
+dashboard. Enter its ID as the timeline shows it; the computer can then join again with the join key.
+
 About bans:
 
 - The IP address is left out when it is the server's own, or when another computer is connected from the same one.
