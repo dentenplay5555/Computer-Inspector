@@ -789,6 +789,7 @@
     .nttree ul > li:last-child::after { content: ""; position: absolute; left: -2px; top: 27px; bottom: 0; width: 2px; background: var(--panel); }
     .ntn { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 28px; } .ntn > svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } .ntn .small { margin: 0; }
     .gnmean { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; } .gnmean p { flex: 1 1 200px; margin: 0; }
+    #gnlist .panel + .panel { margin-top: 16px; }
     #gnopts { margin-top: 8px; max-height: none; } #gndlg label .small { display: block; margin-top: 2px; } #gndlg fieldset label.off { cursor: default; opacity: .65; }
     .ntpcs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .ntpcs .btn .state { margin-right: 6px; } .ntpcs .btn { min-height: 32px; padding: 2px 10px; font-size: 14px; }
     .ntrisk { margin: 0 0 14px; padding: 0; list-style: none; } .ntrisk li { padding: 8px 0; border-bottom: 1px solid var(--line); } .ntrisk .state { white-space: normal; align-items: baseline; } .ntrisk .small { display: block; margin: 2px 0 0 18px; }
@@ -1011,7 +1012,7 @@
         </form>
         <div class="panel" id="tlist"></div>
       </section>
-      <section id="p-gone" hidden></section>
+      <section id="p-gone" hidden><div id="gnlist"></div><div id="gnkey"></div></section>
       <section id="p-set" hidden></section>
     </div>
     <aside class="panel" id="pane" hidden></aside>
@@ -1840,6 +1841,7 @@
       rmYes: "นำออก", rmNo: "ยกเลิก",
       rmDone: id => `นำ ${id} ออกเรียบร้อยแล้ว สามารถเพิ่มกลับได้ด้วยปุ่ม เพิ่มกลับ ที่นี่ หรือในเมนู เครื่องที่นำออก`,
       rmFail: id => `ไม่สามารถนำ ${id} ออกได้`, close: "ปิด",
+      gnKey: "เพิกถอนคีย์ของเครื่องที่ไม่แสดงบนแดชบอร์ด", gnKeySub: "ใช้เมื่อเซิร์ฟเวอร์ปฏิเสธเครื่องที่เคยเข้าร่วมแล้ว แต่ไม่มีเครื่องนั้นบนแดชบอร์ด", gnKeyId: "ชื่อเครื่อง (ID) ตามที่แสดงในไทม์ไลน์",
       gnList: "เครื่องที่นำออก", gnNone: "ไม่มีเครื่องที่นำออก", gnSeen: w => `พบล่าสุด ${w}`, gnForever: "นำออกอย่างถาวร", gnBans: "เครื่องที่ถูกระงับการเชื่อมต่อ", gnBansSub: "เซิร์ฟเวอร์ปฏิเสธการเชื่อมต่อจากเครื่องเหล่านี้ ยกเลิกได้จากแดชบอร์ดนี้เท่านั้น", gnNoBan: "ไม่มีเครื่องที่ถูกระงับ", gnBy: (n, w) => `ระงับโดย ${n} เมื่อ ${w}`, gnTried: w => `พยายามเชื่อมต่อล่าสุด ${w}`, gnLift: "ยกเลิกการระงับ",
       gnQ: id => `นำ ${id} ออกอย่างถาวรหรือไม่`, gnMean: "หรือต้องการย้ายเครื่องนี้ออกจากรายการเครื่องที่นำออก และแสดงบนแดชบอร์ดอีกครั้ง", gnHow: "วิธีนำออกอย่างถาวร", gnDrop: "นำออกจากแดชบอร์ดเท่านั้น", gnDropSub: "ชื่อที่ตั้งไว้และการอยู่ในกลุ่มของเครื่องจะถูกลบ หาก agent เชื่อมต่ออีกครั้ง เครื่องจะกลับมาแสดง", gnBan: "ระงับการเชื่อมต่อด้วย IP และ MAC address", gnBanSub: "เซิร์ฟเวอร์จะปฏิเสธเครื่องนี้จนกว่าจะยกเลิกการระงับในหน้านี้ หากเราเตอร์ให้ IP เดิมแก่เครื่องอื่นในภายหลัง เครื่องนั้นจะถูกปฏิเสธด้วย", gnBanNo: "ต้องใช้บัญชีผู้ดูแลระบบ", gnBanYes: "ระงับเครื่องนี้", gnFail: "ไม่สามารถดำเนินการได้ โปรดลองอีกครั้ง",
       gnDropped: id => `นำ ${id} ออกอย่างถาวรเรียบร้อยแล้ว`, gnBanned: id => `ระงับการเชื่อมต่อของ ${id} เรียบร้อยแล้ว`, gnBannedNoIp: id => `ระงับ ${id} ด้วยชื่อเครื่องและ MAC address แล้ว แต่ไม่รวม IP เนื่องจากไม่ทราบ IP หรือเครื่องอื่นใช้ IP เดียวกัน`, gnLiftQ: id => `ยกเลิกการระงับ ${id} หรือไม่`, gnLiftP: "เครื่องจะเชื่อมต่อได้อีกครั้ง และแสดงบนแดชบอร์ดเมื่อ agent เชื่อมต่อ", gnLifted: id => `ยกเลิกการระงับ ${id} เรียบร้อยแล้ว`,
@@ -1913,6 +1915,7 @@
       rmYes: "Remove", rmNo: "Cancel",
       rmDone: id => `${id} has been removed. To restore it, select Add back here, or under Removed computers in the menu.`,
       rmFail: id => `${id} could not be removed`, close: "Close",
+      gnKey: "Revoke the key of a computer that is not listed", gnKeySub: "Use this when the server refuses a computer that joined before, but the computer is not on the dashboard", gnKeyId: "Computer ID, as shown in the timeline",
       gnList: "Removed computers", gnNone: "No computers have been removed", gnSeen: w => `last seen ${w}`, gnForever: "Remove permanently", gnBans: "Banned computers", gnBansSub: "The server refuses connections from these computers. A ban can only be lifted on this dashboard", gnNoBan: "No computers are banned", gnBy: (n, w) => `banned by ${n}, ${w}`, gnTried: w => `last tried to connect ${w}`, gnLift: "Lift ban",
       gnQ: id => `Remove ${id} permanently?`, gnMean: "Did you mean to move this computer out of the removed list and show it on the dashboard again?", gnHow: "How to remove it permanently", gnDrop: "Only remove it from the dashboard", gnDropSub: "Its display name and its place in groups are deleted. If its agent connects again, the computer reappears.", gnBan: "Ban its IP and MAC address", gnBanSub: "The server refuses this computer until the ban is lifted on this page. If the router later gives the same IP address to another computer, that one is refused too.", gnBanNo: "Requires an administrator account", gnBanYes: "Ban this computer", gnFail: "This could not be done. Please try again.",
       gnDropped: id => `${id} has been removed permanently`, gnBanned: id => `${id} has been banned`, gnBannedNoIp: id => `${id} has been banned by its ID and MAC address, but not by IP: its address is unknown, or another computer uses the same one`, gnLiftQ: id => `Lift the ban of ${id}?`, gnLiftP: "The computer can connect again, and appears on the dashboard when its agent does.", gnLifted: id => `The ban of ${id} has been lifted`,
@@ -3592,15 +3595,16 @@
     say(r.ok ? { key: "rmDone", id: label, act: { label: "addBack", id } } : { key: "rmFail", id: label, bad: true });
     if (r.ok && !$("noticea").hidden) $("noticea").focus(NS);      // the button that was used is gone with the computer
   }
-  async function revokeKey(id) {
+  async function revokeKey(id, from) {
     const T = t();
     closeEdit(false);
     const m = lastDt && lastDt.machines.find(x => x.id === id), label = m ? nm(m) : id;
-    const ok = await ask({ title: T.rvTitle(label), body: T.rvBody, yes: T.rvYes, no: T.mCancel, back: () => editBtnOf(id) });
+    const ok = await ask({ title: T.rvTitle(label), body: T.rvBody, yes: T.rvYes, no: T.mCancel, back: from || (() => editBtnOf(id)) });
     if (!ok) return;
     const r = await post("/revoke", { id });
     say(r.ok ? { key: "rvDone", id: label } : { key: "rvFail", id: label, bad: true });
-    const b = editBtnOf(id); if (b) b.focus(NS);
+    if (from && r.ok) $("gnkid").value = "";
+    const b = from ? from() : editBtnOf(id); if (b) b.focus(NS);
   }
   async function restoreMachine(id) {
     const r = await post("/restore", { id });
@@ -3623,6 +3627,13 @@
         actBtn("back:" + x.id, "restart", T.addBack, false, label(x)) + actBtn("goneask:" + x.id, "close", T.gnForever, false, label(x), "danger"))).join("") || noRow(T.gnNone)}</section>`
       + (admin ? `<section class="panel">${secHead(T.gnBans, T.gnBansSub)}${gnBans ? gnBans.map(b => row(b, [b.name ? b.id : "", b.ip ? `IP ${b.ip}` : "", b.macs.length ? `MAC ${b.macs.join(", ")}` : "", T.gnBy(b.by, srvTime(b.at)), b.tried ? T.gnTried(srvTime(b.tried)) : ""],
         actBtn("unban:" + b.key, "restart", T.gnLift, false, label(b)))).join("") || noRow(T.gnNoBan) : ""}</section>` : "");
+  }
+  // a computer that is on no list can still have a key, and is refused when it joins again: revoke it by its id
+  function gnKeyForm() {
+    const T = t(), box = $("gnkey"); if (box.dataset.lang === lang) return; const was = $("gnkid") ? $("gnkid").value : ""; box.dataset.lang = lang;
+    box.innerHTML = `<section class="panel">${secHead(T.gnKey, T.gnKeySub)}<form class="mbar" id="gnkform"><div><label for="gnkid">${esc(T.gnKeyId)}</label><input type="text" id="gnkid" maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false"></div><button type="submit" class="btn danger" id="gnkgo">${esc(T.revokeBtn)}</button></form></section>`;
+    $("gnkid").value = was;
+    $("gnkform").addEventListener("submit", e => { e.preventDefault(); const id = $("gnkid").value.trim(); if (id) revokeKey(id, () => $("gnkid")); else $("gnkid").focus(); });
   }
   function openGone(id) {
     const T = t(), x = (lastDt.removed || []).find(y => y.id === id); if (!x) return;
@@ -3786,7 +3797,7 @@
     else if (page === "inc") setHTML($("p-inc"), lastDt ? incHTML() : wait);
     else if (page === "soft") swShow();
     else if (page === "dock") dpShow();
-    else if (page === "gone") setHTML($("p-gone"), lastDt ? goneHTML() : wait);
+    else if (page === "gone") { setHTML($("gnlist"), lastDt ? goneHTML() : wait); gnKeyForm(); }
     else if (page === "limit") setHTML($("p-limit"), lastDt ? blockHTML() : wait);
     else if (page === "power") { $("pnow").hidden = !lastDt; if (lastDt) powerShow(); }
     placePrev();
